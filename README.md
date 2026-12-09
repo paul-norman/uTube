@@ -1,4 +1,9 @@
-# μTube *(mu-Tube - hence the cat)*
+<h1>
+    <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
+        <img src="docs/images/logo-light.svg" alt="μTube" width="360">
+    </picture>
+</h1>
 
 A self-hosted, privacy-first, multi-user YouTube front end, built to run on a home network as a single binary.
 
@@ -9,7 +14,9 @@ trying to get you to watch the next (un)-related video). This project lets you c
 parts that aren't required.
 
 The system admin can set the defaults that every family member (and guest sessions) will see, including a restricted 
-mode for kids. 
+mode for kids.
+
+Why the chonky cat? Well, it's "mu-Tube" and who doesn't like a chunky kitty?
 
 ## What it does
 
@@ -228,6 +235,7 @@ web/test/              the developers' streaming test page (shaka-player), at /t
 scripts/               release build (compile.ts compiles one binary) and a careful SABR check against a running μTube
 test/                  bun test (bun run test); bun run typecheck checks everything, tests included
 docs/api.md            the API
+docs/images/           the logo, for light and dark themes (the cat from web/icons, the name in Roboto Bold as outlines)
 ```
 
 Code style: 4 spaces (see `.editorconfig`), lines up to 120 characters, semicolons and trailing commas, aligned `=`,
