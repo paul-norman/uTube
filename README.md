@@ -1,9 +1,4 @@
-<h1>
-    <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="docs/images/logo-dark.svg">
-        <img src="docs/images/logo-light.svg" alt="μTube" width="360">
-    </picture>
-</h1>
+<h1><img src="docs/images/logo.svg" alt="μTube" width="360"></h1>
 
 A self-hosted, privacy-first, multi-user YouTube front end, built to run on a home network as a single binary.
 
@@ -235,7 +230,7 @@ web/test/              the developers' streaming test page (shaka-player), at /t
 scripts/               release build (compile.ts compiles one binary) and a careful SABR check against a running μTube
 test/                  bun test (bun run test); bun run typecheck checks everything, tests included
 docs/api.md            the API
-docs/images/           the logo, for light and dark themes (the cat from web/icons, the name in Roboto Bold as outlines)
+docs/images/           the logo (the cat from web/icons, the name in Roboto Bold as outlines, grey for any theme)
 ```
 
 Code style: 4 spaces (see `.editorconfig`), lines up to 120 characters, semicolons and trailing commas, aligned `=`,
