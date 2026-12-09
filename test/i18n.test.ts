@@ -34,8 +34,8 @@ async function serverCodes(): Promise<Set<string>> {
     const codes = new Set<string>();
 
     for await (const file of new Glob('src/**/*.ts').scan('.')) {
-        // The language list's "code" fields are language codes, not error codes.
-        if (file.startsWith('src/i18n/')) continue;
+        // The language list's "code" fields are language codes, not error codes. (Windows gives backslashes.)
+        if (file.replaceAll('\\', '/').startsWith('src/i18n/')) continue;
         const src = await Bun.file(file).text();
 
         for (const m of src.matchAll(/\b(?:reasonCode|code):\s*'([a-zA-Z]+)'/g)) {

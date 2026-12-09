@@ -4,7 +4,15 @@ import os             from 'node:os';
 import path           from 'node:path';
 import { loadConfig } from '../src/config.ts';
 import { openDatabase, problemStore } from '../src/db/db.ts';
-import { keepProblemsIn, logFile, logger, recentProblems, setLogFile, setLogLevel } from '../src/log.ts';
+import {
+    closeLogFile,
+    keepProblemsIn,
+    logFile,
+    logger,
+    recentProblems,
+    setLogFile,
+    setLogLevel,
+} from '../src/log.ts';
 
 test('recent problems keep warnings and errors without what was watched', () => {
     setLogLevel('error'); // keep the test output quiet; problems are kept whatever the level
@@ -31,15 +39,19 @@ test('recent problems keep warnings and errors without what was watched', () => 
 
 describe('the log file', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'utube-log-'));
-    afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
+    afterAll(() => {
+        closeLogFile(); // Windows can't delete a folder with an open file in it
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
 
     test('--log-file is inside the data directory unless absolute; --log-file-full is off by default', () => {
+        // path.resolve gives the same paths on Windows, where they gain a drive letter.
         expect(loadConfig(['--data-dir', '/srv/utube', '--log-file', 'logs/utube.log'], {})).toMatchObject({
-            logFile:     '/srv/utube/logs/utube.log',
+            logFile:     path.resolve('/srv/utube/logs/utube.log'),
             logFileFull: false,
         });
         expect(loadConfig([], { UTUBE_LOG_FILE: '/var/log/u.log', UTUBE_LOG_FILE_FULL: '1' })).toMatchObject({
-            logFile:     '/var/log/u.log',
+            logFile:     path.resolve('/var/log/u.log'),
             logFileFull: true,
         });
         expect(loadConfig([], {}).logFile).toBeUndefined();
@@ -86,7 +98,9 @@ describe('the log file', () => {
         setLogLevel('info');
         first.close();
 
-        const kept = problemStore(openDatabase(dbFile)).load(100);
+        const second = openDatabase(dbFile);
+        const kept   = problemStore(second).load(100);
+        second.close();
         expect(kept.length).toBe(50);
         expect(kept.at(-1)!.message).toBe('warning 59');
     });

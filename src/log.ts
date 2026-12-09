@@ -75,6 +75,16 @@ export function setLogFile(target: string, full: boolean, maxBytes = FILE_MAX_BY
 }
 
 /**
+ * Stops writing the log to its file and closes it (Windows can't delete or move a file that is open).
+ *
+ * @return {void}
+ */
+export function closeLogFile(): void {
+    if (file) fs.closeSync(file.fd);
+    file = undefined;
+}
+
+/**
  * The log file and whether it keeps what was watched (admin status page), or null when there's none.
  *
  * @return {{ path: string; full: boolean } | null}
