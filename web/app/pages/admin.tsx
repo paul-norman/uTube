@@ -196,7 +196,15 @@ function Users({ schema }: { schema: SettingDef[] }): JSX.Element {
             <section class="panel">
                 <h2>{t('admin.newAccount')}</h2>
                 <form class="inline-form" onSubmit={create}>
-                    <input name="username" placeholder={t('login.username')} required />
+                    <input
+                        name="username"
+                        placeholder={t('login.username')}
+                        autocomplete="off"
+                        autocapitalize="none"
+                        autoCorrect="off"
+                        spellcheck={false}
+                        required
+                    />
                     <input name="displayName" placeholder={t('admin.displayName')} />
                     <input
                         name="password"

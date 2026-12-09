@@ -285,13 +285,6 @@ select.sb-colour {
     min-width:       140px;
     justify-content: flex-end;
 }
-.signin {
-    border:        1px solid var(--line);
-    border-radius: 18px;
-    padding:       6px 14px;
-    color:         var(--link);
-    font-weight:   500;
-}
 .initial {
     width:         32px;
     height:        32px;
@@ -425,6 +418,31 @@ main {
     }
     main {
         padding: 12px;
+    }
+}
+/* Phones: the logo goes (the menu button stays), and every part of the bar is as narrow as it can be, so the search
+   box keeps the room. */
+@media (max-width: 600px) {
+    .masthead {
+        gap:     8px;
+        padding: 0 8px;
+    }
+    .masthead .start {
+        min-width: 0;
+        gap:       0;
+    }
+    .masthead .logo {
+        display: none;
+    }
+    .search {
+        min-width: 0;
+    }
+    .search button[type='submit'] {
+        width: 48px;
+    }
+    .account {
+        flex: none;
+        gap:  4px;
     }
 }
 

@@ -3,6 +3,15 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.0.1] - 2026-12-09
+
+### Fixed
+
+- Phones: the top bar no longer overlaps. The logo is hidden there to make room for the search box, and signing in is
+  a person icon beside the settings cog (everywhere), with "Sign in" as its tooltip.
+- Phone keyboards no longer capitalise, autocorrect or predict usernames on the sign-in, setup and new-account forms,
+  which could replace what had been typed.
+
 ## [1.0.0] - 2026-12-09
 
 The first release.

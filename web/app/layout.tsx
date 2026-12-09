@@ -74,6 +74,15 @@ const Icon = {
                 a3.3 3.3 0 1 0-6.6 0a3.3 3.3 0 1 0 6.6 0Z`}
         />
     ),
+    // Signing in: a person in a circle, as on YouTube.
+    account: (
+        <path
+            d={`M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 2a8 8 0 0 1 6.36 12.85C16.93 15.1 14.4 14.5 12 14.5
+                s-4.93.6-6.36 2.35A8 8 0 0 1 12 4zm0 2.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm0 2a1.5 1.5 0 1 1 0 3
+                1.5 1.5 0 0 1 0-3zM12 16.5c1.88 0 4.3.73 4.97 1.72A7.96 7.96 0 0 1 12 20a7.96 7.96 0 0 1-4.97-1.78
+                c.67-.99 3.09-1.72 4.97-1.72z`}
+        />
+    ),
     channels: <path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z" />,
     admin:    <path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5z" />,
     // The small player: a screen with a smaller one in its corner.
@@ -195,8 +204,8 @@ function AccountMenu(): JSX.Element {
                 <a href="/settings" class="icon-btn" title={t('nav.settings')}>
                     <Svg d="settings" />
                 </a>
-                <a href="/login" class="signin">
-                    {t('nav.signIn')}
+                <a href="/login" class="icon-btn" title={t('nav.signIn')} aria-label={t('nav.signIn')}>
+                    <Svg d="account" />
                 </a>
             </div>
         );

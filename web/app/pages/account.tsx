@@ -42,6 +42,30 @@ function useForm(submit: (f: FormData) => Promise<void>): FormState {
 }
 
 /**
+ * The username field. Phone keyboards would otherwise capitalise, autocorrect and predict it as if it were a word,
+ * replacing what was typed. `autoCorrect` is spelt so on purpose: Preact then sets the HTML attribute, whereas
+ * `autocorrect` goes to the browser's true / false property, where "off" counts as true.
+ *
+ * @param {{ autofocus?: boolean }} props Whether it takes the focus when the page opens
+ *
+ * @return {JSX.Element}
+ */
+function UsernameInput({ autofocus = false }: { autofocus?: boolean }): JSX.Element {
+    return (
+        <input
+            name="username"
+            placeholder={t('login.username')}
+            autocomplete="username"
+            autocapitalize="none"
+            autoCorrect="off"
+            spellcheck={false}
+            required
+            autofocus={autofocus}
+        />
+    );
+}
+
+/**
  * The sign-in page.
  *
  * @return {JSX.Element}
@@ -60,7 +84,7 @@ export function Login(): JSX.Element {
     return (
         <form class="box" onSubmit={onSubmit}>
             <h1>{t('login.title')}</h1>
-            <input name="username" placeholder={t('login.username')} autocomplete="username" required autofocus />
+            <UsernameInput autofocus />
             <input
                 name="password"
                 type="password"
@@ -105,7 +129,7 @@ export function Setup(): JSX.Element {
             <h1>{t('setup.title')}</h1>
             <p class="muted">{t('setup.intro')}</p>
             <input name="code" placeholder={t('setup.code')} autocomplete="off" required autofocus />
-            <input name="username" placeholder={t('login.username')} autocomplete="username" required />
+            <UsernameInput />
             <input name="displayName" placeholder={t('setup.displayName')} />
             <input
                 name="password"
