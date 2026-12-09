@@ -1,0 +1,177 @@
+# μTube HTTP API
+
+JSON in and out. Errors are `{"error": "<message>"}` with a matching status code. The message is English; an error a
+person may see also has a `code` (and `params` for its placeholders), so an app can show it in the viewer's language:
+`{"error": "a playlist holds at most 5000 videos", "code": "playlistFull", "params": {"max": 5000}}`. The web app's
+messages for each code are in `web/app/i18n/<language>.json`, under `error.<code>`.
+`GET /api/v1/openapi.json` gives an OpenAPI 3.1 description of `/api/v1`.
+
+## Authentication
+
+- **Browsers:** `POST /api/v1/auth/login` sets an HttpOnly `utube_session` cookie (30 days, renewed while used).
+- **Apps (TV, phone, desktop):** create a device token with `POST /api/v1/me/devices` and send
+  `Authorization: Bearer <token>`. Tokens last until revoked.
+- **Guests:** when the admin allows them (by default: from the local network only), requests without
+  credentials act as a guest, with the admin's default settings. Guests can't save settings: a client
+  keeps a guest's changes itself and must respect `locked`.
+- Requests that change something and use the cookie must send JSON and come from the same site.
+- Behind a reverse proxy, `X-Forwarded-For`, `-Proto` and `-Host` are believed only from localhost.
+
+`401` means sign in; `403` means not allowed (not an admin, or a locked setting); `429` carries `Retry-After`.
+
+## Public
+
+| Method | Path | |
+|---|---|---|
+| GET | `/healthz` | `{app, version, status}` |
+| GET | `/api/v1/instance` | `{app, version, setupRequired, guests: {enabled, allowedHere}}` |
+| GET | `/api/v1/settings/schema` | every setting: `key, label, type, default, options / min / max / pattern, accountOnly, adminOnly` |
+| POST | `/api/v1/setup` | `{setupCode, username, password, displayName?}`: creates the first admin and signs in. Only while there are no accounts; the setup code is printed in the server log at start-up. |
+| POST | `/api/v1/auth/login` | `{username, password}` → `{user}` and the session cookie |
+| POST | `/api/v1/auth/logout` | ends the cookie session |
+
+## The viewer (user or guest)
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/v1/me` | `{kind: "user" \| "guest", user, settings, locale}`; `locale` is `{lang, dir, hl, gl}`: the language, `ltr` or `rtl`, and YouTube's language and region codes for this viewer |
+| GET | `/api/v1/me/settings` | `{values, locked, sources}`; `sources[key]` is `builtin`, `default`, `user` or `locked` |
+| PATCH | `/api/v1/me/settings` | `{key: value, …}`; `null` resets a key to its default. Users only. |
+| POST | `/api/v1/me/password` | `{currentPassword, newPassword}`; signs out your other sessions |
+| GET | `/api/v1/me/sessions` | web sessions and device tokens (`current` marks this one) |
+| DELETE | `/api/v1/me/sessions/:id` | revoke one |
+| POST | `/api/v1/me/devices` | `{name}` → `{token, session}`; the token is shown only once |
+
+Settings resolve in layers: built-in defaults → the admin's defaults → the user's own changes →
+admin locks. Account-only settings (history, resume, subscriptions) are always off for guests.
+Admin-only settings (`filter.content`) change only through defaults and locks.
+
+## Administration (admins only)
+
+| Method | Path | |
+|---|---|---|
+| GET / POST | `/api/v1/admin/users` | list; create `{username, password, displayName?, role: admin \| member \| child}` |
+| PATCH / DELETE | `/api/v1/admin/users/:id` | `{displayName?, role?, disabled?}`; disabling signs the account out. The last active admin can't be demoted, disabled or deleted. |
+| POST | `/api/v1/admin/users/:id/password` | `{password}`; signs the account out everywhere |
+| GET | `/api/v1/admin/users/:id/settings` | that account's effective settings |
+| GET / PATCH | `/api/v1/admin/users/:id/locks` | `{key: value}` locks a setting; `null` unlocks |
+| GET / PATCH | `/api/v1/admin/guest-locks` | the same, for guests |
+| GET / PATCH | `/api/v1/admin/defaults` | defaults for everyone (and guests); `null` restores the built-in default |
+| GET / PATCH | `/api/v1/admin/instance` | `{guestsEnabled, guestsLanOnly}` |
+
+New **child** accounts start with these locks, which the admin can change: `filter.content: "kids"`
+(the YouTube Kids catalogue; `"restricted"` uses YouTube Restricted Mode instead), and comments,
+Shorts and live streams off.
+
+## Content (users and allowed guests)
+
+Responses carry only what the viewer has switched on: hidden fields are left out, and Shorts and
+live streams are filtered out unless enabled. The content filter (`filter.content`) decides the
+source: `off` normal YouTube, `restricted` YouTube Restricted Mode, `kids` the YouTube Kids catalogue.
+Lists come as `{items, next?}`; pass `next` back as `?next=` for more (tokens last 30 minutes).
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/v1/search?q=&type=all\|video\|channel\|playlist` | items: `video`, `channel` or `playlist` |
+| GET | `/api/v1/search/suggestions?q=` | string list; `403` unless `show.searchSuggestions` is on |
+| GET | `/api/v1/videos/:id` | `{id, title, description, channel, duration, views, likes, published, live, upcoming, thumbnail, chapters, related, playable, reason}` |
+| GET | `/api/v1/channels/:id` | `:id` is a `UC…` id or an `@handle`; `{id, name, handle, description, avatar, subscribers, tabs}` |
+| GET | `/api/v1/channels/:id/:tab` | `videos`, `shorts`, `live` or `playlists` |
+| GET | `/api/v1/playlists/:id` | `{id, title, description, channel, videoCount, items, next}` (not with the Kids filter) |
+| GET | `/api/v1/videos/:id/comments?sort=top\|new` | `{count, items, next}`; needs `show.comments`; not with a content filter |
+| GET | `/api/v1/comments/replies?next=` | a comment's `replies` token → its replies |
+| GET | `/api/v1/img/ytimg/…`, `/api/v1/img/yt3/…`, `/api/v1/img/dearrow/:id/:time` | the image proxy that every `thumbnail` and `avatar` points at |
+
+A video also carries, when switched on:
+- `segments`: SponsorBlock, already resolved against the viewer's per-category choices:
+  `{category, action: skip | mute | show | label | highlight, start?, end?}`. The player does the skipping.
+- `dislikes`: Return YouTube Dislike's estimate.
+- DeArrow: `title` is the community title (with `originalTitle`), and `thumbnail` a community frame.
+  Lists get DeArrow titles and thumbnails too.
+
+Comment: `{id, text, author: {id, name, avatar?}, published, likes?, replyCount?, replies?, pinned?, byOwner?}`.
+
+Item shapes:
+- `video`: `{type, id, title, channel?: {id, name?, avatar?}, duration?, views?, published?, thumbnail?, live?, upcoming?, short?}`
+- `channel`: `{type, id, name, handle?, avatar?, subscribers?}`
+- `playlist`: `{type, id, title, channel?, videoCount?, thumbnail?}`
+
+`views` and `published` in lists are YouTube's own wording ("1.2M", "3 days ago"); on a video page,
+`views` and `likes` are numbers. Opening a video with the default settings costs YouTube one request,
+shared with its manifest; date, likes, related videos, chapters and channel details cost one more,
+and only when switched on.
+
+## Subscriptions (accounts with `show.subscriptions` on)
+
+Subscriptions are μTube's own, per account. The feed comes from each channel's RSS feed, refreshed
+in the background about every 30 minutes and shared between accounts that follow the same channel.
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/v1/feed` | newest first, `{items, next}` (30 per page); video items add `publishedAt` (ISO time) and `viewCount`, so an app can word them in the viewer's language (`views` and `published` are English here) |
+| GET | `/api/v1/subscriptions` | `[{id, name, subscribedAt, updatedAt}]` (`updatedAt` null until its feed first arrives) |
+| GET | `/api/v1/subscriptions/:channel` | `{subscribed}` |
+| PUT / DELETE | `/api/v1/subscriptions/:channel` | subscribe (a `UC…` id or `@handle`) / unsubscribe |
+| POST | `/api/v1/subscriptions/import` | `{data: "<file contents>"}` (up to 8 MB): Google Takeout CSV, NewPipe, FreeTube, Invidious, OPML, or any text with channel IDs → `{format, found, added, alreadySubscribed}`. New channels are fetched gradually, about one every 15 seconds. |
+| GET | `/api/v1/subscriptions/export?format=opml\|newpipe\|csv` | a download |
+
+With a content filter, only channels the filter allows can be subscribed to, and imports are refused.
+
+## Watched markers
+
+`GET /api/v1/history/progress?ids=a,b,c` (up to 100 IDs): `{videoId: {progress?, watched}}` for the
+videos the account has started, so lists can mark them. Empty for guests, and unless history or resume is on.
+
+## Saved videos (accounts, opt-in: `show.library`)
+
+Each account's own playlists, "Watch later" among them; kept by μTube, never sent to YouTube.
+`:id` is a playlist's number, or `watch-later`. Videos are listed as the same video items search
+returns (titles of imported videos fill in over a few minutes).
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/v1/me/playlists` | your playlists, Watch later first: `{id, name, watchLater, count, thumbnail, updatedAt}` |
+| POST | `/api/v1/me/playlists` | `{name, videoId?, title?, channelId?, channelName?, duration?}`: new playlist, optionally with a first video |
+| POST | `/api/v1/me/playlists/import` | `{name, data}`: a Google Takeout playlist CSV ("Watch later…" goes into Watch later; an existing name is added to) |
+| GET | `/api/v1/me/saved/:videoId` | `{playlists: [id…]}` holding the video |
+| GET | `/api/v1/me/playlists/:id?next=` | the playlist and its videos (100 a page) |
+| PATCH | `/api/v1/me/playlists/:id` | `{name}` rename (not Watch later) |
+| DELETE | `/api/v1/me/playlists/:id` | delete (not the videos, just the list) |
+| PUT | `/api/v1/me/playlists/:id/items/:videoId` | save a video (body: what the page knows about it) |
+| PATCH | `/api/v1/me/playlists/:id/items/:videoId` | `{before: videoId}` move before another, `{}` to the end |
+| DELETE | `/api/v1/me/playlists/:id/items/:videoId` | remove |
+
+## Watch history and resume (accounts, opt-in)
+
+Nothing is stored unless the user has switched on `privacy.history` (the list) or `privacy.resume`
+(positions). Guests are never recorded. Switching a setting off, or an admin locking it off,
+deletes what it kept.
+
+| Method | Path | |
+|---|---|---|
+| POST | `/api/v1/history/:videoId` | progress report `{position, duration?, title?, channelId?, channelName?}`; a no-op (`204`) unless enabled. `{live: true, …}`: watched while live (the player sends it after 30 s): history only, no position, never marked watched; watching the recording later makes it an ordinary entry |
+| GET | `/api/v1/history/:videoId` | `{position?}` where to resume (after 10 s, before the last 30 s) |
+| GET | `/api/v1/history` | newest first; video items add `watchedAt`, `progress` (0–1) and `streamed: true` for live streams |
+| DELETE | `/api/v1/history/:videoId` | remove one |
+| DELETE | `/api/v1/history?what=all\|history\|resume` | clear |
+
+## OpenAPI
+
+`GET /api/v1/openapi.json` describes all of `/api/v1` (a test keeps it in step with the routes).
+
+## Playback (Phase 0, will move to v1)
+
+With a content filter, the manifest and stream routes refuse (`403`) videos the filter doesn't allow.
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/v0/manifest/:videoId?source=auto\|plain\|sabr` | DASH manifest; `X-Utube-Source` / `X-Utube-Client` say what was used. `&audio=1`: sound only (no video sets, so no video is fetched from YouTube) |
+| GET, HEAD | `/api/v0/stream/:videoId/:source/:key` | byte ranges of one format |
+| GET | `/api/v0/captions/:videoId/:track.vtt` | a caption track as WebVTT (listed in the manifest as `text/vtt` sets, `Role` `caption` for auto-generated, `subtitle` for written); fetched from YouTube only when asked for, then kept an hour |
+| GET | `/api/v0/download/:videoId` | download choices: `[{id, kind, label, detail, ext, size, recommended?}]` (setting `playback.download`, on by default; off and locked for children) |
+| GET | `/api/v0/download/:videoId/:id` | the file, as an attachment named after the title: `137+140` joins H.264/AV1 video and AAC audio into one MP4 (in μTube, no ffmpeg); `140` is AAC audio as M4A; `251` Opus audio as WebM, as YouTube serves it. At most 3 at once per server (`429` beyond) |
+| GET | `/api/v0/live/:videoId/master.m3u8` | a live stream as HLS (setting `show.live`, off by default; locked off for children); `?audio=1`: sound only, one variant pointing at the audio playlist. Every link in it points back to μTube: |
+| GET | `/api/v0/live/:videoId/:n.m3u8` | media playlist n (about the last hour; one fetch from YouTube every 2 s at most, shared by all viewers) |
+| GET | `/api/v0/live/:videoId/:n/:seq.ts` / `.aac` | segment `seq` of playlist n (MPEG-TS video; raw AAC for the audio playlists) |
+| GET | `/api/v0/status` | diagnostics, for admins; never includes video IDs |
+| GET | `/api/v1/admin/status` | the admin Status page's summary in counts: playback by source and fallbacks, PO token minter and YouTube's verdicts, what is running, the last 50 warnings and errors (with video IDs, queries and URLs left out) |

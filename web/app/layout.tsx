@@ -1,0 +1,402 @@
+// The frame around every page: the header (menu button, logo, search, account) and the left menu
+// ("guide"). The guide only appears when it has something to offer: Subscriptions or History.
+import type { JSX }                    from 'preact';
+import type { ComponentChildren }      from 'preact';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLocation }                 from 'preact-iso';
+import { api, q }                      from './api.ts';
+import { t }                           from './i18n.ts';
+import { guideOpen, instance, isAdmin, isUser, loadMe, me, setting } from './state.ts';
+import { Avatar, CatMark }          from './ui.tsx';
+import { useAsync, fromYouTubeUrl } from './util.ts';
+
+const Icon = {
+    menu: <path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" />,
+    search: (
+        <path
+            d={`M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 9.5 16a6.5 6.5 0 0 0 4.2-1.6l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0
+                A4.5 4.5 0 1 1 14 9.5 4.5 4.5 0 0 1 9.5 14z`}
+        />
+    ),
+    home: <path d="M4 10v11h6v-6h4v6h6V10l-8-7z" />,
+    subs: <path d="M10 18v-6l5 3zm7-15H7v1h10zm3 3H4v1h16zm2 3H2v12h20zM3 10h18v10H3z" />,
+    later: (
+        <path
+            d={`M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6
+                l5.2 3.2.8-1.3-4.5-2.7z`}
+        />
+    ),
+    playlists: <path d="M3 5h12v2H3zm0 4h12v2H3zm0 4h8v2H3zm13 0v6l5-3z" />,
+    // Floppy disk: body with a cut corner, the shutter (with its window) and the label disc.
+    download: (
+        <path
+            fill-rule="evenodd"
+            d={`M5 3h11.6L21 7.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 2v14h14V8.2L15.8 5H15v4H7V5zm7 .6h2
+                V8h-2zm0 6.4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z`}
+        />
+    ),
+    // Share: a curved arrow, as on YouTube.
+    share: (
+        <path
+            fill-rule="evenodd"
+            d={`M13 4.5l8.5 7-8.5 7v-4c-4.5 0-7.7 1.5-10 5 .8-6 4.3-9.9 10-10.9zm1.8 3.9v1.8
+                c-4.4.5-7.3 2.6-8.8 5.7 2.2-1.7 5-2.6 8.8-2.6v1.8l4-3.3z`}
+        />
+    ),
+    // Sound only: headphones.
+    headphones: (
+        <path
+            d={`M12 3a9 9 0 0 0-9 9v7a2 2 0 0 0 2 2h3v-8H5v-1a7 7 0 0 1 14 0v1h-3v8h3a2 2 0 0 0 2-2v-7a9 9 0 0 0-9-9z`}
+        />
+    ),
+    // Description: a page with lines of text.
+    description: (
+        <path
+            fill-rule="evenodd"
+            d={`M6 2h8.4L20 7.6V20a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 2v16h12V9h-5V4zm2 8h8v1.6H8zm0 3.6h8
+                v1.6H8z`}
+        />
+    ),
+    history: (
+        <path
+            d={`M14.97 16.95 10 13.87V7h2v5.76l4.03 2.49zM12 3a9 9 0 1 0 9 9h-2a7 7 0 1 1-7-7c1.93 0 3.68.79 4.95 2.05
+                L14 10h7V3l-2.64 2.64A8.96 8.96 0 0 0 12 3z`}
+        />
+    ),
+    settings: (
+        <path
+            fill-rule="evenodd"
+            d={`M19.45 9.69 L22.35 10.22 L22.35 13.78 L19.45 14.31 L19.21 14.98 L18.90 15.64 L20.57 18.06 L18.06 20.57
+                L15.64 18.90 L14.98 19.21 L14.31 19.45 L13.78 22.35 L10.22 22.35 L9.69 19.45 L9.02 19.21 L8.36 18.90
+                L5.94 20.57 L3.43 18.06 L5.10 15.64 L4.79 14.98 L4.55 14.31 L1.65 13.78 L1.65 10.22 L4.55 9.69
+                L4.79 9.02 L5.10 8.36 L3.43 5.94 L5.94 3.43 L8.36 5.10 L9.02 4.79 L9.69 4.55 L10.22 1.65 L13.78 1.65
+                L14.31 4.55 L14.98 4.79 L15.64 5.10 L18.06 3.43 L20.57 5.94 L18.90 8.36 L19.21 9.02Z M15.3 12
+                a3.3 3.3 0 1 0-6.6 0a3.3 3.3 0 1 0 6.6 0Z`}
+        />
+    ),
+    channels: <path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z" />,
+    admin:    <path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5z" />,
+    // The small player: a screen with a smaller one in its corner.
+    miniPlayer: (
+        <path
+            fill-rule="evenodd"
+            d="M3 4h18a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm0 2v12h18V6zm9 5h7v5h-7z"
+        />
+    ),
+    // Back to the full page: arrows out to two corners.
+    expand: <path d="M14 3h7v7h-2V6.4l-5.3 5.3-1.4-1.4L17.6 5H14zM3 14h2v3.6l5.3-5.3 1.4 1.4L6.4 19H10v2H3z" />,
+    close:  <path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z" />,
+    play:   <path d="M8 5v14l11-7z" />,
+    pause:  <path d="M6 5h4v14H6zm8 0h4v14h-4z" />,
+};
+
+/**
+ * One of μTube's icons.
+ *
+ * @param {{ d: keyof typeof Icon; size?: number }} props The icon's name and size (pixels)
+ *
+ * @return {JSX.Element}
+ */
+export const Svg = ({ d, size = 24 }: { d: keyof typeof Icon; size?: number }): JSX.Element => (
+    <svg viewBox="0 0 24 24" width={size} height={size} fill="currentColor" aria-hidden="true">
+        {Icon[d]}
+    </svg>
+);
+
+/**
+ * The search box, with YouTube's suggestions as you type.
+ *
+ * @return {JSX.Element}
+ */
+function SearchBox(): JSX.Element {
+    const { route, path, query }        = useLocation();
+    const [text, setText]               = useState(path === '/results' ? (query.search_query ?? '') : '');
+    const [suggestions, setSuggestions] = useState<string[]>([]);
+    const timer                         = useRef<ReturnType<typeof setTimeout>>(undefined);
+    const input                         = useRef<HTMLInputElement>(null);
+    // "/" jumps to the search box, as on YouTube (not while typing elsewhere).
+    useEffect(() => {
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+
+            if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
+            e.preventDefault();
+            input.current?.focus();
+            input.current?.select();
+        };
+        document.addEventListener('keydown', onKey);
+
+        return () => document.removeEventListener('keydown', onKey);
+    }, []);
+    useEffect(() => {
+        if (path === '/results') setText(query.search_query ?? '');
+    }, [path, query.search_query]);
+
+    const go = (value: string) => {
+        const v = value.trim();
+
+        if (!v) return;
+        setSuggestions([]);
+        route(fromYouTubeUrl(v) ?? `/results?search_query=${q(v)}`);
+    };
+    const onInput = (v: string) => {
+        setText(v);
+
+        if (!setting('show.searchSuggestions')) return;
+        clearTimeout(timer.current);
+        timer.current = setTimeout(async () => {
+            setSuggestions(
+                v.trim().length >= 2 ? await api<string[]>(`/search/suggestions?q=${q(v.trim())}`).catch(() => []) : [],
+            );
+        }, 250);
+    };
+
+    return (
+        <form class="search" role="search" onSubmit={(e) => (e.preventDefault(), go(text))}>
+            <input
+                ref={input}
+                type="search"
+                placeholder={t('search.placeholder')}
+                value={text}
+                onInput={(e) => onInput((e.target as HTMLInputElement).value)}
+                onBlur={() => setTimeout(() => setSuggestions([]), 150)}
+                aria-label={t('search.placeholder')}
+                autocomplete="off"
+            />
+            <button type="submit" aria-label={t('search.placeholder')}>
+                <Svg d="search" />
+            </button>
+            {suggestions.length > 0 && (
+                <ul class="suggestions">
+                    {suggestions.map((s) => (
+                        <li key={s} onMouseDown={() => (setText(s), go(s))}>
+                            {s}
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </form>
+    );
+}
+
+/**
+ * The account button and its menu: account, settings, administration and sign out (or sign in for guests).
+ *
+ * @return {JSX.Element}
+ */
+function AccountMenu(): JSX.Element {
+    const [open, setOpen] = useState(false);
+    const { route }       = useLocation();
+    const user            = me.value?.user;
+
+    if (!user) {
+        return (
+            <div class="account">
+                <a href="/settings" class="icon-btn" title={t('nav.settings')}>
+                    <Svg d="settings" />
+                </a>
+                <a href="/login" class="signin">
+                    {t('nav.signIn')}
+                </a>
+            </div>
+        );
+    }
+    const signOut = async () => {
+        await api('/auth/logout', { method: 'POST' });
+        await loadMe();
+        setOpen(false);
+        route('/');
+    };
+
+    return (
+        <div class="account">
+            <button
+                class="initial"
+                onClick={() => setOpen(!open)}
+                aria-haspopup="menu"
+                aria-expanded={open}
+                title={user.displayName}
+            >
+                {user.displayName.slice(0, 1).toUpperCase()}
+            </button>
+            {open && (
+                <div class="menu" role="menu" onClick={() => setOpen(false)}>
+                    <div class="menu-head">
+                        <strong>{user.displayName}</strong>
+                        <span class="muted">
+                            @{user.username}
+                            {user.role !== 'member' ? ` · ${t(`role.${user.role}`)}` : ''}
+                        </span>
+                    </div>
+                    <a href="/settings">{t('nav.settings')}</a>
+                    <a href="/account">{t('nav.account')}</a>
+                    {isAdmin.value && <a href="/admin">{t('nav.administration')}</a>}
+                    <button onClick={signOut}>{t('nav.signOut')}</button>
+                </div>
+            )}
+        </div>
+    );
+}
+
+/** Where a guide link goes, its icon and its text. */
+interface GuideLinkProps {
+    /** Where it goes. */
+    href: string;
+
+    /** Its icon's name. */
+    icon: keyof typeof Icon;
+
+    /** Its text. */
+    children: ComponentChildren;
+}
+
+/**
+ * A link in the side guide, highlighted on its own page.
+ *
+ * @param {GuideLinkProps} props Where it goes, its icon and its text
+ *
+ * @return {JSX.Element}
+ */
+function GuideLink({ href, icon, children }: GuideLinkProps): JSX.Element {
+    const { path, url } = useLocation();
+
+    return (
+        <a href={href} class={`guide-link ${path === href || url === href ? 'on' : ''}`}>
+            <Svg d={icon} />
+            <span>{children}</span>
+        </a>
+    );
+}
+
+/**
+ * The viewer's subscriptions in the side guide.
+ *
+ * @return {JSX.Element | null}
+ */
+function SubscribedChannels(): JSX.Element | null {
+    const { data } = useAsync(() => api<Array<{ id: string; name: string }>>('/subscriptions'), [me.value?.user?.id]);
+
+    if (!data?.length) return null;
+
+    return (
+        <>
+            <h3>{t('nav.subscriptions')}</h3>
+            {data.slice(0, 12).map((c) => (
+                <a key={c.id} href={`/channel/${c.id}`} class="guide-link channel">
+                    <span class="dot">{c.name.slice(0, 1)}</span>
+                    <span>{c.name}</span>
+                </a>
+            ))}
+            {data.length > 12 && (
+                <a href="/feed/channels" class="guide-link">
+                    <Svg d="channels" />
+                    <span>{t('nav.allChannels', { n: data.length })}</span>
+                </a>
+            )}
+        </>
+    );
+}
+
+/**
+ * Whether the guide has anything beyond "Home": otherwise it isn't shown at all.
+ *
+ * @return {boolean}
+ */
+export function guideHasContent(): boolean {
+    return isUser.value && !!(setting('show.subscriptions') || setting('privacy.history') || setting('show.library'));
+}
+
+/**
+ * The side guide: home, subscriptions, history, playlists, and the subscribed channels.
+ *
+ * @return {JSX.Element}
+ */
+function Guide(): JSX.Element {
+    const subs    = isUser.value && setting('show.subscriptions');
+    const history = isUser.value && setting('privacy.history');
+
+    return (
+        <nav class={`guide ${guideOpen.value ? 'open' : 'mini'}`} aria-label={t('nav.main')}>
+            <GuideLink href="/" icon="home">
+                {t('nav.home')}
+            </GuideLink>
+            {subs && (
+                <GuideLink href="/feed/subscriptions" icon="subs">
+                    {t('nav.subscriptions')}
+                </GuideLink>
+            )}
+            {history && (
+                <GuideLink href="/feed/history" icon="history">
+                    {t('nav.history')}
+                </GuideLink>
+            )}
+            {isUser.value && setting('show.library') && (
+                <>
+                    <GuideLink href="/feed/playlists" icon="playlists">
+                        {t('nav.playlists')}
+                    </GuideLink>
+                    <GuideLink href="/playlist?list=my-watch-later" icon="later">
+                        {t('nav.watchLater')}
+                    </GuideLink>
+                </>
+            )}
+            {guideOpen.value && subs && (
+                <>
+                    <hr />
+                    <SubscribedChannels />
+                </>
+            )}
+            <hr />
+            <GuideLink href="/settings" icon="settings">
+                {t('nav.settings')}
+            </GuideLink>
+            {isAdmin.value && (
+                <GuideLink href="/admin" icon="admin">
+                    {t('nav.admin')}
+                </GuideLink>
+            )}
+        </nav>
+    );
+}
+
+/**
+ * The page frame: top bar, side guide, and the page itself.
+ *
+ * @param {{ children: ComponentChildren }} props The page
+ *
+ * @return {JSX.Element}
+ */
+export function Layout({ children }: { children: ComponentChildren }): JSX.Element {
+    const { path }     = useLocation();
+    const setupPending = !!instance.value?.setupRequired;
+    const withGuide    = !setupPending && guideHasContent() && path !== '/watch';
+
+    return (
+        <>
+            <header class="masthead">
+                <div class="start">
+                    {withGuide && (
+                        <button
+                            class="icon-btn"
+                            onClick={() => (guideOpen.value = !guideOpen.value)}
+                            aria-label={t('nav.menu')}
+                        >
+                            <Svg d="menu" />
+                        </button>
+                    )}
+                    <a href="/" class="logo" aria-label={t('nav.logoHome')}>
+                        <CatMark />μTube
+                    </a>
+                </div>
+                {!setupPending && <SearchBox />}
+                {!setupPending && <AccountMenu />}
+            </header>
+            <div class={`shell ${withGuide ? (guideOpen.value ? 'with-guide' : 'with-mini') : ''}`}>
+                {withGuide && <Guide />}
+                <main>{children}</main>
+            </div>
+        </>
+    );
+}
+
+export { Avatar };

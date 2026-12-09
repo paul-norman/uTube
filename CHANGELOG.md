@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
+(`/api/v1`), the command-line options or existing settings needs a new major version.
+
+## [1.0.0] - 2026-12-09
+
+The first release.
+
+### Playback
+
+- Videos through μTube only: a DASH manifest and byte ranges served by μTube, from direct links (visionOS, Android VR)
+  with SABR as the fallback (or the other way round, with `--source-order sabr-first`).
+- SABR PO tokens from a browser service (real Chrome, e.g. stealth-browser-api), or the built-in jsdom minter, judged
+  by YouTube's verdicts and replaced within rate limits.
+- Live streams relayed as HLS; sound only for videos and live streams; captions (WebVTT), chapters and lock-screen
+  controls.
+- Downloads: one MP4 (or M4A) joined on the fly from the separate video and sound, without ffmpeg.
+- A small player that carries on in a corner on other pages (the `playback.miniPlayer` setting, on by default).
+- SponsorBlock (skip, mute or show per category), DeArrow titles and thumbnails, Return YouTube Dislike counts.
+
+### Browsing
+
+- Search with YouTube's filters, videos, channels and their tabs, playlists, comments and related videos, in a web app
+  that mirrors YouTube's layout, addresses and keyboard shortcuts.
+- Thumbnails and avatars through μTube's image proxy, so the browser never contacts Google.
+
+### Accounts
+
+- First-run setup with a code from the log; admins, members and child accounts (YouTube Kids or Restricted Mode);
+  guests on the local network.
+- Settings in layers (built-in, the admin's defaults, your own), with admin locks for everyone, guests or one account.
+- Subscriptions with a feed from YouTube's channel RSS, imported from Takeout, NewPipe, FreeTube, Invidious or OPML
+  and exported as OPML, NewPipe JSON or CSV.
+- Opt-in watch history (live streams included) and resume positions; your own playlists, Watch later included, with
+  Takeout import.
+- Browser sessions and named device tokens for other apps; the API described by `/api/v1/openapi.json`.
+
+### Languages
+
+- The web app in English, Vietnamese, French, Spanish, German, Italian, Portuguese, Russian, Japanese, Korean,
+  Simplified and Traditional Chinese, and Arabic (right to left); each person picks one, or gets their browser's.
+  YouTube's results, dates and counts follow the same language and region.
+- API errors a person may see carry a `code` (and `params`), and `/api/v1/me` gives the viewer's `locale`.
+
+### Running it
+
+- One binary each for Linux (x64, ARM64; glibc or musl), macOS (Intel, Apple silicon) and Windows (x64, ARM64),
+  with `SHA256SUMS`, and a Docker image (amd64, ARM64) with a health check on ghcr.io.
+- `--doctor` to check the setup, an admin Status page (counts only), and a database backup before every upgrade.
+- An optional log file (`--log-file`, rolled over at 10 MB, without what was watched unless `--log-file-full`), and
+  the Status page's recent problems kept across restarts.
+- An installable web app (PWA) over HTTPS, with an Android share target and an offline page.

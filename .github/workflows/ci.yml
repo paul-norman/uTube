@@ -1,0 +1,33 @@
+# Type-checks, and runs the tests on Linux, Windows and macOS, on every push and pull request. The tests make no
+# requests to YouTube, so they run anywhere; one of them compiles and runs the binary for the runner's own platform.
+# A push to main that passes also triggers release.yml, which releases when package.json has a new version.
+name: CI
+
+on:
+    push:
+    pull_request:
+
+jobs:
+    typecheck:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v5
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version-file: package.json
+            - run: bun install --frozen-lockfile
+            - run: bun run typecheck
+
+    test:
+        strategy:
+            fail-fast: false
+            matrix:
+                os: [ubuntu-latest, windows-latest, macos-latest]
+        runs-on: ${{ matrix.os }}
+        steps:
+            - uses: actions/checkout@v5
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version-file: package.json
+            - run: bun install --frozen-lockfile
+            - run: bun test

@@ -1,0 +1,262 @@
+# μTube *(mu-Tube - hence the cat)*
+
+A self-hosted, privacy-first, multi-user YouTube front end, built to run on a home network as a single binary.
+
+## Why?
+
+YouTube ads are extremely invasive, sponsorship is annoying and the YouTube interface is extremely cluttered (constantly 
+trying to get you to watch the next (un)-related video). This project lets you control the interface hiding all the 
+parts that aren't required.
+
+The system admin can set the defaults that every family member (and guest sessions) will see, including a restricted 
+mode for kids. 
+
+## What it does
+
+- **Watch** YouTube through your own server: the browser only ever talks to μTube, never to Google. Videos, live
+  streams (with sound-only for both), captions, chapters, SponsorBlock, DeArrow titles and thumbnails, Return YouTube
+  Dislike counts, comments, and downloads (one MP4 joined on the fly, no ffmpeg).
+- **Find** things as on YouTube: search with YouTube's filters, channels, playlists, related videos. The web app
+  mirrors YouTube's layout and addresses (`/watch?v=…`, `/results?search_query=…`, `/channel/…`, `/playlist?list=…`),
+  so a YouTube link works by swapping the host name, and it has YouTube's keyboard shortcuts.
+- **Accounts** for the household: subscriptions (import from Takeout, NewPipe, FreeTube, Invidious or OPML; export
+  too), opt-in watch history and resume positions, your own playlists (Watch later included; Takeout import), and
+  settings. Guests on the local network can watch with the admin's defaults. Child accounts get YouTube Kids or
+  Restricted Mode, and admins can lock any setting for anyone.
+- **Your choice of what to see:** anything switched off in settings (Shorts, live streams, comments, view counts,
+  thumbnails...) disappears, and its space is given back.
+- **Sound only** (the headphones button, or the `playback.audioOnly` setting) fetches no video at all, and shows the
+  title and picture on the lock screen.
+- **Small player:** leave a video that's playing, and it carries on in a corner while you search or change settings
+  (the button under the video does the same). Its buttons go back to the video's page or close it.
+- **Installable app** (PWA) when served over HTTPS: "Install app" in Chrome or Edge, "Add to Home Screen" on iOS. On
+  Android it then appears in the share sheet, so sharing a YouTube link from another app opens it in μTube. The
+  service worker only keeps μTube's own files (scripts, styles, icons) for a fast start, and shows an offline page when
+  the server can't be reached; it never stores data, thumbnails or video.
+- **For admins:** a Status page (Administration → Status) with playback by source, PO tokens and YouTube's verdicts,
+  what is running, and recent problems (the last 50, kept across restarts), in counts only, never which videos anyone
+  watched.
+- **In your language:** English, Tiếng Việt, Français, Español, Deutsch, Italiano, Português, Русский, 日本語, 한국어,
+  简体中文, 繁體中文 and العربية (right to left). Each person picks theirs in Settings → Appearance, or gets their
+  browser's. What YouTube returns follows the same language and region: search results and related videos, view
+  counts, dates and channel details.
+- **An API** for other apps, with device tokens: see [docs/api.md](docs/api.md).
+
+On first start, the log prints a **setup code**: open μTube and use it to create the first admin account. Until then,
+and afterwards by default, guests on the local network can watch.
+
+## Run
+
+Download the binary for your system from the [releases](../../releases), with `SHA256SUMS` to check it
+(`sha256sum -c SHA256SUMS --ignore-missing`):
+
+| System | Binary |
+|---|---|
+| Linux (x64 or ARM64) | `utube-linux-x64`, `utube-linux-arm64` (glibc 2.17 or newer, kernel 3.10 or newer) |
+| Alpine and other musl Linux | `utube-linux-x64-musl`, `utube-linux-arm64-musl` (needs `apk add libstdc++ libgcc`) |
+| macOS (Intel or Apple silicon) | `utube-darwin-x64`, `utube-darwin-arm64` |
+| Windows (x64 or ARM64) | `utube-windows-x64.exe`, `utube-windows-arm64.exe` |
+
+On Linux and macOS, make it executable first (`chmod +x utube-*`). The binaries aren't signed by Apple or Microsoft:
+
+- **macOS** refuses to open a downloaded one ("cannot be verified"). Clear the download mark:
+  `xattr -d com.apple.quarantine utube-darwin-arm64`.
+- **Windows** SmartScreen may warn about an unknown publisher: More info → Run anyway. To run it in the background,
+  register it as a service with a service wrapper such as [WinSW](https://github.com/winsw/winsw) or
+  [NSSM](https://nssm.cc/), with `--data-dir` set to an absolute path.
+
+To build them yourself you need [Bun](https://bun.com) 1.4+ (the version in `package.json`); the binaries need nothing
+else.
+
+```sh
+bun install
+bun run dev                       # http://127.0.0.1:8095/ (reloads on change, debug logging, test page at /test)
+bun run release                   # every binary in dist/, and dist/SHA256SUMS
+bun run release linux-arm64       # just some of them (the names above, without utube- and .exe)
+./dist/utube-linux-x64 --doctor   # checks the data directory, database and access to YouTube
+./dist/utube-linux-x64 --help
+```
+
+Docker (amd64 and arm64; tags `latest`, `<major>.<minor>` and `<version>`):
+
+```sh
+docker run -d --name utube -p 8095:8095 -v utube-data:/data ghcr.io/paul-norman/utube:latest
+docker logs utube                 # the first-run setup code is here
+docker build -t utube .           # or build the image yourself
+```
+
+Options (each also has an environment variable):
+
+| Option | Env | Default |
+|---|---|---|
+| `--host` | `UTUBE_HOST` | `127.0.0.1` |
+| `--port` | `UTUBE_PORT` | `8095` |
+| `--data-dir` | `UTUBE_DATA_DIR` | `./data` |
+| `--proxy` (HTTP(S) proxy for YouTube traffic only) | `UTUBE_PROXY` | none |
+| `--source-order` (`direct-first` or `sabr-first`; see [How playback works](#how-playback-works)) | `UTUBE_SOURCE_ORDER` | `direct-first` |
+| `--potoken-service` (browser service that mints SABR's PO tokens in real Chrome) | `UTUBE_POTOKEN_SERVICE` | none (jsdom) |
+| (its API token; environment only) | `UTUBE_POTOKEN_SERVICE_TOKEN` | none |
+| `--log-level` (`debug`, `info`, `warn`, `error`) | `UTUBE_LOG_LEVEL` | `info` |
+| `--log-file` (also write the log to a file, e.g. `logs/utube.log`, inside the data folder unless absolute; rolled over to `.1` at 10 MB) | `UTUBE_LOG_FILE` | none |
+| `--log-file-full` (keep what was watched, such as video IDs and searches, in that file too) | `UTUBE_LOG_FILE_FULL=1` | left out |
+| `--trusted-proxies` (addresses / IPv4 ranges whose `X-Forwarded-*` to believe) | `UTUBE_TRUSTED_PROXIES` | localhost only |
+
+Commands: `--doctor` (check the setup), `--healthcheck` (exit 0 if a server answers; used by the Docker image),
+`--version`, `--help`. `GET /healthz` answers `{"app":"utube","version":…}`.
+
+## Running on a NAS
+
+μTube is one binary (or one small image) with one data folder, so a NAS app only needs:
+
+- **The binary for the NAS's processor:** `utube-linux-x64` for Intel and AMD (a WD My Cloud PR4100 on My Cloud OS 5
+  included) or `utube-linux-arm64`; the `-musl` builds if the NAS's Linux is musl-based rather than glibc-based. The
+  Docker image is built for either processor.
+- **A data folder** that survives updates (`--data-dir`, `/data` in the image). It holds the database, its backups and
+  caches; nothing else is written anywhere.
+- **The port** (8095 by default) and `--host 0.0.0.0` so other devices can reach it.
+- **HTTPS through the NAS's reverse proxy** if possible. The installable app needs it, and sign-in cookies are then
+  marked Secure. Plain HTTP on the local network works too.
+- **`--trusted-proxies` set to the reverse proxy's address** when there is one, so μTube sees each device's real
+  address (from `X-Forwarded-For`). Guest access is limited to the local network by that address: in Docker without a
+  proxy, every visitor seems to come from the bridge network, so either don't publish the port beyond your network or
+  turn guest access off.
+- **A health check:** `utube --healthcheck` (the image already has one), or `GET /healthz`.
+- **The setup code** from the first start's log, shown to whoever installs it.
+- **Optionally, a PO token browser service** (real Chrome) for SABR, on the same internet connection: see
+  [PO tokens for SABR](#po-tokens-for-sabr). Give μTube its address with `UTUBE_POTOKEN_SERVICE` and its API token with
+  `UTUBE_POTOKEN_SERVICE_TOKEN`. μTube works without it; SABR is only the fallback.
+
+μTube itself is light (under 100 MB of memory after start-up and a search); Chrome, if used for PO tokens, needs a
+good deal more.
+
+A Docker Compose sketch (the browser service's image and port depend on which one you use; for
+[stealth-browser-api](https://github.com/paul-norman/stealth-browser-api), build its image from its repository first):
+
+```yaml
+services:
+  utube:
+    image: ghcr.io/paul-norman/utube:latest
+    restart: unless-stopped
+    ports: ["8095:8095"]
+    volumes: ["utube-data:/data"]
+    environment:
+      UTUBE_TRUSTED_PROXIES: 172.17.0.1        # your reverse proxy's address, if any
+      # UTUBE_POTOKEN_SERVICE: http://chrome:3000
+      # UTUBE_POTOKEN_SERVICE_TOKEN: change-me
+volumes:
+  utube-data:
+```
+
+### Data and upgrades
+
+Everything μTube keeps (accounts, settings, subscriptions, history, playlists) is in one SQLite file, `utube.db` in
+the data directory, so replacing the binary or the image leaves it alone. When a new version needs to change the
+database, it first copies it to `backups/utube-schema<N>-<date>-<time>.db` in the data directory (the last 5 are kept)
+and refuses to start if the copy can't be made. To go back to the older version, stop μTube, put that copy in place of
+`utube.db`, and start the older binary.
+
+## Keyboard shortcuts (as on YouTube)
+
+| Key | | Key | |
+|---|---|---|---|
+| `k` or space | play / pause | `f` | full screen |
+| `j` / `l` | back / forward 10 s | `m` | mute |
+| `←` / `→` | back / forward 5 s | `↑` / `↓` | volume |
+| `0`–`9` | jump to 0–90 % | `c` | captions on / off |
+| `Home` / `End` | start / end | `<` / `>` | slower / faster (saved, like the menu) |
+| `,` / `.` (paused) | a frame back / on | `Shift+N` / `Shift+P` | next video / previous in a playlist |
+| `/` | search box | | |
+
+## How playback works
+
+The browser only ever talks to μTube. It gets a DASH manifest and fetches byte ranges from `/api/v0/stream/…`; μTube
+fetches from YouTube. Nothing is prefetched: YouTube is only asked for a video when someone presses play. Two sources
+sit behind that:
+
+1. **Direct links** (`plain`): YouTube clients whose stream URLs need no proof-of-origin token (visionOS, then Android
+   VR), using a visitor ID issued by YouTube. Fast, and the default.
+2. **SABR**: YouTube's own web streaming protocol, with a PO token minted per video by BotGuard (see below). Segments
+   are written at their original byte offsets into a sparse file per format, so the player sees ordinary byte ranges
+   and the files are byte-identical to the direct source's. SABR reads at most 24 MB ahead of what the player has asked
+   for.
+
+By default, μTube uses direct links and falls back to SABR; `--source-order sabr-first` reverses that. Keep the default
+unless the direct links stop working: they need nothing else running, start at once, and cost YouTube no attestations.
+Live streams are relayed as HLS and need neither.
+
+### PO tokens for SABR
+
+BotGuard has to run somewhere that YouTube believes is a browser. The built-in minter runs it in jsdom (in a worker);
+since about December 2026 YouTube rejects those attestations, so SABR only works with a **browser service**: real,
+headed Chrome that runs BotGuard in a youtube.com tab and mints tokens on request. μTube talks to it over HTTP
+(`POST /youtube/minters`, `POST /youtube/minters/<id>/mint`, `DELETE /youtube/minters/<id>`); the reference
+implementation is [stealth-browser-api](https://github.com/paul-norman/stealth-browser-api), stealthed headed Chrome
+in Docker (Patchright), whose `src/youtube.ts` runs the minters.
+
+```sh
+UTUBE_POTOKEN_SERVICE_TOKEN=… utube --potoken-service http://127.0.0.1:3000
+```
+
+- Run it on the **same internet connection** as μTube: YouTube expects tokens from the address that streams.
+- A minter is one Chrome tab, attested once and good for about 12 hours. μTube keeps one, opens it only when a video
+  needs SABR, and closes it when it is replaced. YouTube's verdicts on its tokens are checked, and rejected minters are
+  replaced within rate limits, pausing SABR for longer and longer if YouTube keeps refusing them.
+- `--doctor` checks the service answers (without opening a minter); the admin Status page shows the minter, its
+  backend and YouTube's verdicts.
+
+## Development
+
+```
+src/main.ts            startup, CLI, the web app's routes
+src/http/              HTTP API: app.ts (routes, playback), v1.ts (accounts, settings, admin), auth.ts, the rest by area
+src/accounts/store.ts  accounts, sessions, device tokens, layered settings and locks
+src/settings/schema.ts every user setting and its default
+src/i18n/              the languages, how a viewer's language and region are chosen, and the translations' catalog
+src/db/db.ts           SQLite, migrations and pre-upgrade backups
+src/streams/           sources (direct, SABR), manifest, sidx index, live relay, captions, downloads
+src/potoken/           PO token minters (jsdom worker or browser service) and their manager
+src/subscriptions/     subscriptions, RSS feeds and their refresher, import / export formats
+src/history/           opt-in watch history and resume positions
+src/library/           each account's own playlists
+src/community/         SponsorBlock, DeArrow, Return YouTube Dislike
+src/youtube/           InnerTube sessions, content (search, videos, channels...), normalising, image proxy
+src/js/                worker that runs YouTube's player script (signature / n parameter)
+web/app/               the web app (Preact + preact-iso; pages/ has one file per area)
+web/app/i18n/          the web app's text, one JSON file per language (en.json is the source)
+web/sw.js              the service worker
+web/test/              the developers' streaming test page (shaka-player), at /test with UTUBE_DEV=1
+scripts/               release build (compile.ts compiles one binary) and a careful SABR check against a running μTube
+test/                  bun test (bun run test); bun run typecheck checks everything, tests included
+docs/api.md            the API
+```
+
+Code style: 4 spaces (see `.editorconfig`), lines up to 120 characters, semicolons and trailing commas, aligned `=`,
+`from` and object values, and a doc block (with types) on every named function, method, class and exported type. The
+alignment is hand-kept, so don't run a formatter such as Prettier over the code: it would undo it.
+
+### Releases
+
+CI (`.github/workflows/ci.yml`) type-checks and runs the tests on Linux, Windows and macOS for every push and pull
+request. To release, bump `version` in `package.json`, add a `## [<version>]` section to `CHANGELOG.md` (it becomes
+the release notes), and push to `main`. Once CI passes, `release.yml` builds every binary and the Docker image for
+amd64 and arm64, and runs each one's `--doctor` on its own platform. Only when all of them pass does it tag the image
+on ghcr.io (`<version>`, `<major>.<minor>`, `latest`), tag the commit `v<version>`, and publish the GitHub release
+with `SHA256SUMS`. Binaries and image carry build provenance (`gh attestation verify utube-linux-x64 --repo
+<owner>/<repo>`, or `oci://ghcr.io/<owner>/<repo>:<version>`). A push without a new version releases nothing, and a
+version with a suffix (`1.2.0-beta.1`) becomes a pre-release, whose image gets only the `<version>` tag.
+
+On ghcr.io, a new package is private: after the first release, make it public once in the package's settings
+(Package settings → Change visibility).
+
+### Languages
+
+The web app's text is in `web/app/i18n/<language>.json`: one message per key, `{name}` for a value filled in, and
+for a number that changes the words, an object with the language's plural forms (`{"one": "{n} video", "other": "{n}
+videos"}`; the forms are [CLDR's](https://cldr.unicode.org/index/cldr-spec/plural-rules), and `test/i18n.test.ts`
+checks them). Errors a person may see carry a `code`, translated as `error.<code>`.
+
+- **Fixing a translation:** edit its file.
+- **Adding a message:** add it to `en.json` (the type checker then knows the key) and to every other file; the test
+  fails until each language has it.
+- **Adding a language:** copy `en.json` to `<code>.json` and translate it, add the language to `src/i18n/languages.ts`
+  (its own name, `ltr` or `rtl`, and YouTube's `hl` and `gl` codes for it) and its file to `src/i18n/catalogs.ts`.

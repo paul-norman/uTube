@@ -1,0 +1,142 @@
+import { useEffect, useState } from 'preact/hooks';
+import { fmtNumber }           from './i18n.ts';
+
+/**
+ * Load data for a component; re-runs when `deps` change. Stale responses are ignored.
+ *
+ * @template T What `fn` resolves to
+ * @param {(signal: AbortSignal) => Promise<T>} fn   Loads the data; gets a signal that aborts when the inputs change
+ * @param {unknown[]}                           deps Reload when these change
+ *
+ * @return {{ data?: T; error?: Error; loading: boolean; reload: () => void }}
+ */
+export function useAsync<T>(
+    fn: (signal: AbortSignal) => Promise<T>,
+    deps: unknown[],
+): { data?: T; error?: Error; loading: boolean; reload: () => void } {
+    const [state, setState] = useState<{ data?: T; error?: Error; loading: boolean }>({ loading: true });
+    const [tick, setTick]   = useState(0);
+    useEffect(() => {
+        const ctl = new AbortController();
+        setState((s) => ({ data: s.data, loading: true }));
+        fn(ctl.signal).then(
+            (data) => !ctl.signal.aborted && setState({ data, loading: false }),
+            (error) => !ctl.signal.aborted && setState((s) => ({ data: s.data, error, loading: false })),
+        );
+
+        return () => ctl.abort();
+    }, [...deps, tick]);
+
+    return { ...state, reload: () => setTick((t) => t + 1) };
+}
+
+/**
+ * A number of seconds as a clock time (1:02:03 or 2:03).
+ *
+ * @param {number} seconds The seconds
+ *
+ * @return {string}
+ */
+export function fmtTime(seconds: number): string {
+    const t = Math.max(0, Math.floor(seconds));
+    const h = Math.floor(t / 3600);
+    const m = Math.floor((t % 3600) / 60);
+    const s = String(t % 60).padStart(2, '0');
+
+    return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
+}
+
+/**
+ * A count in short form, the viewer's way (1.2K, 3,4 M, 1.2万).
+ *
+ * @param {number} n The count
+ *
+ * @return {string}
+ */
+export const fmtCount = (n: number): string => fmtNumber(n, { notation: 'compact', maximumFractionDigits: 1 });
+
+/**
+ * A YouTube link (or bare video ID) → the matching μTube path, or null.
+ *
+ * @param {string} input A YouTube link or a video ID
+ *
+ * @return {string | null}
+ */
+export function fromYouTubeUrl(input: string): string | null {
+    const s = input.trim();
+
+    if (/^[A-Za-z0-9_-]{11}$/.test(s) && (/[0-9_-]/.test(s) || (/[A-Z]/.test(s) && /[a-z]/.test(s)))) {
+        return `/watch?v=${s}`;
+    }
+    let url: URL;
+
+    try {
+        url = new URL(s);
+    } catch {
+        return null;
+    }
+
+    if (!/(^|\.)youtube\.com$|(^|\.)youtu\.be$|(^|\.)youtube-nocookie\.com$/.test(url.hostname)) return null;
+    const t = url.searchParams.get('t');
+    const v =
+        url.searchParams.get('v') ??
+        (url.hostname.endsWith('youtu.be')
+            ? url.pathname.slice(1, 12)
+            : /\/(?:shorts|live|embed)\/([\w-]{11})/.exec(url.pathname)?.[1]);
+
+    if (v) return `/watch?v=${v}${t ? `&t=${encodeURIComponent(t)}` : ''}`;
+    const list = url.searchParams.get('list');
+
+    if (list) return `/playlist?list=${list}`;
+    const ch = /^\/(channel\/UC[\w-]{22}|@[^/]+)/.exec(url.pathname);
+
+    return ch ? `/channel/${ch[1]!.replace(/^channel\//, '')}` : null;
+}
+
+/**
+ * "1h2m3s", "90" or "1:30" → seconds.
+ *
+ * @param {string | undefined} t The `t` parameter (e.g. 90, 90s or 1m30s)
+ *
+ * @return {number | undefined}
+ */
+export function parseStartTime(t: string | undefined): number | undefined {
+    if (!t) return undefined;
+
+    if (/^\d+$/.test(t)) return Number(t);
+    const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(t);
+
+    if (m && (m[1] || m[2] || m[3])) return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
+
+    return undefined;
+}
+
+/**
+ * Text with its URLs and timestamps made clickable; nothing from YouTube becomes HTML.
+ *
+ * @param {string} text The text
+ *
+ * @return {Array<{ text: string; href?: string; seek?: number }>}
+ */
+export function linkParts(text: string): Array<{ text: string; href?: string; seek?: number }> {
+    const out: Array<{ text: string; href?: string; seek?: number }> = [];
+    let last = 0;
+
+    for (const m of text.matchAll(/https?:\/\/[^\s<>"]+|\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b/g)) {
+        if (m.index! > last) out.push({ text: text.slice(last, m.index) });
+        const tok = m[0];
+
+        if (tok.startsWith('http')) {
+            const internal = fromYouTubeUrl(tok);
+            out.push({ text: tok, href: internal ?? tok });
+        } else {
+            const secs = tok.split(':').reduce((a, p) => a * 60 + Number(p), 0);
+            out.push({ text: tok, seek: secs });
+        }
+        last = m.index! + tok.length;
+    }
+
+    if (last < text.length) out.push({ text: text.slice(last) });
+
+    return out;
+}

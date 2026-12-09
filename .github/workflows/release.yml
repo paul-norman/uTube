@@ -1,0 +1,265 @@
+# Releases μTube when a push to main that passed CI carries a version (package.json) that has no tag yet:
+#   1. check     the version is new, and CHANGELOG.md has a "## [<version>]" section for the release notes
+#   2. build     every binary on one Linux runner (Bun cross-compiles), plus SHA256SUMS
+#   3. smoke     each binary on its own platform: --version, and --doctor offline (both workers start)
+#      image     the Docker image for amd64 and arm64, each on its own runner, pushed to ghcr.io untagged (by digest)
+#                and checked with --doctor offline
+#   4. publish-image (once everything above passed) one multi-arch image, tagged <version>, <major>.<minor> and latest
+#                (a pre-release only gets <version>), as ghcr.io/<owner>/<repository>, lower case
+#   5. release   the tag v<version> on the commit CI tested, a GitHub release with the binaries, SHA256SUMS and the
+#                changelog section
+# Binaries and image get build provenance attestations (public repositories only).
+# To release: bump "version" in package.json, add its CHANGELOG.md section, and push to main.
+name: Release
+
+on:
+    workflow_run:
+        workflows: [CI]
+        types: [completed]
+        branches: [main]
+
+concurrency:
+    group: release
+    cancel-in-progress: false
+
+permissions:
+    contents: read
+
+jobs:
+    check:
+        if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+        runs-on: ubuntu-latest
+        outputs:
+            version: ${{ steps.version.outputs.version }}
+            release: ${{ steps.version.outputs.release }}
+        steps:
+            - uses: actions/checkout@v5
+              with:
+                  ref: ${{ github.event.workflow_run.head_sha }}
+            - id: version
+              run: |
+                  version=$(jq -r .version package.json)
+
+                  if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+                      echo "::error::package.json version '$version' is not semantic versioning"
+                      exit 1
+                  fi
+
+                  echo "version=$version" >> "$GITHUB_OUTPUT"
+
+                  if git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+                      echo "v$version is already released: nothing to do"
+                      echo "release=false" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+
+                  # The section's heading may carry a date or "unreleased"; its text becomes the release notes.
+                  awk -v v="$version" '
+                      index($0, "## [" v "]") == 1 { on = 1; next }
+                      on && /^## \[/              { exit }
+                      on                          { print }
+                  ' CHANGELOG.md > notes.md
+
+                  if ! grep -q '[^[:space:]]' notes.md; then
+                      echo "::error::CHANGELOG.md has no '## [$version]' section: add one, then push again"
+                      exit 1
+                  fi
+
+                  echo "release=true" >> "$GITHUB_OUTPUT"
+            - if: steps.version.outputs.release == 'true'
+              uses: actions/upload-artifact@v5
+              with:
+                  name: notes
+                  path: notes.md
+
+    build:
+        needs: check
+        if: needs.check.outputs.release == 'true'
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v5
+              with:
+                  ref: ${{ github.event.workflow_run.head_sha }}
+            - uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version-file: package.json
+            - run: bun install --frozen-lockfile
+            - run: bun run release
+            - uses: actions/upload-artifact@v5
+              with:
+                  name: dist
+                  path: dist/
+                  if-no-files-found: error
+
+    smoke:
+        needs: build
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { runner: ubuntu-24.04,     binary: utube-linux-x64 }
+                    - { runner: ubuntu-24.04-arm, binary: utube-linux-arm64 }
+                    - { runner: ubuntu-24.04,     binary: utube-linux-x64-musl,   alpine: true }
+                    - { runner: ubuntu-24.04-arm, binary: utube-linux-arm64-musl, alpine: true }
+                    - { runner: macos-15-intel,   binary: utube-darwin-x64 }
+                    - { runner: macos-15,         binary: utube-darwin-arm64 }
+                    - { runner: windows-2025,     binary: utube-windows-x64.exe }
+                    - { runner: windows-11-arm,   binary: utube-windows-arm64.exe }
+        runs-on: ${{ matrix.runner }}
+        defaults:
+            run:
+                shell: bash
+        env:
+            UTUBE_DOCTOR_OFFLINE: '1'
+        steps:
+            - uses: actions/download-artifact@v5
+              with:
+                  name: dist
+                  path: dist
+            - run: chmod +x "dist/${{ matrix.binary }}"
+            - if: ${{ !matrix.alpine }}
+              run: |
+                  "dist/${{ matrix.binary }}" --version
+                  "dist/${{ matrix.binary }}" --doctor --data-dir "$RUNNER_TEMP/data"
+            # Alpine needs the C++ runtime that Bun's musl builds link against.
+            - if: ${{ matrix.alpine }}
+              run: |
+                  docker run --rm -e UTUBE_DOCTOR_OFFLINE -v "$PWD/dist:/dist:ro" alpine:3 sh -c '
+                      apk add --no-cache -q libstdc++ libgcc &&
+                      /dist/${{ matrix.binary }} --version &&
+                      /dist/${{ matrix.binary }} --doctor --data-dir /tmp/data'
+
+    image:
+        needs: check
+        if: needs.check.outputs.release == 'true'
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { runner: ubuntu-24.04,     platform: linux/amd64, arch: amd64 }
+                    - { runner: ubuntu-24.04-arm, platform: linux/arm64, arch: arm64 }
+        runs-on: ${{ matrix.runner }}
+        permissions:
+            contents: read
+            packages: write
+        steps:
+            - uses: actions/checkout@v5
+              with:
+                  ref: ${{ github.event.workflow_run.head_sha }}
+            - run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+            - uses: docker/setup-buildx-action@v3
+            - uses: docker/login-action@v3
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ github.token }}
+            - id: build
+              uses: docker/build-push-action@v6
+              with:
+                  context: .
+                  platforms: ${{ matrix.platform }}
+                  labels: |
+                      org.opencontainers.image.title=μTube
+                      org.opencontainers.image.description=Self-hosted, privacy-first, multi-user YouTube front end
+                      org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+                      org.opencontainers.image.version=${{ needs.check.outputs.version }}
+                      org.opencontainers.image.revision=${{ github.event.workflow_run.head_sha }}
+                      org.opencontainers.image.licenses=MIT
+                  outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+                  cache-from: type=gha,scope=${{ matrix.arch }}
+                  cache-to: type=gha,mode=max,scope=${{ matrix.arch }}
+            - env:
+                  DIGEST: ${{ steps.build.outputs.digest }}
+              run: |
+                  docker run --rm -e UTUBE_DOCTOR_OFFLINE=1 "$IMAGE@$DIGEST" --doctor
+                  mkdir digests
+                  echo "$DIGEST" > "digests/${{ matrix.arch }}"
+            - uses: actions/upload-artifact@v5
+              with:
+                  name: digest-${{ matrix.arch }}
+                  path: digests/
+
+    publish-image:
+        needs: [check, smoke, image]
+        runs-on: ubuntu-latest
+        permissions:
+            contents: read
+            packages: write
+            id-token: write
+            attestations: write
+        steps:
+            - uses: actions/download-artifact@v5
+              with:
+                  pattern: digest-*
+                  path: digests
+                  merge-multiple: true
+            - uses: docker/setup-buildx-action@v3
+            - uses: docker/login-action@v3
+              with:
+                  registry: ghcr.io
+                  username: ${{ github.actor }}
+                  password: ${{ github.token }}
+            - id: index
+              env:
+                  VERSION: ${{ needs.check.outputs.version }}
+                  SOURCE: ${{ github.server_url }}/${{ github.repository }}
+                  DESCRIPTION: Self-hosted, privacy-first, multi-user YouTube front end
+              run: |
+                  IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+                  tags=(-t "$IMAGE:$VERSION")
+
+                  if [[ "$VERSION" != *-* ]]; then
+                      tags+=(-t "$IMAGE:${VERSION%.*}" -t "$IMAGE:latest")
+                  fi
+
+                  docker buildx imagetools create "${tags[@]}" \
+                      --annotation "index:org.opencontainers.image.source=$SOURCE" \
+                      --annotation "index:org.opencontainers.image.description=$DESCRIPTION" \
+                      --annotation "index:org.opencontainers.image.version=$VERSION" \
+                      --annotation "index:org.opencontainers.image.licenses=MIT" \
+                      "$IMAGE@$(cat digests/amd64)" "$IMAGE@$(cat digests/arm64)"
+                  docker buildx imagetools inspect "$IMAGE:$VERSION"
+                  echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+                  digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' \
+                      | jq -r .digest)
+                  echo "digest=$digest" >> "$GITHUB_OUTPUT"
+            - if: ${{ !github.event.repository.private }}
+              uses: actions/attest-build-provenance@v3
+              with:
+                  subject-name: ${{ steps.index.outputs.image }}
+                  subject-digest: ${{ steps.index.outputs.digest }}
+                  push-to-registry: true
+
+    release:
+        needs: [check, smoke, publish-image]
+        runs-on: ubuntu-latest
+        permissions:
+            contents: write
+            id-token: write
+            attestations: write
+        steps:
+            - uses: actions/download-artifact@v5
+              with:
+                  name: dist
+                  path: dist
+            - uses: actions/download-artifact@v5
+              with:
+                  name: notes
+                  path: notes
+            - if: ${{ !github.event.repository.private }}
+              uses: actions/attest-build-provenance@v3
+              with:
+                  subject-path: dist/utube-*
+            - env:
+                  GH_TOKEN: ${{ github.token }}
+                  GH_REPO: ${{ github.repository }}
+                  VERSION: ${{ needs.check.outputs.version }}
+                  SHA: ${{ github.event.workflow_run.head_sha }}
+              run: |
+                  prerelease=()
+                  [[ "$VERSION" == *-* ]] && prerelease=(--prerelease)
+                  gh release create "v$VERSION" dist/utube-* dist/SHA256SUMS \
+                      --target "$SHA" \
+                      --title "μTube $VERSION" \
+                      --notes-file notes/notes.md \
+                      "${prerelease[@]}"

@@ -1,0 +1,234 @@
+// Every user setting, in one place. The built-in defaults are deliberately minimal: a search box
+// and the video with its title and description. Everything else is opt-in.
+//
+// Adding a setting: add an entry here. The API, validation, defaults and locks pick it up. Its label on the settings
+// page comes from the web app's translations (setting.<key>); the label here is for the API.
+import { LANGUAGES } from '../i18n/languages.ts';
+
+/** A setting's value. */
+export type SettingValue = boolean | string | number;
+
+/** What every setting has. */
+interface Base {
+    key:          string;
+    label:        string;
+    /** Stored only for accounts: guests can't have it (history, for instance). */
+    accountOnly?: boolean;
+    /** Only an admin can change it, by setting the default or a lock (e.g. the content filter). */
+    adminOnly?:   boolean;
+}
+
+/** An on / off setting. */
+export interface BoolSetting extends Base {
+    type:    'boolean';
+    default: boolean;
+}
+
+/** A setting with a fixed list of choices. */
+export interface EnumSetting extends Base {
+    type:    'enum';
+    options: readonly string[];
+    default: string;
+}
+
+/** A free-text setting that must match a pattern. */
+export interface StringSetting extends Base {
+    type:    'string';
+    pattern: RegExp;
+    default: string;
+}
+
+/** A number within a range. */
+export interface NumberSetting extends Base {
+    type:    'number';
+    min:     number;
+    max:     number;
+    default: number;
+}
+
+/** Any setting. */
+export type SettingDef = BoolSetting | EnumSetting | StringSetting | NumberSetting;
+
+/**
+ * Defines an on / off setting.
+ *
+ * @param {string}        key        Its key
+ * @param {string}        label      What the settings page says
+ * @param {boolean}       def        Its built-in default
+ * @param {Partial<Base>} [extra={}] Other properties (accountOnly, adminOnly)
+ *
+ * @return {BoolSetting}
+ */
+const bool = (key: string, label: string, def: boolean, extra: Partial<Base> = {}): BoolSetting => ({
+    key,
+    label,
+    type:    'boolean',
+    default: def,
+    ...extra,
+});
+
+/**
+ * Defines a setting with a fixed list of choices.
+ *
+ * @param {string}            key        Its key
+ * @param {string}            label      What the settings page says
+ * @param {readonly string[]} options    The choices
+ * @param {string}            def        Its built-in default
+ * @param {Partial<Base>}     [extra={}] Other properties (accountOnly, adminOnly)
+ *
+ * @return {EnumSetting}
+ */
+const choice = (
+    key: string,
+    label: string,
+    options: readonly string[],
+    def: string,
+    extra: Partial<Base> = {},
+): EnumSetting => ({
+    key,
+    label,
+    type: 'enum',
+    options,
+    default: def,
+    ...extra,
+});
+
+const SB_ACTIONS    = ['skip', 'mute', 'show', 'ignore'] as const;
+const SB_LABEL_ONLY = ['show', 'ignore'] as const;
+
+/** Every setting, in the order the settings page shows them. */
+export const SETTINGS: readonly SettingDef[] = [
+    // Appearance
+    choice('appearance.theme', 'Theme', ['system', 'dark', 'light'], 'system'),
+    choice('appearance.language', 'Language', ['auto', ...LANGUAGES.map((l) => l.code)], 'auto'),
+
+    // What is shown (all off unless noted)
+    choice('show.description', 'Video description', ['expanded', 'collapsed', 'hidden'], 'expanded'),
+    bool('show.thumbnails', 'Thumbnails', true),
+    bool('show.channelName', 'Channel names', false),
+    bool('show.channelAvatars', 'Channel avatars', false),
+    bool('show.duration', 'Video lengths', false),
+    bool('show.uploadDate', 'Upload dates', false),
+    bool('show.viewCount', 'View counts', false),
+    bool('show.likeCount', 'Like counts', false),
+    bool('show.subscriberCount', 'Subscriber counts', false),
+    bool('show.dislikeCount', 'Dislike counts (Return YouTube Dislike: sends the video ID to its server)', false),
+    bool('show.comments', 'Comments', false),
+    bool('show.related', 'Related videos', false),
+    bool('show.shorts', 'Shorts', false),
+    bool('show.live', 'Live streams', false),
+    bool('show.chapters', 'Chapters', false),
+    bool('show.searchSuggestions', 'Search suggestions (each keystroke goes to Google via the server)', false),
+    bool('show.subscriptions', 'Subscriptions', false, { accountOnly: true }),
+    bool('show.library', 'Saved videos (Watch later and your own playlists)', false, { accountOnly: true }),
+
+    // Playback
+    bool('playback.autoplay', 'Start playing when a video opens', false),
+    choice('playback.next', 'Play the next video automatically', ['never', 'playlists', 'always'], 'playlists'),
+    bool('playback.miniPlayer', 'Keep playing in a small player when you leave the video', true),
+    choice(
+        'playback.quality',
+        'Preferred quality',
+        ['auto', '2160', '1440', '1080', '720', '480', '360', '240', '144'],
+        'auto',
+    ),
+    { key: 'playback.speed', label: 'Playback speed', type: 'number', min: 0.25, max: 4, default: 1 },
+    {
+        key:     'playback.audioLanguage',
+        label:   'Audio language ("original", or a language code to prefer a dub)',
+        type:    'string',
+        pattern: /^(original|[a-z]{2,3}(-[A-Za-z0-9]{2,8})?)$/,
+        default: 'original',
+    },
+    bool('playback.captions', 'Show captions when available', false),
+    bool(
+        'playback.audioOnly',
+        'Sound only: start videos without the picture (far less data; the headphones button switches)',
+        false,
+    ),
+    bool('playback.download', 'Download button (save a video or its sound to your device)', true),
+
+    // Privacy (accounts only: guests never have anything recorded)
+    bool('privacy.history', 'Keep a watch history', false, { accountOnly: true }),
+    bool('privacy.resume', 'Remember where I stopped watching', false, { accountOnly: true }),
+
+    // SponsorBlock (lookups use its hash-prefix API, so it never learns which video is playing)
+    bool('sponsorblock.enabled', 'SponsorBlock', true),
+    choice('sponsorblock.sponsor', 'Sponsors', SB_ACTIONS, 'skip'),
+    choice('sponsorblock.selfpromo', 'Self-promotion', SB_ACTIONS, 'ignore'),
+    choice('sponsorblock.interaction', 'Reminders to like and subscribe', SB_ACTIONS, 'ignore'),
+    choice('sponsorblock.intro', 'Intros', SB_ACTIONS, 'ignore'),
+    choice('sponsorblock.outro', 'End cards and credits', SB_ACTIONS, 'ignore'),
+    choice('sponsorblock.preview', 'Previews and recaps', SB_ACTIONS, 'ignore'),
+    choice('sponsorblock.hook', 'Hooks and teasers', SB_ACTIONS, 'ignore'),
+    choice('sponsorblock.filler', 'Filler and tangents', SB_ACTIONS, 'ignore'),
+    choice('sponsorblock.music_offtopic', 'Non-music parts of music videos', SB_ACTIONS, 'ignore'),
+    choice('sponsorblock.poi_highlight', 'Highlight', SB_LABEL_ONLY, 'ignore'),
+    choice('sponsorblock.exclusive_access', 'Whole-video labels (exclusive access, etc.)', SB_LABEL_ONLY, 'ignore'),
+
+    // DeArrow (crowdsourced titles and thumbnails, hash-prefix API)
+    bool('dearrow.titles', 'DeArrow: replace clickbait titles', false),
+    bool(
+        'dearrow.thumbnails',
+        "DeArrow: replace clickbait thumbnails (DeArrow's thumbnail server is sent the video ID)",
+        false,
+    ),
+
+    // Content filter: YouTube's own filters. Changed by the admin only (defaults and locks).
+    //   off: none. restricted: YouTube Restricted Mode. kids: the YouTube Kids catalogue only.
+    choice('filter.content', 'Content filter', ['off', 'restricted', 'kids'], 'off', { adminOnly: true }),
+];
+
+/** Every setting, by key. */
+export const SETTINGS_BY_KEY: ReadonlyMap<string, SettingDef> = new Map(SETTINGS.map((s) => [s.key, s]));
+
+/**
+ * Every setting's built-in default, by key.
+ *
+ * @return {Record<string, SettingValue>}
+ */
+export function builtInDefaults(): Record<string, SettingValue> {
+    return Object.fromEntries(SETTINGS.map((s) => [s.key, s.default]));
+}
+
+/**
+ * Check one value against its setting; returns an error message or null.
+ *
+ * @param {string}  key   The setting's key
+ * @param {unknown} value The value
+ *
+ * @return {string | null}
+ */
+export function validateSetting(key: string, value: unknown): string | null {
+    const def = SETTINGS_BY_KEY.get(key);
+
+    if (!def) return `unknown setting: ${key}`;
+
+    switch (def.type) {
+        case 'boolean':
+            return typeof value === 'boolean' ? null : `${key} must be true or false`;
+        case 'enum':
+            return typeof value === 'string' && def.options.includes(value)
+                ? null
+                : `${key} must be one of: ${def.options.join(', ')}`;
+        case 'string':
+            return typeof value === 'string' && def.pattern.test(value) ? null : `${key} has an invalid value`;
+        case 'number':
+            return typeof value === 'number' && Number.isFinite(value) && value >= def.min && value <= def.max
+                ? null
+                : `${key} must be a number from ${def.min} to ${def.max}`;
+    }
+}
+
+/**
+ * The schema as JSON, for clients that build settings screens from it.
+ *
+ * @return {unknown[]}
+ */
+export function schemaJson(): unknown[] {
+    return SETTINGS.map((s) => {
+        const { pattern, ...rest } = s as SettingDef & { pattern?: RegExp };
+
+        return pattern ? { ...rest, pattern: pattern.source } : rest;
+    });
+}

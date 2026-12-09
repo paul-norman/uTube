@@ -1,0 +1,623 @@
+import { describe, expect, test } from 'bun:test';
+import { AccountStore }           from '../src/accounts/store.ts';
+import { openDatabase }           from '../src/db/db.ts';
+import { createApp }              from '../src/http/app.ts';
+import { HistoryStore }           from '../src/history/history.ts';
+import { LibraryStore }           from '../src/library/library.ts';
+import type { MinterManager }     from '../src/potoken/manager.ts';
+import type { StreamService }     from '../src/streams/service.ts';
+import type { ContentService }    from '../src/youtube/content.ts';
+import type { ImageProxy }        from '../src/youtube/images.ts';
+
+const LAN    = '192.168.1.20';
+const PUBLIC = '203.0.113.7';
+const CODE   = 'TESTCODE23';
+
+/** A client's answer: the status, the parsed JSON body (null if empty) and the headers. */
+interface TestResponse {
+    status:  number;
+    json:    any;
+    headers: Headers;
+}
+
+/** A tiny test client that keeps its session cookie between calls. */
+interface TestClient {
+    call: (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<TestResponse>;
+    readonly cookie: string;
+}
+
+/** The app under test, its account store and setup code, and clients for a visitor and a signed-in admin. */
+interface TestApp {
+    app:         ReturnType<typeof createApp>;
+    store:       AccountStore;
+    setup:       { code: string | null };
+    client:      (ip?: string) => TestClient;
+    adminClient: () => Promise<TestClient>;
+}
+
+/**
+ * An app with an in-memory database, stubs for YouTube, and clients to call it with.
+ *
+ * @return {TestApp}
+ */
+function setupApp(): TestApp {
+    const db    = openDatabase(':memory:');
+    const store = new AccountStore(db);
+    const setup = { code: CODE as string | null };
+    const service = {
+        status: () => ({
+            plain:       [{ videoId: 'dQw4w9WgXcQ', client: 'VISIONOS', formats: 20 }],
+            plainBroken: [],
+            sabr:        [],
+        }),
+    } as unknown as StreamService;
+    const minters = {
+        status: () => ({ state: 'none', backend: 'jsdom', creationsLast10Min: 0, rejectionsInARow: 0 }),
+    } as unknown as MinterManager;
+    const content = { status: () => ({}), checkAllowed: async () => {} } as unknown as ContentService;
+    const images  = {} as unknown as ImageProxy;
+    const app = createApp({
+        service,
+        minters,
+        store,
+        setup,
+        content,
+        images,
+        community: {} as never,
+        subs:      { status: () => ({ channels: 0, failing: 0, videos: 0 }) } as never,
+        history:   new HistoryStore(db),
+        library:   new LibraryStore(db),
+    });
+
+    /** A tiny client: JSON in and out, remembers its session cookie. */
+    const client = (ip = LAN): TestClient => {
+        let cookie = '';
+        const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
+            const h: Record<string, string> = { ...headers };
+
+            if (cookie) h.cookie = cookie;
+
+            if (body !== undefined) h['content-type'] ??= 'application/json';
+            const res = await app.request(
+                `http://utube.local${path}`,
+                {
+                    method,
+                    headers: h,
+                    body:    body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body),
+                },
+                { ip },
+            );
+            const set = res.headers.get('set-cookie');
+
+            if (set) {
+                cookie = /utube_session=([^;]*)/.exec(set)?.[1]
+                    ? `utube_session=${/utube_session=([^;]*)/.exec(set)![1]}`
+                    : '';
+            }
+            const text = await res.text();
+
+            return { status: res.status, json: text ? JSON.parse(text) : null, headers: res.headers };
+        };
+
+        return {
+            call,
+            get cookie() {
+                return cookie;
+            },
+        };
+    };
+
+    const adminClient = async () => {
+        const admin = client();
+        const r = await admin.call('POST', '/api/v1/setup', {
+            setupCode: CODE,
+            username:  'admin',
+            password:  'correct horse',
+        });
+        expect(r.status).toBe(201);
+
+        return admin;
+    };
+
+    return { app, store, setup, client, adminClient };
+}
+
+describe('first-run setup', () => {
+    test('needs the setup code, works once, and signs the admin in', async () => {
+        const { client, setup } = setupApp();
+        const c = client();
+        expect((await c.call('GET', '/api/v1/instance')).json.setupRequired).toBe(true);
+        expect(
+            (
+                await c.call('POST', '/api/v1/setup', {
+                    setupCode: 'WRONGCODE1',
+                    username:  'a',
+                    password:  'correct horse',
+                })
+            ).status,
+        ).toBe(403);
+        const ok = await c.call('POST', '/api/v1/setup', {
+            setupCode: CODE.toLowerCase(),
+            username:  'admin',
+            password:  'correct horse',
+        });
+        expect(ok.status).toBe(201);
+        expect(ok.json.user.role).toBe('admin');
+        expect(setup.code).toBeNull();
+        expect((await c.call('GET', '/api/v1/me')).json.user.username).toBe('admin');
+        expect(
+            (
+                await client().call('POST', '/api/v1/setup', {
+                    setupCode: CODE,
+                    username:  'b',
+                    password:  'correct horse',
+                })
+            ).status,
+        ).toBe(409);
+    });
+});
+
+describe('sign-in', () => {
+    test('wrong passwords are refused and then rate-limited', async () => {
+        const { adminClient, client } = setupApp();
+        await adminClient();
+        const c = client('10.0.0.9');
+        expect((await c.call('POST', '/api/v1/auth/login', { username: 'admin', password: 'nope nope' })).status).toBe(
+            401,
+        );
+
+        for (let i = 0; i < 9; i++) {
+            await c.call('POST', '/api/v1/auth/login', { username: 'admin', password: 'nope nope' });
+        }
+
+        const limited = await c.call('POST', '/api/v1/auth/login', { username: 'admin', password: 'correct horse' });
+        expect(limited.status).toBe(429);
+        expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
+    });
+
+    test('sign in, then sign out ends the session', async () => {
+        const { adminClient, client } = setupApp();
+        await adminClient();
+        const c = client(PUBLIC);
+        expect(
+            (await c.call('POST', '/api/v1/auth/login', { username: 'ADMIN', password: 'correct horse' })).status,
+        ).toBe(200);
+        expect((await c.call('GET', '/api/v1/me')).json.kind).toBe('user');
+        expect((await c.call('POST', '/api/v1/auth/logout')).status).toBe(204);
+        expect((await c.call('GET', '/api/v1/me')).status).toBe(401); // public address, so no guest either
+    });
+});
+
+describe('guests', () => {
+    test('allowed from the local network only, by default', async () => {
+        const { client } = setupApp();
+        expect((await client(LAN).call('GET', '/api/v1/me')).json.kind).toBe('guest');
+        expect((await client('127.0.0.1').call('GET', '/api/v1/me')).json.kind).toBe('guest');
+        expect((await client(PUBLIC).call('GET', '/api/v1/me')).status).toBe(401);
+        expect((await client(PUBLIC).call('GET', '/api/v0/status')).status).toBe(401);
+    });
+
+    test('X-Forwarded-For is believed only from localhost', async () => {
+        const { client } = setupApp();
+        const viaProxy = await client('127.0.0.1').call('GET', '/api/v1/me', undefined, {
+            'x-forwarded-for': `${LAN}, ${PUBLIC}`,
+        });
+        expect(viaProxy.status).toBe(401); // the proxy says the client is public
+        const spoofed = await client(PUBLIC).call('GET', '/api/v1/me', undefined, { 'x-forwarded-for': LAN });
+        expect(spoofed.status).toBe(401); // not from localhost: header ignored
+    });
+
+    test('the admin can turn guests off, and guests cannot save settings', async () => {
+        const { adminClient, client } = setupApp();
+        const admin = await adminClient();
+        expect((await client().call('PATCH', '/api/v1/me/settings', { 'show.comments': true })).status).toBe(403);
+        expect((await admin.call('PATCH', '/api/v1/admin/instance', { guestsEnabled: false })).json.guestsEnabled).toBe(
+            false,
+        );
+        expect((await client().call('GET', '/api/v1/me')).status).toBe(401);
+    });
+
+    test('guests never get account-only settings, even if the admin defaults them on', async () => {
+        const { adminClient, client } = setupApp();
+        const admin = await adminClient();
+        await admin.call('PATCH', '/api/v1/admin/defaults', { 'privacy.history': true });
+        const g = (await client().call('GET', '/api/v1/me/settings')).json;
+        expect(g.values['privacy.history']).toBe(false);
+        expect(g.locked).toContain('privacy.history');
+        expect((await admin.call('GET', '/api/v1/me/settings')).json.values['privacy.history']).toBe(true);
+    });
+});
+
+describe('settings', () => {
+    test('built-in defaults are minimal', async () => {
+        const { client } = setupApp();
+        const s          = (await client().call('GET', '/api/v1/me/settings')).json.values;
+        expect(s['show.description']).toBe('expanded');
+        expect(s['show.comments']).toBe(false);
+        expect(s['show.thumbnails']).toBe(true);
+        expect(s['privacy.history']).toBe(false);
+        expect(s['sponsorblock.enabled']).toBe(true);
+        expect(s['sponsorblock.sponsor']).toBe('skip');
+        expect(s['playback.audioLanguage']).toBe('original');
+    });
+
+    test('layers: built-in, admin default, own change, lock', async () => {
+        const { adminClient } = setupApp();
+        const admin           = await adminClient();
+        const member = (
+            await admin.call('POST', '/api/v1/admin/users', {
+                username: 'sam',
+                password: 'sam password',
+                role:     'member',
+            })
+        ).json;
+        await admin.call('PATCH', '/api/v1/admin/defaults', { 'show.thumbnails': true });
+        let s = (await admin.call('GET', `/api/v1/admin/users/${member.id}/settings`)).json;
+        expect([s.values['show.thumbnails'], s.sources['show.thumbnails']]).toEqual([true, 'default']);
+
+        await admin.call('PATCH', `/api/v1/admin/users/${member.id}/locks`, { 'show.thumbnails': false });
+        s = (await admin.call('GET', `/api/v1/admin/users/${member.id}/settings`)).json;
+        expect([s.values['show.thumbnails'], s.sources['show.thumbnails']]).toEqual([false, 'locked']);
+    });
+
+    test('users can change their own, but not locked or admin-only settings; bad values are refused', async () => {
+        const { adminClient, client } = setupApp();
+        const admin = await adminClient();
+        const member = (await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' }))
+            .json;
+        await admin.call('PATCH', `/api/v1/admin/users/${member.id}/locks`, { 'show.shorts': false });
+        const sam = client(PUBLIC);
+        await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
+
+        const ok = await sam.call('PATCH', '/api/v1/me/settings', {
+            'show.comments':    true,
+            'appearance.theme': 'dark',
+        });
+        expect(ok.status).toBe(200);
+        expect(ok.json.values['show.comments']).toBe(true);
+        expect((await sam.call('PATCH', '/api/v1/me/settings', { 'show.shorts': true })).status).toBe(403);
+        expect((await sam.call('PATCH', '/api/v1/me/settings', { 'filter.content': 'off' })).status).toBe(403);
+        expect((await sam.call('PATCH', '/api/v1/me/settings', { 'appearance.theme': 'pink' })).status).toBe(400);
+        expect((await sam.call('PATCH', '/api/v1/me/settings', { 'no.such': true })).status).toBe(400);
+        expect((await sam.call('PATCH', '/api/v1/me/settings', { 'playback.speed': 9 })).status).toBe(400);
+        // Null goes back to the default.
+        expect(
+            (await sam.call('PATCH', '/api/v1/me/settings', { 'show.comments': null })).json.values['show.comments'],
+        ).toBe(false);
+    });
+
+    test('child accounts start with the YouTube Kids filter and locks', async () => {
+        const { adminClient } = setupApp();
+        const admin           = await adminClient();
+        const kid = (
+            await admin.call('POST', '/api/v1/admin/users', {
+                username: 'kid',
+                password: 'kid password',
+                role:     'child',
+            })
+        ).json;
+        const s = (await admin.call('GET', `/api/v1/admin/users/${kid.id}/settings`)).json;
+        expect(s.values['filter.content']).toBe('kids');
+        expect(s.values['show.comments']).toBe(false);
+        expect(s.locked).toEqual(expect.arrayContaining(['filter.content', 'show.comments', 'show.shorts']));
+        // The admin can switch a child to Restricted Mode instead.
+        await admin.call('PATCH', `/api/v1/admin/users/${kid.id}/locks`, { 'filter.content': 'restricted' });
+        expect((await admin.call('GET', `/api/v1/admin/users/${kid.id}/settings`)).json.values['filter.content']).toBe(
+            'restricted',
+        );
+    });
+
+    test('downloads: on by default, off and locked for children, refused when off', async () => {
+        const { adminClient, client } = setupApp();
+        const admin = await adminClient();
+        expect((await admin.call('GET', '/api/v1/me')).json.settings.values['playback.download']).toBe(true);
+        await admin.call('POST', '/api/v1/admin/users', { username: 'kid', password: 'kid password', role: 'child' });
+        const kid = client();
+        await kid.call('POST', '/api/v1/auth/login', { username: 'kid', password: 'kid password' });
+        expect((await kid.call('GET', '/api/v1/me')).json.settings.locked).toContain('playback.download');
+        expect((await kid.call('GET', '/api/v0/download/ebeNeQFUMa0')).status).toBe(403);
+        expect((await kid.call('GET', '/api/v0/download/ebeNeQFUMa0/137+140')).status).toBe(403);
+        await admin.call('PATCH', '/api/v1/me/settings', { 'playback.download': false });
+        expect((await admin.call('GET', '/api/v0/download/ebeNeQFUMa0')).status).toBe(403);
+    });
+
+    test('live streams need show.live (off by default; locked off for children)', async () => {
+        const { adminClient } = setupApp();
+        const admin           = await adminClient();
+        expect((await admin.call('GET', '/api/v0/live/rFZHOHl-L8A/master.m3u8')).status).toBe(403);
+        expect((await admin.call('GET', '/api/v0/live/rFZHOHl-L8A/3/100.ts')).status).toBe(403);
+    });
+});
+
+describe('administration', () => {
+    test('non-admins are refused; the last admin cannot be demoted or deleted', async () => {
+        const { adminClient, client } = setupApp();
+        const admin = await adminClient();
+        await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' });
+        const sam = client();
+        await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
+        expect((await sam.call('GET', '/api/v1/admin/users')).status).toBe(403);
+        expect((await admin.call('PATCH', '/api/v1/admin/users/1', { role: 'member' })).status).toBe(409);
+        expect((await admin.call('DELETE', '/api/v1/admin/users/1')).status).toBe(409);
+        expect(
+            (await admin.call('POST', '/api/v1/admin/users', { username: 'SAM', password: 'other password' })).status,
+        ).toBe(409);
+    });
+
+    test('disabling an account signs it out', async () => {
+        const { adminClient, client } = setupApp();
+        const admin = await adminClient();
+        const u = (await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' })).json;
+        const sam = client(PUBLIC);
+        await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
+        expect((await sam.call('GET', '/api/v1/me')).status).toBe(200);
+        await admin.call('PATCH', `/api/v1/admin/users/${u.id}`, { disabled: true });
+        expect((await sam.call('GET', '/api/v1/me')).status).toBe(401);
+        expect(
+            (await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' })).status,
+        ).toBe(401);
+    });
+});
+
+describe('device tokens', () => {
+    test('work as Bearer tokens until revoked', async () => {
+        const { adminClient, app } = setupApp();
+        const admin = await adminClient();
+        const d     = await admin.call('POST', '/api/v1/me/devices', { name: 'Living room TV' });
+        expect(d.status).toBe(201);
+        const bearer = (ip = PUBLIC) =>
+            app.request(
+                'http://utube.local/api/v1/me',
+                { headers: { authorization: `Bearer ${d.json.token}` } },
+                { ip },
+            );
+        expect((await (await bearer()).json()).user.username).toBe('admin');
+        // Cross-site checks don't apply to bearer requests (no ambient credentials).
+        const patched = await app.request(
+            'http://utube.local/api/v1/me/settings',
+            {
+                method: 'PATCH',
+                headers: {
+                    authorization:    `Bearer ${d.json.token}`,
+                    'content-type':   'application/json',
+                    'sec-fetch-site': 'cross-site',
+                },
+                body: '{"show.related":true}',
+            },
+            { ip: PUBLIC },
+        );
+        expect(patched.status).toBe(200);
+        expect((await admin.call('DELETE', `/api/v1/me/sessions/${d.json.session.id}`)).status).toBe(204);
+        expect((await bearer()).status).toBe(401);
+    });
+});
+
+describe('cross-site protection', () => {
+    test('refuses cross-site, mismatched-origin and non-JSON requests', async () => {
+        const { adminClient } = setupApp();
+        const admin           = await adminClient();
+        expect(
+            (
+                await admin.call(
+                    'PATCH',
+                    '/api/v1/me/settings',
+                    { 'show.related': true },
+                    { 'sec-fetch-site': 'cross-site' },
+                )
+            ).status,
+        ).toBe(403);
+        expect(
+            (
+                await admin.call(
+                    'PATCH',
+                    '/api/v1/me/settings',
+                    { 'show.related': true },
+                    { origin: 'https://evil.example' },
+                )
+            ).status,
+        ).toBe(403);
+        expect(
+            (
+                await admin.call('PATCH', '/api/v1/me/settings', 'show.related=true', {
+                    'content-type': 'application/x-www-form-urlencoded',
+                })
+            ).status,
+        ).toBe(415);
+        expect(
+            (
+                await admin.call(
+                    'PATCH',
+                    '/api/v1/me/settings',
+                    { 'show.related': true },
+                    { origin: 'http://utube.local', 'sec-fetch-site': 'same-origin' },
+                )
+            ).status,
+        ).toBe(200);
+    });
+});
+
+describe('passwords', () => {
+    test('changing your password signs out your other sessions', async () => {
+        const { adminClient, client } = setupApp();
+        const admin = await adminClient();
+        const other = client(PUBLIC);
+        await other.call('POST', '/api/v1/auth/login', { username: 'admin', password: 'correct horse' });
+        expect(
+            (
+                await admin.call('POST', '/api/v1/me/password', {
+                    currentPassword: 'wrong one',
+                    newPassword:     'battery staple',
+                })
+            ).status,
+        ).toBe(403);
+        expect(
+            (
+                await admin.call('POST', '/api/v1/me/password', {
+                    currentPassword: 'correct horse',
+                    newPassword:     'short',
+                })
+            ).status,
+        ).toBe(400);
+        expect(
+            (
+                await admin.call('POST', '/api/v1/me/password', {
+                    currentPassword: 'correct horse',
+                    newPassword:     'battery staple',
+                })
+            ).status,
+        ).toBe(204);
+        expect((await admin.call('GET', '/api/v1/me')).status).toBe(200);
+        expect((await other.call('GET', '/api/v1/me')).status).toBe(401);
+    });
+});
+
+describe('watch history and resume', () => {
+    const progress = (c: any, id: string, position: number) =>
+        c.call('POST', `/api/v1/history/${id}`, {
+            position,
+            duration:    600,
+            title:       `Video ${id}`,
+            channelId:   'UCwmZiChSryoWQCZMIQezgTg',
+            channelName: 'BBC Earth',
+        });
+
+    test('off by default: nothing is stored; guests are never recorded', async () => {
+        const { adminClient, client } = setupApp();
+        const admin = await adminClient();
+        expect((await progress(admin, 'ebeNeQFUMa0', 120)).status).toBe(204);
+        expect((await admin.call('GET', '/api/v1/history')).status).toBe(403);
+        expect((await admin.call('GET', '/api/v1/history/ebeNeQFUMa0')).json).toEqual({});
+        expect((await progress(client(), 'ebeNeQFUMa0', 120)).status).toBe(204);
+    });
+
+    test('history and resume when switched on; switching off deletes', async () => {
+        const { adminClient } = setupApp();
+        const admin           = await adminClient();
+        await admin.call('PATCH', '/api/v1/me/settings', { 'privacy.history': true, 'privacy.resume': true });
+        await progress(admin, 'ebeNeQFUMa0', 120);
+        await Bun.sleep(5); // distinct watched_at times, so the order is defined
+        await progress(admin, 'J6DHc9VoWig', 5);
+        const list = (await admin.call('GET', '/api/v1/history')).json.items;
+        expect(list.map((i: any) => i.id)).toEqual(['J6DHc9VoWig', 'ebeNeQFUMa0']);
+        expect(list[1]).toMatchObject({ title: 'Video ebeNeQFUMa0', progress: 0.2 });
+        expect((await admin.call('GET', '/api/v1/history/ebeNeQFUMa0')).json.position).toBe(120);
+        expect((await admin.call('GET', '/api/v1/history/J6DHc9VoWig')).json.position).toBeUndefined(); // under 10 s
+        expect(
+            (await admin.call('GET', '/api/v1/history/progress?ids=ebeNeQFUMa0,J6DHc9VoWig,aaaaaaaaaaa,bad')).json,
+        ).toEqual({
+            ebeNeQFUMa0: { progress: 0.2, watched: true },
+            J6DHc9VoWig: { progress: 5 / 600, watched: true },
+        });
+
+        await admin.call('PATCH', '/api/v1/me/settings', { 'privacy.history': false });
+        expect((await admin.call('GET', '/api/v1/history/ebeNeQFUMa0')).json.position).toBe(120); // resume kept
+        await admin.call('PATCH', '/api/v1/me/settings', { 'privacy.history': true });
+        expect((await admin.call('GET', '/api/v1/history')).json.items).toEqual([]); // the list was deleted
+
+        await admin.call('PATCH', '/api/v1/me/settings', { 'privacy.resume': false });
+        await admin.call('PATCH', '/api/v1/me/settings', { 'privacy.resume': true });
+        expect((await admin.call('GET', '/api/v1/history/ebeNeQFUMa0')).json.position).toBeUndefined();
+    });
+
+    test('live streams: in the history, without a position, never "watched"', async () => {
+        const { adminClient } = setupApp();
+        const admin           = await adminClient();
+        const live = (body: Record<string, unknown>) =>
+            admin.call('POST', '/api/v1/history/jfKfPfyJRdk', {
+                live:        true,
+                title:       'lofi radio',
+                channelId:   'UCSJ4gkVC6NrvII8umztf0Ow',
+                channelName: 'Lofi Girl',
+                ...body,
+            });
+        await admin.call('PATCH', '/api/v1/me/settings', { 'privacy.history': false, 'privacy.resume': true });
+        await live({ position: 5000 });
+        // Not kept with history off.
+        expect((await admin.call('GET', '/api/v1/history/jfKfPfyJRdk')).json.position).toBeUndefined();
+
+        await admin.call('PATCH', '/api/v1/me/settings', { 'privacy.history': true });
+        await live({ position: 5000, duration: 6000 });
+        const [item] = (await admin.call('GET', '/api/v1/history')).json.items;
+        expect(item).toMatchObject({ id: 'jfKfPfyJRdk', title: 'lofi radio', streamed: true });
+        expect(item.progress).toBeUndefined();
+        expect((await admin.call('GET', '/api/v1/history/jfKfPfyJRdk')).json.position).toBeUndefined();
+        expect((await admin.call('GET', '/api/v1/history/progress?ids=jfKfPfyJRdk')).json).toEqual({});
+
+        // Watching the recording later makes it an ordinary entry.
+        await progress(admin, 'jfKfPfyJRdk', 120);
+        const [later] = (await admin.call('GET', '/api/v1/history')).json.items;
+        expect(later.streamed).toBeUndefined();
+        expect((await admin.call('GET', '/api/v1/history/jfKfPfyJRdk')).json.position).toBe(120);
+    });
+
+    test('an admin lock that switches history off deletes it too', async () => {
+        const { adminClient, client } = setupApp();
+        const admin = await adminClient();
+        const u = (await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' })).json;
+        const sam = client();
+        await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
+        await sam.call('PATCH', '/api/v1/me/settings', { 'privacy.history': true });
+        await progress(sam, 'ebeNeQFUMa0', 60);
+        expect((await sam.call('GET', '/api/v1/history')).json.items.length).toBe(1);
+        await admin.call('PATCH', `/api/v1/admin/users/${u.id}/locks`, { 'privacy.history': false });
+        await admin.call('PATCH', `/api/v1/admin/users/${u.id}/locks`, { 'privacy.history': null });
+        expect((await sam.call('GET', '/api/v1/history')).json.items).toEqual([]);
+    });
+});
+
+describe('trusted proxies', () => {
+    test('a configured proxy range is believed; others are not', async () => {
+        const { setTrustedProxies } = await import('../src/http/auth.ts');
+        const { client }            = setupApp();
+        setTrustedProxies(['172.17.0.0/16']);
+
+        try {
+            // Docker: every connection comes from the bridge gateway; the proxy says who the client is.
+            expect(
+                (await client('172.17.0.1').call('GET', '/api/v1/me', undefined, { 'x-forwarded-for': PUBLIC })).status,
+            ).toBe(401);
+            expect(
+                (await client('172.17.0.1').call('GET', '/api/v1/me', undefined, { 'x-forwarded-for': LAN })).json.kind,
+            ).toBe('guest');
+            expect(
+                (await client('172.18.0.1').call('GET', '/api/v1/me', undefined, { 'x-forwarded-for': PUBLIC })).json
+                    .kind,
+            ).toBe('guest'); // not trusted: header ignored, peer is private
+        } finally {
+            setTrustedProxies([]);
+        }
+    });
+});
+
+describe('status', () => {
+    test('admins only, in counts, without video IDs', async () => {
+        const { client, adminClient } = setupApp();
+        const admin = await adminClient();
+        const raw   = await admin.call('GET', '/api/v0/status');
+        expect(raw.status).toBe(200);
+        expect(JSON.stringify(raw.json)).not.toContain('dQw4w9WgXcQ');
+        expect(raw.json.streams.plain[0].client).toBe('VISIONOS');
+        const page = await admin.call('GET', '/api/v1/admin/status');
+        expect(page.status).toBe(200);
+        expect(page.json.active.directVideos).toBe(1);
+        expect(page.json.poTokens.backend).toBe('jsdom');
+        expect(JSON.stringify(page.json)).not.toContain('dQw4w9WgXcQ');
+
+        expect(
+            (
+                await admin.call('POST', '/api/v1/admin/users', {
+                    username: 'member',
+                    password: 'correct horse',
+                    role:     'member',
+                })
+            ).status,
+        ).toBe(201);
+        const member = client();
+        expect(
+            (await member.call('POST', '/api/v1/auth/login', { username: 'member', password: 'correct horse' })).status,
+        ).toBe(200);
+        expect((await member.call('GET', '/api/v0/status')).status).toBe(403);
+        expect((await member.call('GET', '/api/v1/admin/status')).status).toBe(403);
+        expect((await client().call('GET', '/api/v0/status')).status).toBeGreaterThanOrEqual(401); // a guest
+    });
+});

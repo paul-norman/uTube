@@ -1,0 +1,19 @@
+{
+    "compilerOptions": {
+        "target":                     "ESNext",
+        "module":                     "Preserve",
+        "moduleResolution":           "bundler",
+        "lib":                        ["ESNext", "DOM", "DOM.Iterable"],
+        "types":                      ["bun"],
+        "strict":                     true,
+        "jsx":                        "react-jsx",
+        "jsxImportSource":            "preact",
+        "noEmit":                     true,
+        "allowImportingTsExtensions": true,
+        "verbatimModuleSyntax":       true,
+        "resolveJsonModule":          true,
+        "skipLibCheck":               true,
+        "noFallthroughCasesInSwitch": true
+    },
+    "include": ["src", "web", "scripts", "test"]
+}

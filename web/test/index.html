@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="referrer" content="no-referrer">
+    <link rel="icon" href="../icons/favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="../icons/favicon-32.png" type="image/png" sizes="32x32">
+    <link rel="apple-touch-icon" href="../icons/apple-touch-icon.png">
+    <title>μTube – streaming test</title>
+    <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+    <header>
+        <h1>μTube <span>streaming test (Phase 0)</span></h1>
+        <form id="load-form">
+            <input id="video" name="video" placeholder="YouTube URL or video ID" autocomplete="off" required>
+            <select id="source" name="source" title="Where streams come from">
+                <option value="auto">auto (plain, then SABR)</option>
+                <option value="plain">plain URLs only</option>
+                <option value="sabr">SABR only</option>
+            </select>
+            <button type="submit">Play</button>
+        </form>
+    </header>
+
+    <main>
+        <section class="player-wrap">
+            <div id="player" class="player"><video id="video-el" playsinline></video></div>
+            <p id="message" class="message" hidden></p>
+        </section>
+
+        <section class="panels">
+            <div class="panel">
+                <h2>Playback</h2>
+                <dl id="playback"></dl>
+            </div>
+            <div class="panel">
+                <h2>Events</h2>
+                <ol id="events"></ol>
+            </div>
+            <div class="panel wide">
+                <h2>Server <button id="toggle-server" type="button">show</button></h2>
+                <pre id="server" hidden></pre>
+            </div>
+        </section>
+    </main>
+
+    <script type="module" src="./app.ts"></script>
+</body>
+</html>

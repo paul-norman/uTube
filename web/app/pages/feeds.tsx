@@ -1,0 +1,154 @@
+import type { JSX }                          from 'preact';
+import { useState }                          from 'preact/hooks';
+import { api, q, type Page, type VideoItem } from '../api.ts';
+import { fmtDate, t }                        from '../i18n.ts';
+import { ErrorBox, ItemList, Spinner }       from '../ui.tsx';
+import { useAsync }                          from '../util.ts';
+import { SubscriptionFeed }                  from './home.tsx';
+
+/**
+ * The subscriptions feed: the newest videos from the channels the viewer follows.
+ *
+ * @return {JSX.Element}
+ */
+export function SubscriptionsPage(): JSX.Element {
+    return (
+        <>
+            <div class="page-head">
+                <h1 class="page-title">{t('nav.subscriptions')}</h1>
+                <a class="pill" href="/feed/channels">
+                    {t('subs.manage')}
+                </a>
+            </div>
+            <SubscriptionFeed title={null} />
+        </>
+    );
+}
+
+/** A channel the viewer follows. */
+interface Sub {
+    id:         string;
+    name:       string;
+    updatedAt?: number;
+}
+
+/**
+ * The channels the viewer follows: unsubscribe, import and export.
+ *
+ * @return {JSX.Element}
+ */
+export function ChannelsPage(): JSX.Element {
+    const { data, error, reload } = useAsync(() => api<Sub[]>('/subscriptions'), []);
+    const [status, setStatus]     = useState('');
+
+    if (error) return <ErrorBox error={error} retry={reload} />;
+
+    if (!data) return <Spinner />;
+    const onFile = async (e: Event) => {
+        const f = (e.target as HTMLInputElement).files?.[0];
+
+        if (!f) return;
+        setStatus(t('subs.importing'));
+
+        try {
+            const r = await api<{ format: string; found: number; added: number; alreadySubscribed: number }>(
+                '/subscriptions/import',
+                { method: 'POST', body: { data: await f.text() } },
+            );
+            setStatus(
+                t('subs.imported', { found: r.found, format: r.format, added: r.added, already: r.alreadySubscribed }),
+            );
+            reload();
+        } catch (x) {
+            setStatus((x as Error).message);
+        }
+    };
+    const unsubscribe = async (id: string) => {
+        await api(`/subscriptions/${id}`, { method: 'DELETE' });
+        reload();
+    };
+
+    return (
+        <div class="narrow">
+            <h1 class="page-title">{t('subs.channels', { n: data.length })}</h1>
+            <div class="panel">
+                <label class="file">
+                    {t('subs.importLabel')}
+                    <input type="file" accept=".csv,.json,.db,.opml,.xml,.txt" onChange={onFile} />
+                </label>
+                {status && <p class="muted">{status}</p>}
+                <p>
+                    {t('subs.export')} <a href="/api/v1/subscriptions/export?format=opml">OPML</a> ·{' '}
+                    <a href="/api/v1/subscriptions/export?format=newpipe">NewPipe</a> ·{' '}
+                    <a href="/api/v1/subscriptions/export?format=csv">CSV (Takeout)</a>
+                </p>
+            </div>
+            <ul class="rows">
+                {data.map((c) => (
+                    <li key={c.id}>
+                        <a href={`/channel/${c.id}`}>{c.name}</a>
+                        {!c.updatedAt && <span class="muted small"> {t('subs.waiting')}</span>}
+                        <button class="link" onClick={() => unsubscribe(c.id)}>
+                            {t('subs.unsubscribe')}
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
+}
+
+/** A video in the History, with when it was watched and how much of it. */
+type HistoryItem = VideoItem & { watchedAt: number; progress?: number };
+
+/**
+ * The viewer's History: remove videos one by one, or clear it.
+ *
+ * @return {JSX.Element}
+ */
+export function HistoryPage(): JSX.Element {
+    const { data, error, reload } = useAsync(() => api<Page<HistoryItem>>('/history'), []);
+    const [removed, setRemoved]   = useState<Set<string>>(new Set());
+
+    if (error) return <ErrorBox error={error} retry={reload} />;
+
+    if (!data) return <Spinner />;
+    const clear = async () => {
+        if (!confirm(t('history.clearConfirm'))) return;
+        await api('/history?what=history', { method: 'DELETE' });
+        reload();
+    };
+    const remove = async (id: string) => {
+        await api(`/history/${id}`, { method: 'DELETE' });
+        setRemoved(new Set([...removed, id]));
+    };
+    const first = { ...data, items: data.items.filter((i) => !removed.has(i.id)) };
+
+    return (
+        <div class="narrow">
+            <div class="page-head">
+                <h1 class="page-title">{t('nav.history')}</h1>
+                {data.items.length > 0 && (
+                    <button class="pill" onClick={clear}>
+                        {t('history.clearAll')}
+                    </button>
+                )}
+            </div>
+            <ItemList
+                key={removed.size}
+                first={first}
+                layout="row"
+                more={(n) => `/history?next=${q(n)}`}
+                empty={t('history.empty')}
+                extra={(it) => (
+                    <div class="muted small">
+                        {t('history.watched', { when: fmtDate((it as HistoryItem).watchedAt) })} ·{' '}
+                        <button class="link" onClick={() => remove(it.id)}>
+                            {t('common.remove')}
+                        </button>
+                    </div>
+                )}
+            />
+        </div>
+    );
+}

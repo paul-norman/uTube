@@ -1,0 +1,119 @@
+import { describe, expect, test } from 'bun:test';
+import type { Database }          from 'bun:sqlite';
+import { AccountStore }           from '../src/accounts/store.ts';
+import { openDatabase }           from '../src/db/db.ts';
+import { LibraryStore, parseTakeoutPlaylist, TitleFiller } from '../src/library/library.ts';
+
+/**
+ * An in-memory database with two accounts and their playlists' store.
+ *
+ * @return {Promise<{ db: Database; lib: LibraryStore; a: number; b: number }>}
+ */
+async function setup(): Promise<{ db: Database; lib: LibraryStore; a: number; b: number }> {
+    const db    = openDatabase(':memory:');
+    const store = new AccountStore(db);
+    const a     = await store.createFirstAdmin({ username: 'admin', password: 'admin password' });
+    const b     = await store.createUser({ username: 'sam', password: 'sam password', role: 'member' });
+
+    return { db, lib: new LibraryStore(db), a: a.id, b: b.id };
+}
+
+/**
+ * The video IDs in a playlist, in order.
+ *
+ * @param {LibraryStore} lib  The store
+ * @param {number}       user The account's ID
+ * @param {number}       id   The playlist's ID
+ *
+ * @return {string[]}
+ */
+const order = (lib: LibraryStore, user: number, id: number): string[] =>
+    lib.items(user, id).items.map((i) => i.videoId);
+
+describe('saved videos', () => {
+    test('Watch later is made once; playlists are per account', async () => {
+        const { lib, a, b } = await setup();
+        const wl            = lib.watchLater(a);
+        expect(lib.watchLater(a)).toBe(wl);
+        lib.add(a, wl, {
+            videoId:     'ebeNeQFUMa0',
+            title:       'Octopus',
+            channelId:   'UCwmZiChSryoWQCZMIQezgTg',
+            channelName: 'BBC Earth',
+            duration:    235,
+        });
+        lib.add(a, wl, { videoId: 'ebeNeQFUMa0', title: 'again' }); // already there: unchanged
+        expect(lib.items(a, wl).items).toMatchObject([
+            { videoId: 'ebeNeQFUMa0', title: 'Octopus', channelName: 'BBC Earth', duration: 235 },
+        ]);
+        expect(() => lib.items(b, wl)).toThrow('no such playlist'); // someone else's
+        expect(lib.list(b)).toEqual([]);
+        expect(() => lib.rename(a, wl, 'x')).toThrow();
+    });
+
+    test('order: add to the end, move before another or to the end, remove', async () => {
+        const { lib, a } = await setup();
+        const p          = lib.create(a, ' Laser levels ').id;
+
+        for (const v of ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc', 'ddddddddddd']) {
+            lib.add(a, p, { videoId: v, title: v });
+        }
+
+        lib.move(a, p, 'ddddddddddd', 'aaaaaaaaaaa');
+        expect(order(lib, a, p)).toEqual(['ddddddddddd', 'aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']);
+        lib.move(a, p, 'aaaaaaaaaaa');
+        expect(order(lib, a, p)).toEqual(['ddddddddddd', 'bbbbbbbbbbb', 'ccccccccccc', 'aaaaaaaaaaa']);
+        lib.move(a, p, 'ccccccccccc', 'bbbbbbbbbbb');
+        expect(order(lib, a, p)).toEqual(['ddddddddddd', 'ccccccccccc', 'bbbbbbbbbbb', 'aaaaaaaaaaa']);
+
+        // Many moves into the same gap stay in order (positions get renumbered when crowded).
+        for (let i = 0; i < 80; i++) {
+            lib.move(a, p, i % 2 ? 'aaaaaaaaaaa' : 'bbbbbbbbbbb', 'ccccccccccc');
+        }
+
+        expect(order(lib, a, p)).toHaveLength(4);
+        expect(order(lib, a, p).at(-1)).toBe('ccccccccccc');
+        lib.removeItem(a, p, 'ccccccccccc');
+        expect(lib.containing(a, 'ccccccccccc')).toEqual([]);
+        expect(lib.get(a, p)).toMatchObject({ name: 'Laser levels', count: 3 });
+    });
+
+    test('Google Takeout playlist CSVs, current and older layouts', () => {
+        expect(
+            parseTakeoutPlaylist(
+                '\ufeffVideo ID,Playlist Video Creation Timestamp\n' +
+                    'ebeNeQFUMa0,2024-01-02T03:04:05+00:00\n' +
+                    'J6DHc9VoWig,2024-01-03T03:04:05+00:00\n' +
+                    'ebeNeQFUMa0,x\n',
+            ),
+        ).toEqual(['ebeNeQFUMa0', 'J6DHc9VoWig']);
+        expect(
+            parseTakeoutPlaylist(
+                'Playlist Id,Channel Id,Time Created\nWL,UCx,2020\n\nVideo Id,Time Added\nJ6DHc9VoWig ,2021\n',
+            ),
+        ).toEqual(['J6DHc9VoWig']);
+    });
+
+    test('imported videos get their titles filled in, or are marked unavailable', async () => {
+        const { lib, a } = await setup();
+        const p          = lib.create(a, 'Imported').id;
+        expect(lib.addMany(p, [{ videoId: 'ebeNeQFUMa0' }, { videoId: 'deletedvid1' }, { videoId: 'not an id' }])).toBe(
+            2,
+        );
+        const filler = new TitleFiller(lib, async (id) => {
+            if (id === 'deletedvid1') throw new Error('This video is unavailable');
+
+            return { title: 'Octopus', channelId: 'UCwmZiChSryoWQCZMIQezgTg', channelName: 'BBC Earth', duration: 235 };
+        });
+
+        for (let i = 0; i < 6; i++) {
+            await filler.tick();
+        }
+
+        expect(lib.items(a, p).items).toMatchObject([
+            { videoId: 'ebeNeQFUMa0', title: 'Octopus', unavailable: false },
+            { videoId: 'deletedvid1', title: '', unavailable: true },
+        ]);
+        expect(filler.pending()).toBe(0);
+    });
+});

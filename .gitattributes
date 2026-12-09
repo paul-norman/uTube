@@ -1,0 +1,3 @@
+# LF everywhere, Windows checkouts included (the tests compare text byte for byte).
+* text=auto eol=lf
+*.png binary

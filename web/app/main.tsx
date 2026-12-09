@@ -1,0 +1,114 @@
+import type { JSX } from 'preact';
+import { render }   from 'preact';
+import { ErrorBoundary, LocationProvider, Route, Router, useLocation } from 'preact-iso';
+import { useEffect }             from 'preact/hooks';
+import { Layout }                from './layout.tsx';
+import { Account, Login, Setup } from './pages/account.tsx';
+import { Admin }                 from './pages/admin.tsx';
+import { Channel, Playlist }     from './pages/channel.tsx';
+import { ChannelsPage, HistoryPage, SubscriptionsPage } from './pages/feeds.tsx';
+import { Home, Results }         from './pages/home.tsx';
+import { PlaylistsPage }         from './pages/library.tsx';
+import { Settings }              from './pages/settings.tsx';
+import { WatchHost, WatchRoute } from './pages/watch.tsx';
+import { t }                     from './i18n.ts';
+import { instance, loadInstance, loadMe, me }           from './state.ts';
+import { Spinner }        from './ui.tsx';
+import { fromYouTubeUrl } from './util.ts';
+
+/**
+ * /shorts/ID and youtu.be-style paths → the watch page.
+ *
+ * @return {null}
+ */
+function ShortsRedirect(): null {
+    const { path, route } = useLocation();
+    useEffect(() => route(`/watch?v=${path.split('/')[2] ?? ''}`, true), [path]);
+
+    return null;
+}
+
+/**
+ * Android's share sheet (see the web app manifest): a shared YouTube link opens here.
+ *
+ * @return {JSX.Element | null}
+ */
+function Share(): JSX.Element | null {
+    const { query, route } = useLocation();
+    const shared           = [query.url, query.text, query.title].filter(Boolean).join(' ');
+    const link             = /https?:\/\/\S+/.exec(shared)?.[0] ?? shared.trim();
+    const target           = fromYouTubeUrl(link);
+    useEffect(() => {
+        if (target) route(target, true);
+    }, [target]);
+
+    return target ? null : <p class="muted">{t('share.notYouTube')}</p>;
+}
+
+/**
+ * The page for an address μTube doesn't have.
+ *
+ * @return {JSX.Element}
+ */
+function NotFound(): JSX.Element {
+    return <p class="muted">{t('page.notFound')}</p>;
+}
+
+/**
+ * The app: loads who the viewer is, then routes to each page inside the layout.
+ *
+ * @return {JSX.Element}
+ */
+function App(): JSX.Element {
+    const { path, route } = useLocation();
+    useEffect(() => {
+        if (instance.value?.setupRequired && path !== '/setup') route('/setup', true);
+    }, [instance.value, path]);
+    useEffect(() => window.scrollTo(0, 0), [path]);
+
+    if (!me.value || !instance.value) return <Spinner />;
+
+    return (
+        <Layout>
+            <ErrorBoundary>
+                <WatchHost />
+                <Router>
+                    <Route path="/" component={Home} />
+                    <Route path="/results" component={Results} />
+                    <Route path="/watch" component={WatchRoute} />
+                    <Route path="/shorts/:id" component={ShortsRedirect} />
+                    <Route path="/channel/:id/:tab?" component={Channel} />
+                    <Route path="/playlist" component={Playlist} />
+                    <Route path="/feed/subscriptions" component={SubscriptionsPage} />
+                    <Route path="/feed/channels" component={ChannelsPage} />
+                    <Route path="/feed/history" component={HistoryPage} />
+                    <Route path="/feed/playlists" component={PlaylistsPage} />
+                    <Route path="/settings" component={Settings} />
+                    <Route path="/login" component={Login} />
+                    <Route path="/setup" component={Setup} />
+                    <Route path="/account" component={Account} />
+                    <Route path="/admin" component={Admin} />
+                    <Route path="/share" component={Share} />
+                    <Route default component={NotFound} />
+                </Router>
+            </ErrorBoundary>
+        </Layout>
+    );
+}
+
+// Installable app. The manifest link is added here, not in index.html: Bun's HTML bundler would
+// try to bundle it as a file. The worker needs HTTPS (or localhost).
+const manifestLink = Object.assign(document.createElement('link'), { rel: 'manifest', href: '/manifest.webmanifest' });
+document.head.append(manifestLink);
+
+if ('serviceWorker' in navigator && window.isSecureContext) {
+    addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}
+
+await Promise.all([loadMe(), loadInstance()]);
+render(
+    <LocationProvider>
+        <App />
+    </LocationProvider>,
+    document.getElementById('app')!,
+);

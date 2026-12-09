@@ -1,0 +1,1724 @@
+// The watch page: player, title, channel row, description, chapters, comments, and related videos
+// alongside. Anything switched off in settings is simply absent, and its space is given back.
+import type { JSX, RefObject }         from 'preact';
+import shaka                           from 'shaka-player/dist/shaka-player.ui';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import { useLocation }                 from 'preact-iso';
+import { api, q, type Comment, type Item, type Page, type Segment, type Video, type VideoItem } from '../api.ts';
+import { fmtDate, fmtNumber, hasMessage, t }            from '../i18n.ts';
+import { isUser, playerOpen, rememberSetting, setting } from '../state.ts';
+import { Avatar, Card, ErrorBox, RichText, SB_COLOURS, Spinner, useWatched } from '../ui.tsx';
+import { fmtCount, fmtTime, parseStartTime, useAsync } from '../util.ts';
+import { SaveButton, myPlaylistId }                    from './library.tsx';
+import { DownloadButton }                              from './download.tsx';
+import { Svg }                                         from '../layout.tsx';
+
+shaka.polyfill.installAll();
+
+/** Jumps the player to a time (seconds) and plays. */
+type Seek = (seconds: number) => void;
+
+/** The player's elements, its error (if playback failed) and a way to jump to a time. */
+interface Player {
+    box:    RefObject<HTMLDivElement | null>;
+    el:     RefObject<HTMLVideoElement | null>;
+    error?: string;
+    seek:   Seek;
+}
+
+// ---- player -----------------------------------------------------------------------------------
+
+/** Set just before moving on to the next video, so it starts even with "start playing" off. */
+let startNextAutomatically = false;
+
+/**
+ * One shaka player for as long as the watch page is open; each video is loaded into it. Moving to another video (a
+ * related one, the next in a playlist) keeps full screen, volume and speed.
+ *
+ * @param {Video}               video     The video to play
+ * @param {number | undefined}  start     Where to start (seconds), if not at the beginning or the saved position
+ * @param {(s: string) => void} onNote    Shows a short message over the player
+ * @param {() => void}          onEnded   Called when the video ends
+ * @param {boolean}             audioOnly Play the sound only (no video is fetched)
+ *
+ * @return {Player}
+ */
+function usePlayer(
+    video: Video,
+    start: number | undefined,
+    onNote: (s: string) => void,
+    onEnded: () => void,
+    audioOnly: boolean,
+): Player {
+    const box      = useRef<HTMLDivElement>(null);
+    const el       = useRef<HTMLVideoElement>(null);
+    const shakaRef = useRef<{ player: shaka.Player; ready: Promise<void> } | null>(null);
+    const endedRef = useRef(onEnded);
+    endedRef.current = onEnded;
+    const [error, setError] = useState<string>();
+    const loadedId          = useRef('');
+
+    // The player itself: created once.
+    useEffect(() => {
+        const videoEl = el.current!;
+        const player  = new shaka.Player();
+        const ui      = new shaka.ui.Overlay(player, box.current!, videoEl);
+        ui.configure({
+            overflowMenuButtons:   ['quality', 'playback_rate', 'captions', 'language'],
+            // Chapter boundaries show as dark gaps in the bar, as on YouTube.
+            seekBarColors:         { played: '#f00', chapters: 'rgba(0, 0, 0, 0.85)' },
+            playbackRates:         [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4],
+            playbackRateSliderMax: 4,
+        });
+        player.configure({
+            streaming: {
+                ignoreTextStreamFailures: true,
+                bufferingGoal:            30,
+                rebufferingGoal:          2,
+                bufferBehind:             30,
+                retryParameters:          { maxAttempts: 4, baseDelay: 500, backoffFactor: 2, timeout: 60_000 },
+            },
+        });
+        shakaRef.current = { player, ready: player.attach(videoEl) };
+        (window as { shakaPlayer?: shaka.Player }).shakaPlayer = player; // for the keyboard shortcuts
+
+        // A speed picked in the player's menu becomes the account's saved speed.
+        let saveTimer: ReturnType<typeof setTimeout> | undefined;
+        const onRate = () => {
+            const rate = Math.round(player.getPlaybackRate() * 100) / 100;
+
+            if (!(rate >= 0.25 && rate <= 4)) return; // 0 while buffering or seeking
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(() => void rememberSetting('playback.speed', rate).catch(() => {}), 800);
+        };
+        player.addEventListener('ratechange', onRate);
+        const ended = () => endedRef.current();
+        videoEl.addEventListener('ended', ended);
+
+        return () => {
+            clearTimeout(saveTimer);
+            videoEl.removeEventListener('ended', ended);
+            shakaRef.current = null;
+            void ui.destroy();
+        };
+    }, []);
+
+    // Each video: load it, then apply speed, quality, captions, resume, SponsorBlock, progress.
+    useEffect(() => {
+        const s = shakaRef.current;
+
+        if (!s) return;
+        const { player } = s;
+        const videoEl    = el.current!;
+        // Switching sound-only on or off reloads the same video: carry on where it was.
+        const switching  = loadedId.current === video.id;
+        const carryOn    = switching ? { at: videoEl.currentTime, playing: !videoEl.paused } : undefined;
+        loadedId.current = video.id;
+        const autoStart = startNextAutomatically || !!carryOn?.playing;
+        startNextAutomatically = false;
+        setError(undefined);
+        const cleanups: Array<() => void> = [];
+        let cancelled = false;
+
+        (async () => {
+            await s.ready;
+
+            if (!video.playable) {
+                await player.unload().catch(() => {});
+
+                return;
+            }
+            // Where to start: the link's ?t=, else where this account stopped last time. It's given to
+            // load() itself: shaka sets its own start position, overriding a seek made just after.
+            // Live: HLS through μTube, starting at the live edge (rewind is up to an hour).
+            const live = !!video.live;
+            let at     = live ? undefined : carryOn ? carryOn.at : start;
+
+            if (!live && at === undefined && isUser.value && setting('privacy.resume')) {
+                const r = await api<{ position?: number }>(`/history/${video.id}`).catch(
+                    () => ({}) as { position?: number },
+                );
+
+                if (cancelled) return;
+
+                if (r.position) {
+                    at = r.position;
+                    onNote(t('watch.resumed', { time: fmtTime(r.position) }));
+                }
+            }
+
+            try {
+                const sound = audioOnly ? '?audio=1' : '';
+                await player.load(
+                    live ? `/api/v0/live/${video.id}/master.m3u8${sound}` : `/api/v0/manifest/${video.id}${sound}`,
+                    at || undefined,
+                );
+            } catch (e: any) {
+                if (!cancelled) {
+                    setError(t('watch.playbackFailed', { error: String(e?.data?.[1] ?? e?.message ?? e?.code ?? e) }));
+                }
+
+                return;
+            }
+
+            if (cancelled) return;
+            cleanups.push(mediaSession(videoEl, video));
+
+            if (live) {
+                applyQuality(player);
+
+                if (isUser.value && setting('privacy.history')) cleanups.push(reportLive(videoEl, video));
+
+                if (autoStart || setting('playback.autoplay')) await videoEl.play().catch(() => {});
+
+                return;
+            }
+            cleanups.push(sponsorBlock(videoEl, video.segments ?? [], onNote));
+            cleanups.push(markSegments(box.current!, video.segments ?? [], videoEl.duration || video.duration || 0));
+
+            // Chapters: shaka marks them on the bar and names them when hovering. Built here from what
+            // the page already has, so no request.
+            if (video.chapters?.length) {
+                void player
+                    .addChaptersTrack(
+                        chaptersVtt(video.chapters, videoEl.duration || video.duration || 0),
+                        'und',
+                        'text/vtt',
+                    )
+                    .catch(() => {});
+            }
+            const speed = setting<number>('playback.speed') ?? 1;
+
+            if (speed !== 1) player.trickPlay(speed, false);
+            applyQuality(player);
+
+            if (setting('playback.captions')) {
+                // Your language, written by the creator if possible; else auto-generated; else any
+                // written track. (Auto-generated tracks in other languages are rarely worth showing.)
+                const lang   = captionLanguage();
+                const tracks = player.getTextTracks();
+                const isAuto = (tr: (typeof tracks)[number]) => tr.roles?.includes('caption');
+                const mine   = tracks.filter((tr) => tr.language.toLowerCase().startsWith(lang));
+                const track  = mine.find((tr) => !isAuto(tr)) ?? mine[0] ?? tracks.find((tr) => !isAuto(tr));
+
+                if (track) player.selectTextTrack(track);
+            }
+
+            if (isUser.value && (setting('privacy.history') || setting('privacy.resume'))) {
+                cleanups.push(reportProgress(videoEl, video));
+            }
+
+            if (autoStart || setting('playback.autoplay')) await videoEl.play().catch(() => {});
+        })();
+
+        return () => {
+            cancelled = true;
+            cleanups.forEach((f) => f());
+        };
+    }, [video.id, audioOnly]);
+
+    const seek: Seek = (secs) => {
+        if (!el.current) return;
+        el.current.currentTime = secs;
+        void el.current.play().catch(() => {});
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    return { box, el, error, seek };
+}
+
+/**
+ * Title, channel and picture on the lock screen and in media notifications, with their buttons.
+ *
+ * @param {HTMLVideoElement} videoEl The video element
+ * @param {Video}            v       The video playing
+ *
+ * @return {() => void} A cleanup that removes the handlers
+ */
+function mediaSession(videoEl: HTMLVideoElement, v: Video): () => void {
+    if (!('mediaSession' in navigator)) return () => {};
+    const ms = navigator.mediaSession;
+    ms.metadata = new MediaMetadata({
+        title:  v.title,
+        artist: v.channel?.name ?? '',
+        artwork: v.thumbnail
+            ? [{ src: new URL(v.thumbnail, location.href).href, sizes: '480x360', type: 'image/jpeg' }]
+            : [],
+    });
+    const handlers: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
+        ['play', () => void videoEl.play().catch(() => {})],
+        ['pause', () => videoEl.pause()],
+        [
+            'seekbackward',
+            (d) => {
+                videoEl.currentTime = Math.max(0, videoEl.currentTime - (d.seekOffset ?? 10));
+            },
+        ],
+        [
+            'seekforward',
+            (d) => {
+                videoEl.currentTime += d.seekOffset ?? 10;
+            },
+        ],
+        [
+            'seekto',
+            (d) => {
+                if (d.seekTime !== undefined) videoEl.currentTime = d.seekTime;
+            },
+        ],
+    ];
+
+    for (const [action, handler] of handlers) {
+        try {
+            ms.setActionHandler(action, handler);
+        } catch {
+            // Not supported by this browser.
+        }
+    }
+
+    return () => {
+        for (const [action] of handlers) {
+            try {
+                ms.setActionHandler(action, null);
+            } catch {
+                // Not supported.
+            }
+        }
+    };
+}
+
+/**
+ * Skips or mutes SponsorBlock segments as they come up.
+ *
+ * @param {HTMLVideoElement}    videoEl The video element
+ * @param {Segment[]}           segs    The video's segments
+ * @param {(s: string) => void} note    Shows a short message over the player
+ *
+ * @return {() => void} A cleanup
+ */
+function sponsorBlock(videoEl: HTMLVideoElement, segs: Segment[], note: (s: string) => void): () => void {
+    const ranges = segs.filter(
+        (x) =>
+            (x.action === 'skip' || x.action === 'mute') &&
+            x.start !== undefined &&
+            x.end !== undefined &&
+            x.end > x.start,
+    );
+
+    if (!ranges.length) return () => {};
+    let mutedByUs = false;
+    const onTime = () => {
+        const now    = videoEl.currentTime;
+        const inMute = ranges.some((r) => r.action === 'mute' && now >= r.start! && now < r.end!);
+
+        if (inMute !== mutedByUs) {
+            videoEl.muted = inMute;
+            mutedByUs = inMute;
+        }
+        const skip = ranges.find((r) => r.action === 'skip' && now >= r.start! && now < r.end! - 0.5);
+
+        if (skip) {
+            videoEl.currentTime = skip.end!;
+            note(
+                t('watch.skipped', {
+                    category: label(skip.category),
+                    from:     fmtTime(skip.start!),
+                    to:       fmtTime(skip.end!),
+                }),
+            );
+        }
+    };
+    videoEl.addEventListener('timeupdate', onTime);
+
+    return () => videoEl.removeEventListener('timeupdate', onTime);
+}
+
+/**
+ * A SponsorBlock category as words, in the viewer's language.
+ *
+ * @param {string} category The category, e.g. `music_offtopic`
+ *
+ * @return {string}
+ */
+const label = (category: string): string => {
+    const key = `sb.${category}`;
+
+    return hasMessage(key) ? t(key) : category.replace(/_/g, ' ');
+};
+
+/**
+ * The language to prefer captions in: the app's ("zh-Hant" → "zh").
+ *
+ * @return {string}
+ */
+const captionLanguage = (): string => document.documentElement.lang.split('-')[0]!.toLowerCase();
+
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
+
+/**
+ * YouTube's keyboard shortcuts: k or space play/pause; j/l 10 s back/on; ←/→ 5 s; ↑/↓ volume; m mute; f full screen; c
+ * captions; 0-9 jump to 0-90 %; Home/End; , and . a frame while paused; < and > speed; Shift+N next video; Shift+P
+ * previous in a playlist. Not while typing, and not while the player is small (the page is another one). Returns what
+ * to flash over the player (speed, volume...).
+ *
+ * @param {{ current: HTMLVideoElement | null }}   el     The video element
+ * @param {{ current: HTMLDivElement | null }}     box    The player's outer element (for full screen)
+ * @param {{ next: () => void; prev: () => void }} nav    Moves to the next or previous video
+ * @param {boolean}                                active Whether the watch page is showing
+ *
+ * @return {{ text: string; n: number } | null} What to flash over the player, and a counter that changes with each key
+ */
+function useShortcuts(
+    el: { current: HTMLVideoElement | null },
+    box: { current: HTMLDivElement | null },
+    nav: { next: () => void; prev: () => void },
+    active: boolean,
+): { text: string; n: number } | null {
+    const [flash, setFlash] = useState<{ text: string; n: number } | null>(null);
+    const navRef            = useRef(nav);
+    const activeRef         = useRef(active);
+    navRef.current    = nav;
+    activeRef.current = active;
+    useEffect(() => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        let n = 0;
+        const show = (text: string) => {
+            setFlash({ text, n: ++n });
+            clearTimeout(timer);
+            timer = setTimeout(() => setFlash(null), 700);
+        };
+        const onKey = (e: KeyboardEvent) => {
+            const v = el.current;
+
+            if (!v || !activeRef.current || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+            const target = e.target instanceof Element ? e.target : null;
+
+            if (target?.closest('input, textarea, select, [contenteditable]')) return;
+
+            // Space and Enter keep their meaning on buttons and links.
+            if ((e.key === ' ' || e.key === 'Enter') && target?.closest('button, a')) return;
+            const seekBy = (secs: number) => {
+                v.currentTime = Math.max(0, Math.min(v.duration || Infinity, v.currentTime + secs));
+                show(`${secs > 0 ? '+' : '−'}${t('watch.seconds', { n: Math.abs(secs) })}`);
+            };
+            const shaka = (window as { shakaPlayer?: shaka.Player }).shakaPlayer;
+
+            switch (e.key) {
+                case ' ':
+                case 'k':
+                case 'K':
+                    if (v.paused) void v.play().catch(() => {});
+                    else v.pause();
+                    break;
+                case 'j':
+                case 'J':
+                    seekBy(-10);
+                    break;
+                case 'l':
+                case 'L':
+                    seekBy(10);
+                    break;
+                case 'ArrowLeft':
+                    seekBy(-5);
+                    break;
+                case 'ArrowRight':
+                    seekBy(5);
+                    break;
+                case 'ArrowUp':
+                case 'ArrowDown':
+                    v.muted = false;
+                    v.volume = Math.max(
+                        0,
+                        Math.min(1, Math.round((v.volume + (e.key === 'ArrowUp' ? 0.05 : -0.05)) * 100) / 100),
+                    );
+                    show(t('watch.volume', { n: Math.round(v.volume * 100) }));
+                    break;
+                case 'm':
+                case 'M':
+                    v.muted = !v.muted;
+                    show(v.muted ? t('watch.muted') : t('watch.volume', { n: Math.round(v.volume * 100) }));
+                    break;
+                case 'f':
+                case 'F':
+                    if (document.fullscreenElement) void document.exitFullscreen();
+                    else void box.current?.requestFullscreen().catch(() => {});
+                    break;
+                case 'c':
+                case 'C': {
+                    if (!shaka) return;
+                    // Shaka 5: a selected text track is shown; selecting none hides captions.
+                    const tracks = shaka.getTextTracks();
+                    const on     = tracks.some((x) => x.active);
+
+                    if (on) shaka.selectTextTrack(null);
+                    else if (tracks.length) {
+                        const lang = captionLanguage();
+                        shaka.selectTextTrack(
+                            tracks.find((x) => x.language.toLowerCase().startsWith(lang)) ?? tracks[0]!,
+                        );
+                    }
+                    show(on ? t('watch.captionsOff') : tracks.length ? t('watch.captionsOn') : t('watch.noCaptions'));
+                    break;
+                }
+                case 'Home':
+                    v.currentTime = 0;
+                    break;
+                case 'End':
+                    if (Number.isFinite(v.duration)) v.currentTime = v.duration;
+                    break;
+                case ',':
+                case '.':
+                    if (!v.paused) return;
+                    v.currentTime = Math.max(0, v.currentTime + (e.key === '.' ? 1 : -1) / 30);
+                    break;
+                case '<':
+                case '>': {
+                    const now = v.playbackRate;
+                    const rate =
+                        e.key === '>'
+                            ? (SPEEDS.find((r) => r > now + 0.01) ?? 4)
+                            : ([...SPEEDS].reverse().find((r) => r < now - 0.01) ?? 0.25);
+
+                    if (shaka) shaka.trickPlay(rate, false);
+                    else v.playbackRate = rate;
+                    show(`${fmtNumber(rate)}×`);
+                    break;
+                }
+                case 'N':
+                    if (!e.shiftKey) return;
+                    navRef.current.next();
+                    break;
+                case 'P':
+                    if (!e.shiftKey) return;
+                    navRef.current.prev();
+                    break;
+                default:
+                    if (/^[0-9]$/.test(e.key) && Number.isFinite(v.duration)) {
+                        v.currentTime = (v.duration * Number(e.key)) / 10;
+                        break;
+                    }
+
+                    return;
+            }
+            e.preventDefault();
+        };
+        document.addEventListener('keydown', onKey);
+
+        return () => {
+            document.removeEventListener('keydown', onKey);
+            clearTimeout(timer);
+        };
+    }, []);
+
+    return flash;
+}
+
+/**
+ * The preferred quality: a fixed one (the best at or below it), or shaka's choice.
+ *
+ * @param {shaka.Player} player The shaka player
+ *
+ * @return {void}
+ */
+function applyQuality(player: shaka.Player): void {
+    const quality = setting<string>('playback.quality');
+    player.configure({ abr: { enabled: !quality || quality === 'auto' } });
+
+    if (!quality || quality === 'auto') return;
+    const want = Number(quality);
+    const best = player
+        .getVariantTracks()
+        .filter((t) => (t.height ?? 0) <= want)
+        .sort((a, b) => (b.height ?? 0) - (a.height ?? 0) || b.bandwidth - a.bandwidth)[0];
+
+    if (best) player.selectVariantTrack(best, true);
+}
+
+/**
+ * Draws SponsorBlock segments on the seek bar (behind the played part).
+ *
+ * @param {HTMLElement} box      The player's outer element
+ * @param {Segment[]}   segs     The video's segments
+ * @param {number}      duration The video's length (seconds)
+ *
+ * @return {() => void} A cleanup that removes them
+ */
+function markSegments(box: HTMLElement, segs: Segment[], duration: number): () => void {
+    const bar = box.querySelector('.shaka-seek-bar')?.parentElement;
+    bar?.querySelector('.utube-sb-markers')?.remove();
+    const shown = segs.filter(
+        (x) =>
+            x.start !== undefined &&
+            (x.action === 'highlight' || (['skip', 'mute', 'show'].includes(x.action) && x.end !== undefined)),
+    );
+
+    if (!bar || !duration || !shown.length) return () => {};
+    const layer = document.createElement('div');
+    layer.className = 'utube-sb-markers';
+
+    for (const x of shown) {
+        const el    = document.createElement('span');
+        const left  = (x.start! / duration) * 100;
+        const width = x.action === 'highlight' ? 0.6 : ((x.end! - x.start!) / duration) * 100;
+        el.style.left = `${Math.max(0, left)}%`;
+        el.style.width = `${Math.max(0.3, Math.min(width, 100 - left))}%`;
+        el.style.background = SB_COLOURS[x.category] ?? '#aaa';
+        el.title = label(x.category);
+        layer.append(el);
+    }
+
+    bar.insertBefore(layer, bar.firstChild);
+
+    return () => layer.remove();
+}
+
+/**
+ * The video's chapters as a WebVTT chapters track (a data: URL).
+ *
+ * @param {NonNullable<Video['chapters']>} chapters The chapters
+ * @param {number}                         duration The video's length (seconds), where the last chapter ends
+ *
+ * @return {string}
+ */
+function chaptersVtt(chapters: NonNullable<Video['chapters']>, duration: number): string {
+    const stamp  = (s: number) => new Date(Math.max(0, s) * 1000).toISOString().slice(11, 23);
+    const sorted = [...chapters].sort((a, b) => a.start - b.start);
+    const cues = sorted.map((c, i) => {
+        const end = sorted[i + 1]?.start ?? (duration || c.start + 1);
+
+        return `${stamp(c.start)} --> ` +
+            `${stamp(Math.max(end, c.start + 0.001))}\n${c.title.replace(/-->/g, '→').replace(/\n/g, ' ')}`;
+    });
+
+    return `data:text/vtt;charset=utf-8,${encodeURIComponent(`WEBVTT\n\n${cues.join('\n\n')}\n`)}`;
+}
+
+/**
+ * A live stream goes into the history once 30 s of it have played (no position: it's live).
+ *
+ * @param {HTMLVideoElement} videoEl The video element
+ * @param {Video}            v       The live stream
+ *
+ * @return {() => void} A cleanup that stops counting
+ */
+function reportLive(videoEl: HTMLVideoElement, v: Video): () => void {
+    let played = 0;
+    let last   = videoEl.currentTime;
+    const tick = () => {
+        const step = videoEl.currentTime - last;
+        last = videoEl.currentTime;
+
+        if (step > 0 && step < 5) played += step; // seeking doesn't count
+
+        if (played < 30) return;
+        videoEl.removeEventListener('timeupdate', tick);
+        void fetch(`/api/v1/history/${v.id}`, {
+            method:  'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+                live:        true,
+                title:       v.originalTitle ?? v.title,
+                channelId:   v.channel?.id,
+                channelName: v.channel?.name,
+            }),
+        }).catch(() => {});
+    };
+    videoEl.addEventListener('timeupdate', tick);
+
+    return () => videoEl.removeEventListener('timeupdate', tick);
+}
+
+/**
+ * Tells the server how far we got: every 15 s while playing, on pause, and when leaving.
+ *
+ * @param {HTMLVideoElement} videoEl The video element
+ * @param {Video}            v       The video playing
+ *
+ * @return {() => void} A cleanup that sends the position one last time and stops
+ */
+function reportProgress(videoEl: HTMLVideoElement, v: Video): () => void {
+    const send = () => {
+        if (!videoEl.currentTime) return;
+        void fetch(`/api/v1/history/${v.id}`, {
+            method:    'POST',
+            keepalive: true,
+            headers:   { 'content-type': 'application/json' },
+            body: JSON.stringify({
+                position:    videoEl.currentTime,
+                duration:    videoEl.duration || v.duration,
+                title:       v.originalTitle ?? v.title,
+                channelId:   v.channel?.id,
+                channelName: v.channel?.name,
+            }),
+        }).catch(() => {});
+    };
+    const timer = setInterval(() => !videoEl.paused && send(), 15_000);
+    videoEl.addEventListener('pause', send);
+    window.addEventListener('pagehide', send);
+
+    return () => {
+        send();
+        clearInterval(timer);
+        videoEl.removeEventListener('pause', send);
+        window.removeEventListener('pagehide', send);
+    };
+}
+
+// ---- page -------------------------------------------------------------------------------------
+
+/** The video in the player, and how it was reached. */
+interface Current {
+    id:     string;
+    /** Where to start (seconds), from `?t=`. */
+    start?: number;
+    /** The playlist it's being played from (`?list=`). */
+    list?:  string;
+}
+
+/** The video element of the player that's showing, so the host can tell whether it's playing. */
+let shownVideo: HTMLVideoElement | null = null;
+
+/**
+ * The /watch route itself shows nothing: the watch page lives in {@link WatchHost}, outside the router, so that its
+ * player can carry on (small, in a corner) on the other pages.
+ *
+ * @return {null}
+ */
+export const WatchRoute = (): null => null;
+
+/**
+ * The watch page, kept alive across pages. On /watch it's the whole page; elsewhere, while a video plays on (or after
+ * the small-player button), only its player shows, pinned to a bottom corner. Opening another video replaces it.
+ *
+ * @return {JSX.Element | null}
+ */
+export function WatchHost(): JSX.Element | null {
+    const { path, url, query, route } = useLocation();
+    const [current, setCurrent]       = useState<Current | null>(null);
+    const onWatch                     = path === '/watch';
+    const wasOnWatch                  = useRef(onWatch);
+    const lastPage                    = useRef('/');
+    const popOut                      = useRef(false);
+
+    // On the watch page, its address says what plays.
+    useEffect(() => {
+        if (onWatch) setCurrent({ id: query.v ?? '', start: parseStartTime(query.t), list: query.list });
+    }, [onWatch, query.v, query.t, query.list]);
+    // Leaving it: a video that's playing carries on in the small player (or after its button); otherwise it closes.
+    useEffect(() => {
+        const left = wasOnWatch.current && !onWatch;
+        wasOnWatch.current = onWatch;
+
+        if (!onWatch) lastPage.current = url;
+
+        if (!left) return;
+        const playing = !!shownVideo && !shownVideo.paused && !shownVideo.ended;
+        const keep    = popOut.current || (playing && !!setting('playback.miniPlayer'));
+        popOut.current = false;
+
+        if (!keep) setCurrent(null);
+    }, [onWatch, url]);
+
+    useEffect(() => {
+        playerOpen.value = !!current;
+    }, [!!current]);
+
+    if (!current) return null;
+    const expand = () => route(`/watch?v=${current.id}${current.list ? `&list=${q(current.list)}` : ''}`);
+    const shrink = () => {
+        popOut.current = true;
+        route(lastPage.current);
+    };
+
+    return (
+        <Watch
+            current={current}
+            mini={!onWatch}
+            onSwitch={setCurrent}
+            onExpand={expand}
+            onShrink={shrink}
+            onClose={() => setCurrent(null)}
+        />
+    );
+}
+
+/** The video to show, whether the player is small, and how to move it about. */
+interface WatchProps {
+    /** The video, and how it was reached. */
+    current: Current;
+
+    /** The player is small, over another page. */
+    mini: boolean;
+
+    /** Plays another video in the small player (the next in a playlist). */
+    onSwitch: (c: Current) => void;
+
+    /** Back to the video's own page. */
+    onExpand: () => void;
+
+    /** Into the small player, back on the last other page. */
+    onShrink: () => void;
+
+    /** Stops the video and removes the small player. */
+    onClose: () => void;
+}
+
+/**
+ * Loads the video's details and shows its page (or only its player, when small).
+ *
+ * @param {WatchProps} props The video, whether the player is small, and how to move it about
+ *
+ * @return {JSX.Element}
+ */
+function Watch({ current: c, mini, onSwitch, onExpand, onShrink, onClose }: WatchProps): JSX.Element {
+    const { route } = useLocation();
+    const id        = c.id;
+    const { data: video, error, reload } = useAsync(() => api<Video>(`/videos/${id}`), [id]);
+    useEffect(() => {
+        if (!mini && !/^[\w-]{11}$/.test(id)) route('/', true);
+    }, [id]);
+
+    if (error) return mini ? <></> : <ErrorBox error={error} retry={reload} />;
+
+    if (!video) return mini ? <></> : <Spinner />;
+    // While the next video's details load, the current page (and its player) stays in place.
+    const isCurrent = video.id === id;
+
+    return (
+        <WatchView
+            video={video}
+            loadingNext={!isCurrent}
+            start={isCurrent ? c.start : undefined}
+            list={c.list}
+            mini={mini}
+            onSwitch={onSwitch}
+            onExpand={onExpand}
+            onShrink={onShrink}
+            onClose={onClose}
+        />
+    );
+}
+
+/** What plays after this video: the next in the playlist or the first related video. */
+interface UpNext {
+    href:       string;
+    title:      string;
+    thumbnail?: string;
+}
+
+const COUNTDOWN = 5;
+
+/** The video to show and how it was reached. */
+interface WatchViewProps {
+    /** The video. */
+    video: Video;
+
+    /** Where to start (seconds), from `?t=`. */
+    start?: number;
+
+    /** The playlist it's being played from (`?list=`). */
+    list?: string;
+
+    /** Whether the next video is loading (the page dims). */
+    loadingNext: boolean;
+
+    /** The player is small, over another page. */
+    mini: boolean;
+
+    /** Plays another video in the small player. */
+    onSwitch: (c: Current) => void;
+
+    /** Back to the video's own page. */
+    onExpand: () => void;
+
+    /** Into the small player. */
+    onShrink: () => void;
+
+    /** Stops the video and removes the small player. */
+    onClose: () => void;
+}
+
+/**
+ * The player, title, channel row, description, comments and the related videos or playlist alongside.
+ *
+ * @param {WatchViewProps} props The video to show and how it was reached
+ *
+ * @return {JSX.Element}
+ */
+function WatchView(props: WatchViewProps): JSX.Element {
+    const { video, start, list, loadingNext, mini, onSwitch, onExpand, onShrink, onClose } = props;
+    const { route }               = useLocation();
+    const [note, setNote]         = useState('');
+    const [started, setStarted]   = useState(false);
+    const [descOpen, setDescOpen] = useState(false);
+    const [upNext, setUpNext]     = useState<UpNext | null>(null);
+    const playlist                = usePlaylist(list, video.id);
+
+    // What plays after this one, if anything.
+    const mode = setting<string>('playback.next') ?? 'playlists';
+    const relatedNext = (video.related ?? []).find(
+        (it): it is VideoItem => it.type === 'video' && !it.live && !it.upcoming,
+    );
+    let next: UpNext | null = null;
+
+    if (list && mode !== 'never') {
+        if (playlist.next) {
+            next = {
+                href:      `/watch?v=${playlist.next.id}&list=${list}`,
+                title:     playlist.next.title,
+                thumbnail: playlist.next.thumbnail,
+            };
+        }
+    } else if (mode === 'always' && relatedNext) {
+        next = { href: `/watch?v=${relatedNext.id}`, title: relatedNext.title, thumbnail: relatedNext.thumbnail };
+    }
+    const nextRef = useRef(next);
+    nextRef.current = next;
+
+    const [audioOnly, setAudioOnly] = useState(() => !!setting('playback.audioOnly'));
+    const { box, el, error, seek } = usePlayer(
+        video,
+        start,
+        setNote,
+        // The small player moves on at once: its corner has no room for the countdown.
+        () => nextRef.current && (mini ? go(nextRef.current.href) : setUpNext(nextRef.current)),
+        audioOnly,
+    );
+    const toggleSound = () => {
+        const on = !audioOnly;
+        setAudioOnly(on);
+        setNote(on ? t('watch.soundOnlyOn') : t('watch.pictureBack'));
+        void rememberSetting('playback.audioOnly', on).catch(() => {});
+    };
+
+    if (!mini) document.title = `${video.title} - μTube`;
+
+    // The next video: its own page, or in the small player without leaving the page you're on.
+    const go = (href: string) => {
+        startNextAutomatically = true;
+        setUpNext(null);
+
+        if (!mini) return route(href);
+        const u = new URL(href, location.origin);
+        onSwitch({ id: u.searchParams.get('v') ?? '', list: u.searchParams.get('list') ?? undefined });
+    };
+    const flash = useShortcuts(el, box, {
+        next: () => {
+            const n = nextRef.current ?? (relatedNext && { href: `/watch?v=${relatedNext.id}` });
+
+            if (n) go(n.href);
+        },
+        prev: () => {
+            if (list && playlist.prev) go(`/watch?v=${playlist.prev.id}&list=${list}`);
+        },
+    }, !mini);
+
+    // A new video: fresh page state, back to the top.
+    useEffect(() => {
+        setStarted(false);
+        setDescOpen(false);
+        setNote('');
+        setUpNext(null);
+
+        if (!mini) window.scrollTo(0, 0);
+    }, [video.id]);
+    // In a playlist, skip past videos that can't be played (after the same countdown).
+    useEffect(() => {
+        if (!video.playable && list && next && !loadingNext) setUpNext(next);
+    }, [video.id, !!next, loadingNext]);
+    useEffect(() => {
+        const v = el.current;
+
+        if (!v) return;
+        const on = () => setStarted(true);
+        v.addEventListener('playing', on);
+        v.addEventListener('seeked', on);
+        shownVideo = v;
+
+        return () => {
+            v.removeEventListener('playing', on);
+            v.removeEventListener('seeked', on);
+
+            if (shownVideo === v) shownVideo = null;
+        };
+    }, []);
+
+    const related   = video.related ?? [];
+    const marks     = useWatched(related);
+    const sideBar   = related.length > 0 || !!list;
+    const reasonKey = `error.${video.reasonCode}`;
+    const reason =
+        video.reasonCode && hasMessage(reasonKey) ? t(reasonKey) : (video.reason ?? t('watch.cannotPlay'));
+
+    const classes =
+        `watch ${sideBar ? 'with-side' : 'solo'} ${loadingNext ? 'loading-next' : ''} ${mini ? 'mini' : ''}`;
+
+    return (
+        <div class={classes}>
+            <div class="primary">
+                <div
+                    class={`player ${audioOnly && video.playable ? 'audio-only' : ''}`}
+                    ref={box}
+                    style={audioOnly && video.playable ? { backgroundImage: `url("${video.thumbnail}")` } : undefined}
+                >
+                    {flash && (
+                        <div class="kbd-flash" key={flash.n}>
+                            {flash.text}
+                        </div>
+                    )}
+                    <video ref={el} playsInline />
+                    {video.playable && !started && <Cover key={video.id} src={video.thumbnail} />}
+                    {!video.playable && (
+                        <div class="unplayable">
+                            {reason}
+                            {video.startsAt && (
+                                <div class="muted">
+                                    {t('watch.dueToStart', {
+                                        when: fmtDate(video.startsAt, {
+                                            weekday: 'short',
+                                            day:     'numeric',
+                                            month:   'short',
+                                            hour:    '2-digit',
+                                            minute:  '2-digit',
+                                        }),
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                    )}
+                    {upNext && (
+                        <Countdown next={upNext} onGo={() => go(upNext.href)} onCancel={() => setUpNext(null)} />
+                    )}
+                    {mini && <MiniControls el={el} onExpand={onExpand} onClose={onClose} />}
+                </div>
+                {error && <p class="error">{error}</p>}
+                <div class="title-row">
+                    <h1
+                        class="video-title"
+                        title={video.originalTitle && t('watch.originalTitle', { title: video.originalTitle })}
+                    >
+                        {video.title}
+                    </h1>
+                    {setting<string>('show.description') === 'collapsed' && video.description && (
+                        <button
+                            class={`pill icon-pill ${descOpen ? 'on' : ''}`}
+                            aria-expanded={descOpen}
+                            onClick={() => setDescOpen(!descOpen)}
+                            title={t('watch.description')}
+                            aria-label={t('watch.description')}
+                        >
+                            <Svg d="description" />
+                        </button>
+                    )}
+                    {video.playable && (
+                        <button
+                            class={`pill icon-pill ${audioOnly ? 'on' : ''}`}
+                            aria-pressed={audioOnly}
+                            onClick={toggleSound}
+                            title={audioOnly ? t('watch.soundOnlyTitleOn') : t('watch.soundOnlyTitleOff')}
+                            aria-label={t('watch.soundOnly')}
+                        >
+                            <Svg d="headphones" />
+                        </button>
+                    )}
+                    {video.playable && (
+                        <button
+                            class="pill icon-pill"
+                            onClick={onShrink}
+                            title={t('watch.miniPlayer')}
+                            aria-label={t('watch.miniPlayer')}
+                        >
+                            <Svg d="miniPlayer" />
+                        </button>
+                    )}
+                    {setting('playback.download') && !video.live && !video.upcoming && (
+                        <DownloadButton videoId={video.id} />
+                    )}
+                    {isUser.value && setting('show.library') && <SaveButton video={video} />}
+                    <ShareButton id={video.id} />
+                </div>
+                <ChannelRow video={video} />
+                <Labels segments={video.segments ?? []} seek={seek} note={note} />
+                <Description video={video} seek={seek} open={descOpen} />
+                {video.chapters && video.chapters.length > 0 && <Chapters chapters={video.chapters} seek={seek} />}
+                {setting('show.comments') && <Comments key={video.id} videoId={video.id} seek={seek} />}
+            </div>
+            {sideBar && (
+                <aside class="secondary">
+                    {list && <PlaylistPanel list={list} state={playlist} />}
+                    {related.map((it) => (
+                        <Card key={`${it.type}:${it.id}`} it={it} layout="compact" mark={marks[it.id]} />
+                    ))}
+                </aside>
+            )}
+        </div>
+    );
+}
+
+/** The small player's video, and how to go back to its page or close it. */
+interface MiniControlsProps {
+    /** The video element. */
+    el: RefObject<HTMLVideoElement | null>;
+
+    /** Back to the video's own page. */
+    onExpand: () => void;
+
+    /** Stops the video and removes the small player. */
+    onClose: () => void;
+}
+
+/**
+ * The small player's buttons, over the picture: back to the video's page, close, and play / pause.
+ *
+ * @param {MiniControlsProps} props The video, and how to go back to its page or close it
+ *
+ * @return {JSX.Element}
+ */
+function MiniControls({ el, onExpand, onClose }: MiniControlsProps): JSX.Element {
+    const [paused, setPaused] = useState(() => el.current?.paused ?? true);
+    useEffect(() => {
+        const v = el.current;
+
+        if (!v) return;
+        const on = () => setPaused(v.paused);
+        v.addEventListener('play', on);
+        v.addEventListener('pause', on);
+        on();
+
+        return () => (v.removeEventListener('play', on), v.removeEventListener('pause', on));
+    }, []);
+    const toggle = () => {
+        const v = el.current;
+
+        if (v?.paused) void v.play().catch(() => {});
+        else v?.pause();
+    };
+
+    return (
+        <div class={`mini-controls ${paused ? 'paused' : ''}`}>
+            <button class="mini-expand" onClick={onExpand} title={t('mini.expand')} aria-label={t('mini.expand')}>
+                <Svg d="expand" size={20} />
+            </button>
+            <button class="mini-close" onClick={onClose} title={t('mini.close')} aria-label={t('mini.close')}>
+                <Svg d="close" size={20} />
+            </button>
+            <button
+                class="mini-play"
+                onClick={toggle}
+                title={paused ? t('mini.play') : t('mini.pause')}
+                aria-label={paused ? t('mini.play') : t('mini.pause')}
+            >
+                <Svg d={paused ? 'play' : 'pause'} size={36} />
+            </button>
+        </div>
+    );
+}
+
+/** What's next, and what to do when the count ends or is cancelled. */
+interface CountdownProps {
+    /** The video that plays next. */
+    next: UpNext;
+
+    /** Moves on to it. */
+    onGo: () => void;
+
+    /** Stays on this video. */
+    onCancel: () => void;
+}
+
+/**
+ * "Up next" over the end of the video: counts down, then moves on.
+ *
+ * @param {CountdownProps} props What's next, and what to do when the count ends or is cancelled
+ *
+ * @return {JSX.Element}
+ */
+function Countdown({ next, onGo, onCancel }: CountdownProps): JSX.Element {
+    const [left, setLeft] = useState(COUNTDOWN);
+    useEffect(() => {
+        if (left <= 0) {
+            onGo();
+
+            return;
+        }
+        const timer = setTimeout(() => setLeft(left - 1), 1000);
+
+        return () => clearTimeout(timer);
+    }, [left]);
+
+    return (
+        <div class="up-next" role="dialog" aria-label={t('watch.upNext')}>
+            <div class="up-next-card">
+                <div class="muted small">{t('watch.upNextIn', { n: left })}</div>
+                {next.thumbnail && <img src={next.thumbnail} alt="" />}
+                <strong>{next.title}</strong>
+                <div class="up-next-buttons">
+                    <button onClick={onCancel}>{t('watch.cancel')}</button>
+                    <button class="primary" onClick={onGo}>
+                        {t('watch.playNow')}
+                    </button>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// ---- playlists --------------------------------------------------------------------------------
+
+/** A playlist being played: its title, videos and whose it is. */
+interface PlaylistData {
+    /** One of your own (kept by μTube): may change while you watch, so it isn't kept here long. */
+    mine?:       boolean;
+    title:       string;
+    channel?:    { id: string; name?: string };
+    videoCount?: string;
+    items:       VideoItem[];
+    next?:       string;
+}
+
+/** Playlists already loaded on this page, so moving through one doesn't reload it. */
+const playlists = new Map<string, PlaylistData>();
+
+/** Where the current video is in the playlist, and what comes before and after it. */
+interface PlaylistState {
+    data?:  PlaylistData;
+    index:  number;
+    next?:  VideoItem;
+    prev?:  VideoItem;
+    error?: Error;
+}
+
+/**
+ * The playlist being played, and what comes after `videoId` in it. Further pages are loaded when the current video is
+ * near the end of what's loaded (or not found in it yet).
+ *
+ * @param {string | undefined} list    The playlist's ID (`my-…` for one of the viewer's own), if playing one
+ * @param {string}             videoId The video playing
+ *
+ * @return {PlaylistState}
+ */
+function usePlaylist(list: string | undefined, videoId: string): PlaylistState {
+    const [data, setData]   = useState<PlaylistData | undefined>(list ? playlists.get(list) : undefined);
+    const [error, setError] = useState<Error>();
+    useEffect(() => {
+        if (!list) return setData(undefined);
+        let stop = false;
+        (async () => {
+            try {
+                const mine = myPlaylistId(list);
+                let pl     = mine ? undefined : playlists.get(list);
+                const pageUrl = (next?: string) =>
+                    (mine ? `/me/playlists/${mine}` : `/playlists/${q(list)}`) + (next ? `?next=${q(next)}` : '');
+
+                if (!pl) {
+                    const r = await api<PlaylistData & Page & { name?: string; count?: number; watchLater?: boolean }>(
+                        pageUrl(),
+                    );
+                    pl = {
+                        title:      r.watchLater ? t('nav.watchLater') : (r.name ?? r.title),
+                        channel:    r.channel,
+                        videoCount: r.count !== undefined ? String(r.count) : r.videoCount,
+                        items:      r.items.filter((i): i is VideoItem => i.type === 'video'),
+                        next:       r.next,
+                        mine:       !!mine,
+                    };
+
+                    if (!mine) playlists.set(list, pl);
+                }
+
+                // Load more while the video isn't found, or is among the last few loaded (at most 10 pages).
+                for (let n = 0; n < 10 && pl.next; n++) {
+                    const i = pl.items.findIndex((it) => it.id === videoId);
+
+                    if (i >= 0 && i < pl.items.length - 3) break;
+                    const more: Page = await api<Page>(pageUrl(pl.next));
+                    pl = {
+                        ...pl,
+                        items: [...pl.items, ...more.items.filter((x: Item): x is VideoItem => x.type === 'video')],
+                        next:  more.next,
+                    };
+
+                    if (!mine) playlists.set(list, pl);
+                }
+
+                if (!stop) setData(pl);
+            } catch (e) {
+                if (!stop) setError(e as Error);
+            }
+        })();
+
+        return () => {
+            stop = true;
+        };
+    }, [list, videoId]);
+    const index = data ? data.items.findIndex((it) => it.id === videoId) : -1;
+
+    return {
+        data,
+        index,
+        next: data && index >= 0 ? data.items[index + 1] : undefined,
+        prev: data && index > 0 ? data.items[index - 1] : undefined,
+        error,
+    };
+}
+
+/**
+ * The playlist beside the player, with the current video highlighted and kept in view.
+ *
+ * @param {{ list: string; state: PlaylistState }} props The playlist's ID and where the current video is in it
+ *
+ * @return {JSX.Element | null}
+ */
+function PlaylistPanel({ list, state }: { list: string; state: PlaylistState }): JSX.Element | null {
+    const box = useRef<HTMLDivElement>(null);
+    useEffect(() => {
+        // Keep the current video in view inside the panel (without scrolling the page).
+        const b   = box.current;
+        const cur = b?.querySelector<HTMLElement>('.pl-item.on');
+
+        if (b && cur) b.scrollTop = cur.offsetTop - b.offsetTop - 8;
+    }, [state.index, !!state.data]);
+
+    if (state.error) return null; // e.g. a mix, which can't be listed: just play the video
+    const pl = state.data;
+
+    return (
+        <section class="playlist-panel">
+            <header>
+                <a href={`/playlist?list=${q(list)}`} class="pl-title">
+                    {pl?.title ?? t('card.playlist')}
+                </a>
+                <div class="muted small">
+                    {pl?.channel?.name && `${pl.channel.name} • `}
+                    {pl && state.index >= 0
+                        ? `${state.index + 1} / ${pl.videoCount?.replace(/\D/g, '') || pl.items.length}`
+                        : ''}
+                </div>
+            </header>
+            <div class="pl-items" ref={box}>
+                {!pl ? (
+                    <Spinner />
+                ) : (
+                    pl.items.map((it, i) => (
+                        <a
+                            key={it.id}
+                            href={`/watch?v=${it.id}&list=${q(list)}`}
+                            class={`pl-item ${i === state.index ? 'on' : ''}`}
+                        >
+                            <span class="pl-n">{i === state.index ? '▶' : i + 1}</span>
+                            {it.thumbnail && <img src={it.thumbnail} alt="" loading="lazy" />}
+                            <span class="pl-text">
+                                <span class="pl-item-title">{it.title}</span>
+                                {it.channel?.name && <span class="muted small">{it.channel.name}</span>}
+                            </span>
+                        </a>
+                    ))
+                )}
+            </div>
+        </section>
+    );
+}
+
+/**
+ * The channel's avatar, name and subscribers, the subscribe button, likes and dislikes, and the save, share and
+ * download buttons.
+ *
+ * @param {{ video: Video }} props The video
+ *
+ * @return {JSX.Element}
+ */
+function ChannelRow({ video }: { video: Video }): JSX.Element {
+    const ch    = video.channel;
+    const votes = video.likes != null || video.dislikes != null;
+
+    return (
+        <div class="channel-row">
+            {ch?.id && (ch.name || ch.avatar) && (
+                <a class="owner" href={`/channel/${ch.id}`}>
+                    <Avatar src={ch.avatar} size={40} />
+                    <span>
+                        <strong>{ch.name ?? t('watch.channel')}</strong>
+                        {ch.subscribers && <span class="muted small">{ch.subscribers}</span>}
+                    </span>
+                </a>
+            )}
+            {ch?.id && isUser.value && setting('show.subscriptions') && <SubscribeButton channelId={ch.id} />}
+            <div class="spacer" />
+            {votes && (
+                <div class="pill votes">
+                    {video.likes != null && <span title={t('watch.likes')}>👍 {fmtCount(video.likes)}</span>}
+                    {video.dislikes != null && (
+                        <span title={t('watch.dislikesNote')}>👎 ~{fmtCount(video.dislikes)}</span>
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
+/**
+ * The thumbnail over the player until playback starts, filling it. Uses YouTube's 1280×720 thumbnail when there is one
+ * (the lists use the small one), falling back to the small one.
+ *
+ * @param {{ src: string }} props The thumbnail's address
+ *
+ * @return {JSX.Element}
+ */
+function Cover({ src }: { src: string }): JSX.Element {
+    const large         = src.replace(/\/(mq|hq)default\.jpg$/, '/hq720.jpg');
+    const [url, setUrl] = useState(large);
+
+    return <img class="cover" src={url} alt="" onError={() => url !== src && setUrl(src)} />;
+}
+
+/**
+ * Copies a youtu.be link (what others can open) to the clipboard.
+ *
+ * @param {{ id: string }} props The video's ID
+ *
+ * @return {JSX.Element}
+ */
+function ShareButton({ id }: { id: string }): JSX.Element {
+    const [done, setDone] = useState(false);
+    const copy = async () => {
+        const link = `https://youtu.be/${id}`;
+
+        try {
+            await navigator.clipboard.writeText(link); // needs https or localhost
+        } catch {
+            // Plain http on the LAN: the older way still works.
+            const area = document.createElement('textarea');
+            area.value = link;
+            area.style.position = 'fixed';
+            area.style.opacity = '0';
+            document.body.append(area);
+            area.select();
+            document.execCommand('copy');
+            area.remove();
+        }
+        setDone(true);
+        setTimeout(() => setDone(false), 2000);
+    };
+
+    return (
+        <button
+            class={`pill share ${done ? '' : 'icon-pill'}`}
+            onClick={copy}
+            title={t('watch.share')}
+            aria-label={t('watch.share')}
+        >
+            {done ? t('watch.linkCopied') : <Svg d="share" />}
+        </button>
+    );
+}
+
+/** The SponsorBlock segments, a way to seek, and the last skip message. */
+interface LabelsProps {
+    /** The video's SponsorBlock segments. */
+    segments: Segment[];
+
+    /** Jumps to the highlight. */
+    seek: Seek;
+
+    /** What was skipped or muted last. */
+    note: string;
+}
+
+/**
+ * SponsorBlock: content labels, the highlight, and what was skipped.
+ *
+ * @param {LabelsProps} props The segments, a way to seek, and the last skip message
+ *
+ * @return {JSX.Element | null}
+ */
+function Labels({ segments, seek, note }: LabelsProps): JSX.Element | null {
+    const labels    = segments.filter((s) => s.action === 'label');
+    const highlight = segments.find((s) => s.action === 'highlight');
+
+    if (!labels.length && !highlight && !note) return null;
+
+    return (
+        <div class="labels">
+            {labels.map((l) => (
+                <span key={l.category} class="tag">
+                    {label(l.category)}
+                </span>
+            ))}
+            {highlight && (
+                <button class="pill" onClick={() => seek(highlight.start!)}>
+                    {t('watch.jumpToHighlight', { time: fmtTime(highlight.start!) })}
+                </button>
+            )}
+            {note && <span class="muted small">{note}</span>}
+        </div>
+    );
+}
+
+/** The video, a way to seek (for timestamps), and whether the box is open. */
+interface DescriptionProps {
+    /** The video. */
+    video: Video;
+
+    /** Jumps to a timestamp in the description. */
+    seek: Seek;
+
+    /** Whether the description is shown in full. */
+    open: boolean;
+}
+
+/**
+ * YouTube's grey box: views and date on top, then the description. "collapsed" keeps the box out of the way behind the
+ * Description button by the title (views and date stay visible).
+ *
+ * @param {DescriptionProps} props The video, a way to seek, and whether the box is open
+ *
+ * @return {JSX.Element | null}
+ */
+function Description({ video, seek, open }: DescriptionProps): JSX.Element | null {
+    const mode = setting<string>('show.description') ?? 'expanded';
+    const top = [video.views != null ? t('watch.views', { n: video.views }) : null, video.published]
+        .filter(Boolean)
+        .join(' • ');
+    const text = mode === 'expanded' || (mode === 'collapsed' && open) ? video.description : undefined;
+
+    if (!top && !text) return null;
+
+    if (!text) return <div class="video-meta muted">{top}</div>;
+
+    return (
+        <div class="description">
+            {top && <div class="description-top">{top}</div>}
+            <div class="description-text">
+                <RichText text={text} onSeek={seek} />
+            </div>
+        </div>
+    );
+}
+
+/**
+ * The chapter list: each one jumps to its start.
+ *
+ * @param {{ chapters: NonNullable<Video['chapters']>; seek: Seek }} props The chapters and a way to seek
+ *
+ * @return {JSX.Element}
+ */
+function Chapters({ chapters, seek }: { chapters: NonNullable<Video['chapters']>; seek: Seek }): JSX.Element {
+    return (
+        <section class="chapters">
+            <h2>{t('watch.chapters')}</h2>
+            <div class="chapter-list">
+                {chapters.map((c) => (
+                    <button key={c.start} onClick={() => seek(c.start)}>
+                        <time>{fmtTime(c.start)}</time>
+                        <span>{c.title}</span>
+                    </button>
+                ))}
+            </div>
+        </section>
+    );
+}
+
+/**
+ * Subscribes to or unsubscribes from a channel (signed-in viewers only).
+ *
+ * @param {{ channelId: string }} props The channel's ID
+ *
+ * @return {JSX.Element}
+ */
+export function SubscribeButton({ channelId }: { channelId: string }): JSX.Element {
+    const [state, setState] = useState<boolean | null>(null);
+    const [busy, setBusy]   = useState(false);
+    useEffect(() => {
+        api<{ subscribed: boolean }>(`/subscriptions/${channelId}`).then(
+            (r) => setState(r.subscribed),
+            () => setState(null),
+        );
+    }, [channelId]);
+    const toggle = async () => {
+        setBusy(true);
+
+        try {
+            await api(`/subscriptions/${channelId}`, { method: state ? 'DELETE' : 'PUT' });
+            setState(!state);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <button class={`subscribe ${state ? 'on' : ''}`} disabled={busy || state === null} onClick={toggle}>
+            {state ? t('watch.subscribed') : t('watch.subscribe')}
+        </button>
+    );
+}
+
+// ---- comments ---------------------------------------------------------------------------------
+
+/**
+ * Loaded only when asked for: each load is a request to YouTube.
+ *
+ * @param {{ videoId: string; seek: Seek }} props The video's ID and a way to seek (for timestamps)
+ *
+ * @return {JSX.Element}
+ */
+function Comments({ videoId, seek }: { videoId: string; seek: Seek }): JSX.Element {
+    const [sort, setSort] = useState<'top' | 'new' | null>(null);
+
+    if (!sort) {
+        return (
+            <section class="comments">
+                <button class="pill" onClick={() => setSort('top')}>
+                    {t('watch.showComments')}
+                </button>
+            </section>
+        );
+    }
+
+    return <CommentsLoaded key={sort} videoId={videoId} sort={sort} setSort={setSort} seek={seek} />;
+}
+
+/** The video, the chosen order, and a way to seek. */
+interface CommentsLoadedProps {
+    /** The video's ID. */
+    videoId: string;
+
+    /** Top comments or newest first. */
+    sort: 'top' | 'new';
+
+    /** Changes the order. */
+    setSort: (s: 'top' | 'new') => void;
+
+    /** Jumps to a timestamp in a comment. */
+    seek: Seek;
+}
+
+/**
+ * The comments in the chosen order, with their count and the order switch.
+ *
+ * @param {CommentsLoadedProps} props The video, the order, and a way to seek
+ *
+ * @return {JSX.Element}
+ */
+function CommentsLoaded({ videoId, sort, setSort, seek }: CommentsLoadedProps): JSX.Element {
+    const { data, error, loading, reload } = useAsync(
+        () => api<Page<Comment> & { count?: string }>(`/videos/${videoId}/comments?sort=${sort}`),
+        [videoId, sort],
+    );
+
+    return (
+        <section class="comments">
+            <div class="comments-head">
+                <h2>{data?.count ?? t('watch.comments')}</h2>
+                <select
+                    value={sort}
+                    onChange={(e) => setSort((e.target as HTMLSelectElement).value as 'top' | 'new')}
+                    aria-label={t('watch.sortComments')}
+                >
+                    <option value="top">{t('watch.topComments')}</option>
+                    <option value="new">{t('watch.newestFirst')}</option>
+                </select>
+            </div>
+            {error ? (
+                <ErrorBox error={error} retry={reload} />
+            ) : loading || !data ? (
+                <Spinner />
+            ) : (
+                <CommentList first={data} more={(n) => `/videos/${videoId}/comments?next=${q(n)}`} seek={seek} />
+            )}
+        </section>
+    );
+}
+
+/** The first page of comments, how to fetch more, and a way to seek. */
+interface CommentListProps {
+    /** The first page. */
+    first: Page<Comment>;
+
+    /** The API path for the page after a `next` token. */
+    more: (n: string) => string;
+
+    /** Jumps to a timestamp in a comment. */
+    seek: Seek;
+}
+
+/**
+ * A list of comments (or replies) with a button for more.
+ *
+ * @param {CommentListProps} props The first page, how to fetch more, and a way to seek
+ *
+ * @return {JSX.Element}
+ */
+function CommentList({ first, more, seek }: CommentListProps): JSX.Element {
+    const [pages, setPages] = useState([first]);
+    const [busy, setBusy]   = useState(false);
+    const next              = pages.at(-1)?.next;
+    const load = async () => {
+        setBusy(true);
+
+        try {
+            const p = await api<Page<Comment>>(more(next!));
+            setPages((ps) => [...ps, p]);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <div class="comment-list">
+            {pages
+                .flatMap((p) => p.items)
+                .map((c) => (
+                    <CommentView key={c.id} c={c} seek={seek} />
+                ))}
+            {next &&
+                (busy ? (
+                    <Spinner />
+                ) : (
+                    <button class="link" onClick={load}>
+                        {t('watch.moreComments')}
+                    </button>
+                ))}
+        </div>
+    );
+}
+
+/**
+ * One comment, with its replies when opened.
+ *
+ * @param {{ c: Comment; seek: Seek }} props The comment and a way to seek
+ *
+ * @return {JSX.Element}
+ */
+function CommentView({ c, seek }: { c: Comment; seek: Seek }): JSX.Element {
+    const [replies, setReplies] = useState<Page<Comment> | null>(null);
+    const [open, setOpen]       = useState(false);
+    const toggle = async () => {
+        if (!replies) setReplies(await api<Page<Comment>>(`/comments/replies?next=${q(c.replies!)}`));
+        setOpen(!open);
+    };
+
+    return (
+        <div class="comment">
+            <Avatar src={c.author.avatar} size={40} />
+            <div class="comment-body">
+                <div class="comment-meta">
+                    <strong class={c.byOwner ? 'owner-name' : ''}>{c.author.name}</strong>
+                    {c.pinned && <span class="tag">{t('watch.pinned')}</span>}
+                    <span class="muted small">{c.published}</span>
+                </div>
+                <div class="comment-text">
+                    <RichText text={c.text} onSeek={seek} />
+                </div>
+                {c.likes && <div class="muted small">👍 {c.likes}</div>}
+                {c.replies && (
+                    <button class="link replies-toggle" onClick={toggle}>
+                        {open ? '▲' : '▼'} {t('watch.replies', { n: c.replyCount ?? 0 })}
+                    </button>
+                )}
+                {open && replies && (
+                    <CommentList first={replies} more={(n) => `/comments/replies?next=${q(n)}`} seek={seek} />
+                )}
+            </div>
+        </div>
+    );
+}

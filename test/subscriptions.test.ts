@@ -1,0 +1,232 @@
+import { describe, expect, test }            from 'bun:test';
+import { AccountStore }                      from '../src/accounts/store.ts';
+import { openDatabase }                      from '../src/db/db.ts';
+import { exportSubscriptions, parseImport }  from '../src/subscriptions/formats.ts';
+import { parseFeed, type Feed }              from '../src/subscriptions/rss.ts';
+import { relativeTime, SubscriptionService } from '../src/subscriptions/service.ts';
+
+const A = 'UC95hHLC1hZCeFCjQHQzmRdQ';
+const B = 'UCwmZiChSryoWQCZMIQezgTg';
+
+const FEED_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/"
+      xmlns="http://www.w3.org/2005/Atom">
+ <id>yt:channel:95hHLC1hZCeFCjQHQzmRdQ</id>
+ <yt:channelId>95hHLC1hZCeFCjQHQzmRdQ</yt:channelId>
+ <title>Proper DIY - Tools &amp; Effect</title>
+ <entry>
+  <yt:videoId>GQu6jygFjB8</yt:videoId>
+  <title>AI Advertising &#8211; Spot This!</title>
+  <link rel="alternate" href="https://www.youtube.com/watch?v=GQu6jygFjB8"/>
+  <published>2026-12-06T08:00:39+00:00</published>
+  <media:group><media:community><media:statistics views="655123"/></media:community></media:group>
+ </entry>
+ <entry>
+  <yt:videoId>vrjulDWaIS8</yt:videoId>
+  <title>A short</title>
+  <link rel="alternate" href="https://www.youtube.com/shorts/vrjulDWaIS8"/>
+  <published>2025-02-02T12:46:26+00:00</published>
+ </entry>
+</feed>`;
+
+describe('RSS', () => {
+    test('channel, videos, views and Shorts', () => {
+        const f = parseFeed(FEED_XML);
+        expect(f.channelId).toBe(A);
+        expect(f.channelName).toBe('Proper DIY - Tools & Effect');
+        expect(f.videos).toEqual([
+            {
+                id:          'GQu6jygFjB8',
+                title:       'AI Advertising – Spot This!',
+                publishedAt: Date.parse('2026-12-06T08:00:39Z'),
+                views:       655123,
+                short:       false,
+            },
+            {
+                id:          'vrjulDWaIS8',
+                title:       'A short',
+                publishedAt: Date.parse('2025-02-02T12:46:26Z'),
+                views:       undefined,
+                short:       true,
+            },
+        ]);
+    });
+});
+
+describe('import formats', () => {
+    test('Google Takeout CSV', () => {
+        const r = parseImport(
+            `Channel Id,Channel Url,Channel Title\n${A},http://www.youtube.com/channel/${A},"Proper DIY, ` +
+            `Tools"\n${B},http://www.youtube.com/channel/${B},BBC Earth\n`,
+        );
+        expect(r).toEqual({
+            format: 'takeout',
+            channels: [
+                { id: A, name: 'Proper DIY, Tools' },
+                { id: B, name: 'BBC Earth' },
+            ],
+        });
+    });
+    test('NewPipe JSON (non-YouTube services skipped)', () => {
+        const r = parseImport(
+            JSON.stringify({
+                app_version: '0.27.6',
+                subscriptions: [
+                    { service_id: 0, url: `https://www.youtube.com/channel/${A}`, name: 'P' },
+                    { service_id: 1, url: 'https://soundcloud.com/x', name: 'S' },
+                ],
+            }),
+        );
+        expect(r).toEqual({ format: 'newpipe', channels: [{ id: A, name: 'P' }] });
+    });
+    test('FreeTube profiles (JSON lines)', () => {
+        const line = (subs: object[]) =>
+            JSON.stringify({ _id: 'allChannels', name: 'All Channels', subscriptions: subs });
+        const r = parseImport(
+            `${line([{ id: A, name: 'P', thumbnail: 'x' }])}\n${line([
+                { id: B, name: 'BBC' },
+                { id: A, name: 'P' },
+            ])}\n`,
+        );
+        expect(r).toEqual({
+            format: 'freetube',
+            channels: [
+                { id: A, name: 'P' },
+                { id: B, name: 'BBC' },
+            ],
+        });
+    });
+    test('Invidious JSON', () => {
+        expect(parseImport(JSON.stringify({ subscriptions: [A, B], watch_history: [] }))).toEqual({
+            format:   'invidious',
+            channels: [{ id: A }, { id: B }],
+        });
+    });
+    test('OPML, and export round trips in every format', () => {
+        const chans = [
+            { id: A, name: 'Tools & "Effect"' },
+            { id: B, name: 'BBC, Earth' },
+        ];
+
+        for (const fmt of ['opml', 'newpipe', 'csv'] as const) {
+            expect(parseImport(exportSubscriptions(chans, fmt).body).channels).toEqual(chans);
+        }
+    });
+    test('anything else: channel IDs found in the text', () => {
+        expect(parseImport(`see https://youtube.com/channel/${A} and ${B}`)).toEqual({
+            format:   'ids',
+            channels: [{ id: A }, { id: B }],
+        });
+    });
+});
+
+describe('subscription service', () => {
+    const setup = async () => {
+        const db                = openDatabase(':memory:');
+        const store             = new AccountStore(db);
+        const u1                = await store.createUser({ username: 'one', password: 'password1', role: 'member' });
+        const u2                = await store.createUser({ username: 'two', password: 'password2', role: 'member' });
+        const fetched: string[] = [];
+        const feeds: Record<string, Feed | null> = {
+            [A]: parseFeed(FEED_XML),
+            [B]: {
+                channelId:   B,
+                channelName: 'BBC Earth',
+                videos: [
+                    {
+                        id:          'ebeNeQFUMa0',
+                        title:       'Octopus',
+                        publishedAt: Date.parse('2026-12-07T10:00:00Z'),
+                        short:       false,
+                    },
+                ],
+            },
+        };
+        let failNext = false;
+        const subs = new SubscriptionService(db, async (id) => {
+            fetched.push(id);
+
+            if (failNext) throw new Error('boom');
+
+            return feeds[id] ?? null;
+        });
+
+        return { db, subs, u1, u2, fetched, fail: (v: boolean) => (failNext = v) };
+    };
+
+    test('subscribe fetches a new channel once; the feed is newest first, Shorts optional, paged', async () => {
+        const { subs, u1, u2, fetched } = await setup();
+        await subs.subscribe(u1.id, A);
+        await subs.subscribe(u1.id, B);
+        await subs.subscribe(u2.id, A); // already known: no second fetch
+        expect(fetched).toEqual([A, B]);
+        expect(subs.list(u1.id).map((c) => c.name)).toEqual(['BBC Earth', 'Proper DIY - Tools & Effect']);
+
+        const all = subs.feed(u1.id, { shorts: true });
+        expect(all.items.map((i) => i.id)).toEqual(['ebeNeQFUMa0', 'GQu6jygFjB8', 'vrjulDWaIS8']);
+        expect(all.items[1]).toMatchObject({
+            channel: { id: A, name: 'Proper DIY - Tools & Effect' },
+            views:   '655.1K views',
+        });
+        expect(subs.feed(u1.id, { shorts: false }).items.map((i) => i.id)).toEqual(['ebeNeQFUMa0', 'GQu6jygFjB8']);
+        expect(subs.feed(u2.id, { shorts: true }).items.map((i) => i.id)).toEqual(['GQu6jygFjB8', 'vrjulDWaIS8']);
+        await expect(subs.subscribe(u1.id, 'UC0000000000000000000000')).rejects.toThrow('no such channel');
+    });
+
+    test('paging with a cursor', async () => {
+        const { db, subs, u1 } = await setup();
+        await subs.subscribe(u1.id, B);
+
+        for (let i = 0; i < 45; i++) {
+            db.run('INSERT INTO feed_videos (id, channel_id, title, published_at) VALUES (?, ?, ?, ?)', [
+                `vid${String(i).padStart(8, '0')}`,
+                B,
+                `v${i}`,
+                1_000_000 + i,
+            ]);
+        }
+
+        const p1 = subs.feed(u1.id, { shorts: true });
+        const p2 = subs.feed(u1.id, { shorts: true, cursor: p1.next });
+        expect(p1.items.length).toBe(30);
+        expect(p2.items.length).toBe(16);
+        expect(p2.next).toBeUndefined();
+        expect(new Set([...p1.items, ...p2.items].map((i) => i.id)).size).toBe(46);
+    });
+
+    test('imports queue new channels spaced out; the refresher fetches at most 2 per tick', async () => {
+        const { db, subs, u1, fetched } = await setup();
+        const r = subs.importChannels(u1.id, [{ id: A }, { id: B, name: 'BBC' }]);
+        expect(r).toEqual({ added: 2, alreadySubscribed: 0 });
+        expect(fetched).toEqual([]);
+        const times = db.query('SELECT next_fetch_at AS t FROM channels ORDER BY t').all() as Array<{ t: number }>;
+        expect(times[1]!.t - times[0]!.t).toBe(15_000);
+        db.run('UPDATE channels SET next_fetch_at = 0');
+        await subs.tick();
+        expect(fetched.sort()).toEqual([A, B].sort());
+        expect(subs.status().waitingForFirstFetch).toBe(0);
+    });
+
+    test('failures back off; unsubscribing drops orphaned channels and their videos', async () => {
+        const { db, subs, u1, fail } = await setup();
+        await subs.subscribe(u1.id, A);
+        db.run('UPDATE channels SET next_fetch_at = 0');
+        fail(true);
+        await subs.tick();
+        const c = db.query('SELECT failures, next_fetch_at FROM channels WHERE id = ?').get(A) as {
+            failures:      number;
+            next_fetch_at: number;
+        };
+        expect(c.failures).toBe(1);
+        expect(c.next_fetch_at - Date.now()).toBeGreaterThan(3 * 60_000);
+        subs.unsubscribe(u1.id, A);
+        expect(subs.status()).toMatchObject({ channels: 0, videos: 0 });
+    });
+
+    test('relative times', () => {
+        const now = Date.parse('2026-12-07T12:00:00Z');
+        expect(relativeTime(now - 3 * 3600_000, now)).toBe('3 hours ago');
+        expect(relativeTime(now - 86400_000, now)).toBe('1 day ago');
+        expect(relativeTime(now - 10_000, now)).toBe('just now');
+    });
+});

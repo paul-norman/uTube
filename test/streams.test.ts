@@ -1,0 +1,293 @@
+import { describe, expect, test }  from 'bun:test';
+import { RangeSet }                from '../src/util/ranges.ts';
+import { entryForByte, parseSidx } from '../src/streams/sidx.ts';
+import { buildMpd }                from '../src/streams/manifest.ts';
+import type { StreamFormat }       from '../src/streams/types.ts';
+
+describe('RangeSet', () => {
+    test('merges overlapping and adjacent ranges', () => {
+        const r = new RangeSet();
+        r.add(10, 19);
+        r.add(30, 39);
+        r.add(20, 29); // adjacent on both sides
+        expect(r.toJSON()).toEqual([[10, 39]]);
+        r.add(0, 4);
+        expect(r.toJSON()).toEqual([
+            [0, 4],
+            [10, 39],
+        ]);
+        expect(r.size).toBe(35);
+    });
+    test('coveredUntil and has', () => {
+        const r = new RangeSet();
+        r.add(100, 199);
+        expect(r.coveredUntil(150)).toBe(199);
+        expect(r.coveredUntil(99)).toBe(98);
+        expect(r.has(100, 199)).toBe(true);
+        expect(r.has(100, 200)).toBe(false);
+    });
+});
+
+/**
+ * A version-0 sidx box with the given (size, duration) references.
+ *
+ * @param {number}                  timescale   The timescale
+ * @param {number}                  earliest    The earliest presentation time
+ * @param {number}                  firstOffset The gap before the first segment (bytes)
+ * @param {Array<[number, number]>} refs        Each segment's size (bytes) and duration (ticks)
+ *
+ * @return {Uint8Array}
+ */
+function sidxBox(timescale: number, earliest: number, firstOffset: number, refs: Array<[number, number]>): Uint8Array {
+    const len = 32 + refs.length * 12;
+    const b   = new Uint8Array(len);
+    const v   = new DataView(b.buffer);
+    v.setUint32(0, len);
+    b.set([0x73, 0x69, 0x64, 0x78], 4); // 'sidx'
+    v.setUint32(8, 0); // version 0, flags
+    v.setUint32(12, 1); // reference_ID
+    v.setUint32(16, timescale);
+    v.setUint32(20, earliest);
+    v.setUint32(24, firstOffset);
+    v.setUint16(30, refs.length);
+    refs.forEach(([size, dur], i) => {
+        v.setUint32(32 + i * 12, size);
+        v.setUint32(36 + i * 12, dur);
+        v.setUint32(40 + i * 12, 0x90000000);
+    });
+
+    return b;
+}
+
+describe('parseSidx', () => {
+    const indexEnd = 999;
+    const entries = parseSidx(
+        sidxBox(1000, 0, 0, [
+            [500, 5000],
+            [700, 5000],
+            [300, 2500],
+        ]),
+        indexEnd,
+    )!;
+    test('maps segments to absolute byte ranges and times', () => {
+        expect(entries).toHaveLength(3);
+        expect(entries[0]).toEqual({ start: 1000, end: 1499, timeStartMs: 0, timeEndMs: 5000 });
+        expect(entries[1]).toEqual({ start: 1500, end: 2199, timeStartMs: 5000, timeEndMs: 10000 });
+        expect(entries[2]!.end).toBe(2499);
+    });
+    test('entryForByte finds the segment holding a byte', () => {
+        expect(entryForByte(entries, 1700)?.timeStartMs).toBe(5000);
+        expect(entryForByte(entries, 500)).toBeNull(); // Inside init / index.
+        expect(entryForByte(entries, 5000)).toBeNull(); // past the end
+    });
+    test('rejects other boxes', () => {
+        const notSidx = sidxBox(1000, 0, 0, [[1, 1]]);
+        notSidx.set([0x6d, 0x6f, 0x6f, 0x76], 4); // 'moov'
+        expect(parseSidx(notSidx, 10)).toBeNull();
+    });
+});
+
+describe('buildMpd', () => {
+    const base = {
+        lmt:           '1',
+        initRange:     { start: 0, end: 700 },
+        indexRange:    { start: 701, end: 1500 },
+        contentLength: 1e6,
+    };
+    const formats: StreamFormat[] = [
+        {
+            ...base,
+            key:      '137',
+            itag:     137,
+            kind:     'video',
+            mimeType: 'video/mp4',
+            codecs:   'avc1.640028',
+            bitrate:  4e6,
+            width:    1920,
+            height:   1080,
+            fps:      30,
+        },
+        {
+            ...base,
+            key:      '136',
+            itag:     136,
+            kind:     'video',
+            mimeType: 'video/mp4',
+            codecs:   'avc1.4d401f',
+            bitrate:  2e6,
+            width:    1280,
+            height:   720,
+            fps:      30,
+        },
+        {
+            ...base,
+            key:             '140',
+            itag:            140,
+            kind:            'audio',
+            mimeType:        'audio/mp4',
+            codecs:          'mp4a.40.2',
+            bitrate:         128e3,
+            audioSampleRate: 44100,
+            audioChannels:   2,
+        },
+    ];
+    const mpd = buildMpd(
+        { videoId: 'abcdefghijk', source: 'plain', client: 'X', durationSec: 12.5, formats },
+        (f) => `../stream/x/${f.key}`,
+    );
+    test('groups formats into adaptation sets with byte-range segment bases', () => {
+        expect(mpd.match(/<AdaptationSet /g)).toHaveLength(2);
+        expect(mpd).toContain('mediaPresentationDuration="PT12.500S"');
+        expect(mpd).toContain('<SegmentBase indexRange="701-1500"><Initialization range="0-700"/></SegmentBase>');
+        expect(mpd).toContain('<BaseURL>../stream/x/137</BaseURL>');
+        expect(mpd.indexOf('id="137"')).toBeLessThan(mpd.indexOf('id="136"')); // highest bitrate first
+    });
+});
+
+describe('pickUrls (plain source)', () => {
+    // A dubbed video: the same itag once per audio language, dubs listed before the original.
+    const audio = (lang: string, isDefault: boolean) => ({
+        itag:             140,
+        has_audio:        true,
+        has_video:        false,
+        mime_type:        'audio/mp4; codecs="mp4a.40.2"',
+        bitrate:          130_000,
+        content_length:   5_000_000,
+        last_modified_ms: '1',
+        init_range:       { start: 0, end: 631 },
+        index_range:      { start: 632, end: 1000 },
+        language:         lang,
+        audio_track:      { audio_is_default: isDefault, display_name: lang, id: `${lang}.x` },
+        url:              `https://rr1---sn-x.googlevideo.com/videoplayback?itag=140&lang=${lang}&expire=9999999999`,
+    });
+    test('takes the URL of the default (original) audio track, not the first listed', async () => {
+        const { pickUrls } = await import('../src/streams/plain.ts');
+        const urls         = pickUrls([audio('de-DE', false), audio('es-US', false), audio('en-US', true)] as never);
+        expect(urls.get('140')).toContain('lang=en-US');
+    });
+});
+
+describe('StreamService.playerInfo', () => {
+    test('still has the details after the short-lived response cache expires, while the URLs are cached', async () => {
+        const { StreamService } = await import('../src/streams/service.ts');
+        const os = await import('node:os');
+        const svc = new StreamService({
+            sessions: {} as never,
+            minters:  {} as never,
+            cacheDir: `${os.tmpdir()}/utube-test-${process.pid}`,
+        } as never);
+
+        try {
+            const player = { info: { basic_info: { title: 'x' } }, client: 'VISIONOS' };
+            const set = {
+                videoId: 'J6DHc9VoWig',
+                source:  'plain',
+                player,
+                client:      'VISIONOS',
+                durationSec: 1,
+                formats:     [],
+                urls:        new Map(),
+                expiresAt:   Date.now() + 3600_000,
+            };
+            (svc as any).plainSets.set('J6DHc9VoWig', set);
+            // The 2-minute cache is empty (as after a page reload a few minutes later); YouTube isn't asked.
+            (svc as any).plain.resolve = () => Promise.reject(new Error('should not ask YouTube again'));
+            expect(await svc.playerInfo('J6DHc9VoWig')).toBe(player as never);
+        } finally {
+            svc.close();
+        }
+    });
+});
+
+describe('captions', () => {
+    test('auto-generated json3 becomes a rolling two-line WebVTT without overlaps', async () => {
+        const { json3ToVtt } = await import('../src/streams/captions.ts');
+        const vtt = json3ToVtt(
+            {
+                events: [
+                    { tStartMs: 0, dDurationMs: 775160 }, // window definition, no text
+                    { tStartMs: 400, dDurationMs: 4320, segs: [{ utf8: 'This is my' }, { utf8: ' old level' }] },
+                    { tStartMs: 3190, dDurationMs: 1530, aAppend: 1, segs: [{ utf8: '\n' }] },
+                    { tStartMs: 3200, dDurationMs: 3200, segs: [{ utf8: 'which is <getting> on' }] },
+                ],
+            },
+            true,
+        );
+        expect(vtt).toBe(
+            'WEBVTT\n\n00:00:00.400 --> 00:00:03.200\nThis is my old level\n\n00:00:03.200 --> 00:00:06.400\nThis is ' +
+            'my old level\nwhich is &lt;getting&gt; on\n',
+        );
+    });
+
+    test('written captions pass through as they are', async () => {
+        const { json3ToVtt } = await import('../src/streams/captions.ts');
+        const vtt = json3ToVtt(
+            { events: [{ tStartMs: 3_723_004, dDurationMs: 2000, segs: [{ utf8: 'Hello\nthere' }] }] },
+            false,
+        );
+        expect(vtt).toBe('WEBVTT\n\n01:02:03.004 --> 01:02:05.004\nHello\nthere\n');
+    });
+
+    test('track lists from parsed and raw player responses', async () => {
+        const { captionTracks } = await import('../src/streams/captions.ts');
+        const parsed = captionTracks({
+            captions: {
+                caption_tracks: [
+                    {
+                        base_url:      'https://www.youtube.com/api/timedtext?v=x',
+                        language_code: 'en',
+                        kind:          'asr',
+                        name:          { text: 'English (auto-generated)' },
+                    },
+                ],
+            },
+        });
+        expect(parsed).toEqual([
+            {
+                id:    0,
+                lang:  'en',
+                label: 'English (auto-generated)',
+                auto:  true,
+                url:   'https://www.youtube.com/api/timedtext?v=x',
+            },
+        ]);
+        const raw = captionTracks({
+            captions: {
+                playerCaptionsTracklistRenderer: {
+                    captionTracks: [
+                        {
+                            baseUrl:      'https://www.youtube.com/api/timedtext?v=y',
+                            languageCode: 'de',
+                            name:         { runs: [{ text: 'Deutsch' }] },
+                        },
+                    ],
+                },
+            },
+        });
+        expect(raw).toEqual([
+            { id: 0, lang: 'de', label: 'Deutsch', auto: false, url: 'https://www.youtube.com/api/timedtext?v=y' },
+        ]);
+        expect(captionTracks({})).toEqual([]);
+    });
+
+    test('the manifest lists caption tracks as WebVTT text sets', async () => {
+        const { buildMpd } = await import('../src/streams/manifest.ts');
+        const mpd = buildMpd(
+            {
+                videoId:     'J6DHc9VoWig',
+                source:      'plain',
+                client:      'VISIONOS',
+                durationSec: 10,
+                formats:     [],
+                captions:    [{ id: 0, lang: 'en', label: 'English & more', auto: true, url: 'u' }],
+            },
+            () => '',
+            (id) => `../captions/J6DHc9VoWig/${id}.vtt`,
+        );
+        expect(mpd).toContain(
+            '<AdaptationSet id="0" contentType="text" mimeType="text/vtt" lang="en"><Label>English &amp; ' +
+            'more</Label><Role schemeIdUri="urn:mpeg:dash:role:2011" value="caption"/>',
+        );
+        expect(mpd).toContain('<BaseURL>../captions/J6DHc9VoWig/0.vtt</BaseURL>');
+    });
+});

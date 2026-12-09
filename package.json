@@ -1,0 +1,32 @@
+{
+    "name": "utube",
+    "version": "1.0.0",
+    "private": true,
+    "license": "MIT",
+    "type": "module",
+    "description": "Self-hosted, privacy-first, multi-user YouTube front end",
+    "packageManager": "bun@1.4.5",
+    "scripts": {
+        "dev": "UTUBE_DEV=1 bun --watch src/main.ts --log-level debug",
+        "start": "bun src/main.ts",
+        "typecheck": "tsc --noEmit",
+        "test": "bun test",
+        "release": "bun scripts/build.ts"
+    },
+    "dependencies": {
+        "@preact/signals": "2.11.4",
+        "bgutils-js": "^4.0.3",
+        "googlevideo": "5.2.0",
+        "hono": "^4.13.23",
+        "jsdom": "^31.0.1",
+        "preact": "11.3.0",
+        "preact-iso": "2.12.2",
+        "shaka-player": "^5.3.7",
+        "youtubei.js": "^18.3.0"
+    },
+    "devDependencies": {
+        "@types/bun": "^1.4.5",
+        "@types/jsdom": "^30.0.0",
+        "typescript": "^7.0.2"
+    }
+}
