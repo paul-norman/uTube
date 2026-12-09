@@ -848,11 +848,12 @@ interface WatchViewProps {
 function WatchView(props: WatchViewProps): JSX.Element {
     const { video, start, list, loadingNext, mini, onSwitch, onExpand, onShrink, onClose } = props;
     const { route }               = useLocation();
-    const [note, setNote]         = useState('');
-    const [started, setStarted]   = useState(false);
-    const [descOpen, setDescOpen] = useState(false);
-    const [upNext, setUpNext]     = useState<UpNext | null>(null);
-    const playlist                = usePlaylist(list, video.id);
+    const [note, setNote]               = useState('');
+    const [started, setStarted]         = useState(false);
+    const [descOpen, setDescOpen]       = useState(false);
+    const [actionsOpen, setActionsOpen] = useState(false);
+    const [upNext, setUpNext]           = useState<UpNext | null>(null);
+    const playlist                      = usePlaylist(list, video.id);
 
     // What plays after this one, if anything.
     const mode = setting<string>('playback.next') ?? 'playlists';
@@ -917,6 +918,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
     useEffect(() => {
         setStarted(false);
         setDescOpen(false);
+        setActionsOpen(false);
         setNote('');
         setUpNext(null);
 
@@ -999,43 +1001,55 @@ function WatchView(props: WatchViewProps): JSX.Element {
                     >
                         {video.title}
                     </h1>
-                    {setting<string>('show.description') === 'collapsed' && video.description && (
-                        <button
-                            class={`pill icon-pill ${descOpen ? 'on' : ''}`}
-                            aria-expanded={descOpen}
-                            onClick={() => setDescOpen(!descOpen)}
-                            title={t('watch.description')}
-                            aria-label={t('watch.description')}
-                        >
-                            <Svg d="description" />
-                        </button>
-                    )}
-                    {video.playable && (
-                        <button
-                            class={`pill icon-pill ${audioOnly ? 'on' : ''}`}
-                            aria-pressed={audioOnly}
-                            onClick={toggleSound}
-                            title={audioOnly ? t('watch.soundOnlyTitleOn') : t('watch.soundOnlyTitleOff')}
-                            aria-label={t('watch.soundOnly')}
-                        >
-                            <Svg d="headphones" />
-                        </button>
-                    )}
-                    {video.playable && (
-                        <button
-                            class="pill icon-pill"
-                            onClick={onShrink}
-                            title={t('watch.miniPlayer')}
-                            aria-label={t('watch.miniPlayer')}
-                        >
-                            <Svg d="miniPlayer" />
-                        </button>
-                    )}
-                    {setting('playback.download') && !video.live && !video.upcoming && (
-                        <DownloadButton videoId={video.id} />
-                    )}
-                    {isUser.value && setting('show.library') && <SaveButton video={video} />}
-                    <ShareButton id={video.id} />
+                    {/* Narrow screens: the buttons wait behind "⋮", so the title keeps the width. */}
+                    <button
+                        class={`pill icon-pill more-actions ${actionsOpen ? 'on' : ''}`}
+                        aria-expanded={actionsOpen}
+                        onClick={() => setActionsOpen(!actionsOpen)}
+                        title={t('watch.moreActions')}
+                        aria-label={t('watch.moreActions')}
+                    >
+                        <Svg d="more" />
+                    </button>
+                    <div class={`title-actions ${actionsOpen ? 'open' : ''}`}>
+                        {setting<string>('show.description') === 'collapsed' && video.description && (
+                            <button
+                                class={`pill icon-pill ${descOpen ? 'on' : ''}`}
+                                aria-expanded={descOpen}
+                                onClick={() => setDescOpen(!descOpen)}
+                                title={t('watch.description')}
+                                aria-label={t('watch.description')}
+                            >
+                                <Svg d="description" />
+                            </button>
+                        )}
+                        {video.playable && (
+                            <button
+                                class={`pill icon-pill ${audioOnly ? 'on' : ''}`}
+                                aria-pressed={audioOnly}
+                                onClick={toggleSound}
+                                title={audioOnly ? t('watch.soundOnlyTitleOn') : t('watch.soundOnlyTitleOff')}
+                                aria-label={t('watch.soundOnly')}
+                            >
+                                <Svg d="headphones" />
+                            </button>
+                        )}
+                        {video.playable && (
+                            <button
+                                class="pill icon-pill"
+                                onClick={onShrink}
+                                title={t('watch.miniPlayer')}
+                                aria-label={t('watch.miniPlayer')}
+                            >
+                                <Svg d="miniPlayer" />
+                            </button>
+                        )}
+                        {setting('playback.download') && !video.live && !video.upcoming && (
+                            <DownloadButton videoId={video.id} />
+                        )}
+                        {isUser.value && setting('show.library') && <SaveButton video={video} />}
+                        <ShareButton id={video.id} />
+                    </div>
                 </div>
                 <ChannelRow video={video} />
                 <Labels segments={video.segments ?? []} seek={seek} note={note} />

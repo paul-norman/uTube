@@ -1022,6 +1022,46 @@ main {
 .title-row .pill {
     flex: none;
 }
+.title-actions {
+    display:     flex;
+    flex:        none;
+    align-items: flex-start;
+    gap:         16px;
+}
+.more-actions {
+    display: none;
+}
+/* Narrow screens: the title takes the row, beside a "⋮" that opens the buttons as a row of their own underneath, at
+   the end (so the Save, Download and Share menus, which open towards the start, stay on screen). */
+@media (max-width: 800px) {
+    .title-row {
+        flex-wrap: wrap;
+        gap:       8px 12px;
+    }
+    .more-actions {
+        display: inline-flex;
+    }
+    .title-actions {
+        display:         none;
+        flex-basis:      100%;
+        flex-wrap:       wrap;
+        justify-content: flex-end;
+        gap:             8px;
+    }
+    .title-actions.open {
+        display: flex;
+    }
+    /* The Save, Download and Share menus open from the row's end, never wider than the row. */
+    .title-actions {
+        position: relative;
+    }
+    .title-actions .save {
+        position: static;
+    }
+    .title-actions .save-menu {
+        max-width: 100%;
+    }
+}
 .title-row .pill.on {
     background: var(--chip-on);
     color:      var(--chip-on-fg);

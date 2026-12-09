@@ -3,6 +3,14 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.0.2] - 2026-12-09
+
+### Changed
+
+- Watch page, on screens up to 800 px wide: the buttons beside the video's title (description, sound only, small
+  player, download, save, share) wait behind a "⋮" button, which opens them as a row under the title, so the title
+  keeps the width. Their Save, Download and Share menus stay on screen.
+
 ## [1.0.1] - 2026-12-09
 
 ### Fixed
