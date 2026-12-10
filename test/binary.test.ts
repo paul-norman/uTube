@@ -71,7 +71,8 @@ test.skipIf(!windows)(
 
             const log = path.join(appData, 'uTube', 'logs', 'utube.log');
 
-            expect(fs.readFileSync(log, 'utf8')).toContain(`listening url=http://127.0.0.1:${port}/`);
+            // (The file leaves out URLs, as it does whatever could say what was watched: /healthz above proved the port.)
+            expect(fs.readFileSync(log, 'utf8')).toContain(' listening ');
 
             // A second start finds the first by its tray window, asks it to open the browser, and leaves at once.
             const second = Bun.spawn([out], { cwd: dir, env, stdout: 'ignore', stderr: 'ignore' });
