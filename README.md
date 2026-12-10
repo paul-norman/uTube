@@ -79,18 +79,17 @@ bun run release linux-arm64       # just some of them (the names above, without 
 ```
 
 Docker (amd64 and arm64; tags `latest`, `<major>.<minor>` and `<version>`). With Docker Compose,
-[`compose.yaml`](compose.yaml) runs μTube with the browser service that SABR needs for its PO tokens (see
-[PO tokens for SABR](#po-tokens-for-sabr)), the two sharing a token kept in `.env`. Save it in a folder of its own, and
-there:
+[`compose.yaml`](compose.yaml) runs μTube, and on amd64 (Intel and AMD) the browser service that SABR needs for its PO
+tokens too (see [PO tokens for SABR](#po-tokens-for-sabr)). Chrome only runs on amd64, so the browser is off unless
+`.env` turns it on, with a token the two share. Save `compose.yaml` in a folder of its own, and there:
 
 ```sh
-echo "POTOKEN_TOKEN=$(openssl rand -hex 32)" > .env
+printf 'COMPOSE_PROFILES=browser\nPOTOKEN_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env   # amd64 only
 docker compose up -d
 docker compose logs utube         # the first-run setup code is here
 ```
 
-The browser service is Chrome, which only runs on amd64: on an ARM machine, delete it from `compose.yaml` as its
-comments say, or run μTube alone. It works without it, as SABR is only the fallback:
+On ARM, leave out the first line: μTube runs alone, which works, as SABR is only the fallback. Without Compose:
 
 ```sh
 docker run -d --name utube -p 8095:8095 -v utube-data:/data ghcr.io/paul-norman/utube:latest
@@ -165,7 +164,7 @@ service, use a service wrapper such as [WinSW](https://github.com/winsw/winsw) o
 good deal more.
 
 With Docker, [`compose.yaml`](compose.yaml) (see [Run](#run)) already sets up the data volume, the port, the
-health check and the browser service; add `UTUBE_TRUSTED_PROXIES` there if there's a reverse proxy.
+health check and (on amd64) the browser service; add `UTUBE_TRUSTED_PROXIES` there if there's a reverse proxy.
 
 ### Data and upgrades
 
@@ -217,7 +216,7 @@ in Docker (Patchright), whose `src/youtube.ts` runs the minters.
 UTUBE_POTOKEN_SERVICE_TOKEN=… utube --potoken-service http://127.0.0.1:3000
 ```
 
-With Docker Compose, [`compose.yaml`](compose.yaml) runs it beside μTube, already connected (see [Run](#run)).
+With Docker Compose, [`compose.yaml`](compose.yaml) runs it beside μTube on amd64, already connected (see [Run](#run)).
 
 - Run it on the **same internet connection** as μTube: YouTube expects tokens from the address that streams.
 - A minter is one Chrome tab, attested once and good for about 12 hours. μTube keeps one, opens it only when a video

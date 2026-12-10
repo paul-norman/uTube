@@ -8,8 +8,10 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
 ### Added
 
 - `compose.yaml`: μTube with the browser service for SABR's PO tokens
-  ([stealth-browser-api](https://github.com/paul-norman/stealth-browser-api)), already connected, the two sharing a
-  token from `.env`; the browser isn't published on any port. The README's Docker instructions start from it.
+  ([stealth-browser-api](https://github.com/paul-norman/stealth-browser-api)), already connected. Chrome only runs on
+  amd64, so the browser is off unless `.env` turns it on (`COMPOSE_PROFILES=browser` and a shared `POTOKEN_TOKEN`);
+  on ARM, μTube runs alone with nothing to set. The browser isn't published on any port. The README's Docker
+  instructions start from it.
 
 ### Fixed
 

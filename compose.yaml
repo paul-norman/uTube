@@ -1,12 +1,14 @@
-# μTube with a browser service for SABR's PO tokens (see "PO tokens for SABR" in the README).
+# μTube, with a browser service for SABR's PO tokens where the machine can run it (see "PO tokens for SABR" in the
+# README).
 #
-#   1. Make a token the two services share, in a .env file beside this one:
-#        echo "POTOKEN_TOKEN=$(openssl rand -hex 32)" > .env
-#   2. docker compose up -d
-#   3. docker compose logs utube      # the first-run setup code; then open http://<this machine>:8095/
+# The browser service is real Chrome, which only runs on amd64 (Intel and AMD), so it is off unless .env turns it on:
 #
-# The browser service is real Chrome, which only runs on amd64 (Intel and AMD). On an ARM machine, delete the browser
-# service, its volume and the two UTUBE_POTOKEN_ lines: μTube works without it, as SABR is only the fallback.
+#   amd64:  printf 'COMPOSE_PROFILES=browser\nPOTOKEN_TOKEN=%s\n' "$(openssl rand -hex 32)" > .env
+#   ARM:    nothing to set: μTube runs alone, which is fine, as SABR is only the fallback
+#
+# Then:
+#   docker compose up -d
+#   docker compose logs utube      # the first-run setup code; then open http://<this machine>:8095/
 services:
   utube:
     image: ghcr.io/paul-norman/utube:latest  # or a version: 1.4 (its fixes) or 1.4.0 (exactly)
@@ -16,22 +18,22 @@ services:
     volumes:
       - utube-data:/data
     environment:
-      UTUBE_POTOKEN_SERVICE:       http://browser:3000
-      UTUBE_POTOKEN_SERVICE_TOKEN: ${POTOKEN_TOKEN:?set POTOKEN_TOKEN in .env (see the top of compose.yaml)}
+      # Only with a token (from .env) is the browser service used.
+      UTUBE_POTOKEN_SERVICE:       ${POTOKEN_TOKEN:+http://browser:3000}
+      UTUBE_POTOKEN_SERVICE_TOKEN: ${POTOKEN_TOKEN:-}
       # Behind a reverse proxy, its address, so μTube sees each device's own (guest access depends on it):
       # UTUBE_TRUSTED_PROXIES: 172.17.0.1
-    depends_on:
-      - browser
 
   browser:
     image: ghcr.io/paul-norman/stealth-browser-api:latest
+    profiles: [browser]
     restart: unless-stopped
     # No ports: only μTube can reach it. Chrome needs more shared memory than Docker's default 64 MB.
     shm_size: 1gb
     volumes:
       - browser-data:/data
     environment:
-      API_TOKEN: ${POTOKEN_TOKEN:?set POTOKEN_TOKEN in .env (see the top of compose.yaml)}
+      API_TOKEN: ${POTOKEN_TOKEN:-}
 
 volumes:
   utube-data:
