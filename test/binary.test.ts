@@ -18,7 +18,8 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(() => {
-    fs.rmSync(dir, { recursive: true, force: true });
+    // Windows may hold on to the exe and its files for a moment after it exits.
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 test('the compiled binary starts both workers, and needs nothing from the build machine', async () => {
@@ -33,7 +34,8 @@ test('the compiled binary starts both workers, and needs nothing from the build 
     expect([...baked]).toEqual([]);
 
     // On Windows the exe has no console window (for desktop mode), but output to a pipe still arrives.
-    const run = Bun.spawnSync([out, '--doctor', '--data-dir', path.join(dir, 'data')], {
+    // Not "data": beside the exe, that's desktop mode's portable folder, which the test below must not find.
+    const run = Bun.spawnSync([out, '--doctor', '--data-dir', path.join(dir, 'doctor-data')], {
         cwd:    dir,
         env:    { ...process.env, UTUBE_DOCTOR_OFFLINE: '1' },
         stdout: 'pipe',
