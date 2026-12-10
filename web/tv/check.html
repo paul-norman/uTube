@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>μTube TV check</title>
+    <link rel="stylesheet" href="/tv/check.css">
+</head>
+<body>
+    <h1>μTube TV check</h1>
+    <p class="lead">
+        This page finds out what this TV's browser can do, so μTube's TV view can be built for it. It sends what it
+        finds to μTube by itself; nothing else is needed.
+    </p>
+    <p id="sent" class="sent">Checking…</p>
+
+    <h2>Remote control</h2>
+    <p>
+        Press the buttons on the remote one at a time: the arrows, OK, Play / Pause, Stop, Rewind and Fast forward, the
+        coloured buttons, the numbers and Channel up and down. Press Back last, as it may leave this page.
+    </p>
+    <ol id="keys" class="keys"></ol>
+
+    <h2>Summary</h2>
+    <table id="summary"></table>
+
+    <h2>Everything checked</h2>
+    <div id="details"></div>
+
+    <script src="/tv/check.js"></script>
+</body>
+</html>

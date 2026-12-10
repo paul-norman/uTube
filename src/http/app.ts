@@ -24,6 +24,7 @@ import { createHistoryRoutes, enforceRecordingSettings }   from './history-route
 import type { LibraryStore }                               from '../library/library.ts';
 import { createLibraryRoutes }                             from './library-routes.ts';
 import { createDesktopRoutes }                             from './desktop-routes.ts';
+import { createTvRoutes }                                  from './tv-routes.ts';
 import type { DesktopControl }                             from '../desktop/server-settings.ts';
 import { logFile, logger, recentProblems }                 from '../log.ts';
 import type { MinterManager }                              from '../potoken/manager.ts';
@@ -157,6 +158,7 @@ export function createApp({
     }
 
     app.route('/api/v1', createLibraryRoutes(store, library));
+    app.route('/', createTvRoutes());
     app.route('/api/v1', createContentRoutes(store, content, images, community));
     app.route('/api/v1', createSubscriptionRoutes(store, subs, content, community));
 

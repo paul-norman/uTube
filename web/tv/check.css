@@ -1,0 +1,61 @@
+/* The TV check page: large text for reading from across a room, and nothing a 2014 browser (Chromium 38) lacks. */
+body {
+    margin:      40px 60px;
+    background:  #0f0f0f;
+    color:       #f1f1f1;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size:   24px;
+    line-height: 1.4;
+}
+
+h1 {
+    font-size: 40px;
+    margin:    0 0 16px;
+}
+
+h2 {
+    font-size: 30px;
+    margin:    40px 0 12px;
+}
+
+.lead {
+    max-width: 1400px;
+}
+
+.sent {
+    color: #aaaaaa;
+}
+
+.keys {
+    margin:    0;
+    font-size: 22px;
+}
+
+table {
+    border-collapse: collapse;
+}
+
+td,
+th {
+    padding:        6px 24px 6px 0;
+    text-align:     left;
+    vertical-align: top;
+}
+
+th {
+    font-weight: normal;
+    color:       #aaaaaa;
+}
+
+.yes {
+    color: #6fdc8c;
+}
+
+.no {
+    color: #ff8389;
+}
+
+.group {
+    margin-bottom: 24px;
+    font-size:     20px;
+}

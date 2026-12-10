@@ -24,6 +24,8 @@ messages for each code are in `web/app/i18n/<language>.json`, under `error.<code
 | Method | Path | |
 |---|---|---|
 | GET | `/healthz` | `{app, version, status}` |
+| GET | `/tv/check` | the TV check page: plain ES5 that finds out what a TV's browser can do, and sends it back with the next line (admins read it at `/api/v1/admin/tv-checks`) |
+| POST | `/tv/check` | `{id, results, keys}` from that page (at most 64 KB): kept in memory, the last 10 page loads; a load sending again replaces its earlier results. `204` |
 | GET | `/api/v1/instance` | `{app, version, setupRequired, guests: {enabled, allowedHere}}` |
 | GET | `/api/v1/settings/schema` | every setting: `key, label, type, default, options / min / max / pattern, accountOnly, adminOnly` |
 | POST | `/api/v1/setup` | `{setupCode, username, password, displayName?}`: creates the first admin and signs in. Only while there are no accounts; the setup code is printed in the server log at start-up. |
@@ -177,3 +179,4 @@ With a content filter, the manifest and stream routes refuse (`403`) videos the 
 | GET | `/api/v0/live/:videoId/:n/:seq.ts` / `.aac` | segment `seq` of playlist n (MPEG-TS video; raw AAC for the audio playlists) |
 | GET | `/api/v0/status` | diagnostics, for admins; never includes video IDs |
 | GET | `/api/v1/admin/status` | the admin Status page's summary in counts: playback by source and fallbacks, PO token minter and YouTube's verdicts, what is running, the last 50 warnings and errors (with video IDs, queries and URLs left out) |
+| GET | `/api/v1/admin/tv-checks` | `{checks: [{id, receivedAt, results, keys}]}`: what TVs that opened `/tv/check` (no sign-in) found they can do (syntax, browser APIs, CSS, video formats, the remote's key codes), the last 10, newest first. Kept in memory only. |

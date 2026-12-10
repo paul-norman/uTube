@@ -3,6 +3,15 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [Unreleased]
+
+### Added
+
+- The TV check, the first step towards a TV view: `/tv/check` (no sign-in) finds out what a TV's browser can do (its
+  JavaScript, CSS, the video formats its player takes, whether it plays HLS itself, its screen and the remote's key
+  codes), shows it, and sends it to μTube, where admins read the last 10 at `/api/v1/admin/tv-checks`. Plain ES5, as
+  2014-era TV browsers (webOS 3.5 is Chromium 38) need; ESLint parses `web/tv/` as ES5 to keep it that way.
+
 ## [1.4.1] - 2026-12-10
 
 ### Added

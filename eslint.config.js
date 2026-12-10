@@ -1,9 +1,10 @@
 // Layout rules that can be checked and fixed by machine (`bun run lint`, `bun run lint:fix`); CI runs the check. Only
 // layout: braces, indentation, blank lines and alignment (the last with μTube's own rules, scripts/eslint-rules.js).
 // Doc blocks are kept by hand, and types are tsc's job.
-import stylistic from '@stylistic/eslint-plugin';
-import tseslint  from 'typescript-eslint';
-import utube     from './scripts/eslint-rules.js';
+import stylistic   from '@stylistic/eslint-plugin';
+import * as espree from 'espree';
+import tseslint    from 'typescript-eslint';
+import utube       from './scripts/eslint-rules.js';
 
 const BLOCKS = ['if', 'switch', 'try', 'for', 'while', 'do'];
 const VARS   = ['const', 'let', 'var'];
@@ -42,5 +43,11 @@ export default [
             'utube/align-declarations': 'error',
             'utube/align-properties':   'error',
         },
+    },
+    {
+        // The TV pages' scripts run as they are on old TV browsers (webOS 3.5 is Chromium 38): ES5 only, so anything
+        // newer fails to parse here rather than on the TV.
+        files:           ['web/tv/**/*.js'],
+        languageOptions: { parser: espree, ecmaVersion: 5, sourceType: 'script' },
     },
 ];

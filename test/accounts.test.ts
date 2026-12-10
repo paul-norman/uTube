@@ -812,3 +812,43 @@ describe('search', () => {
         expect(res.json.next).toBe('p4');
     });
 });
+
+describe('TV check', () => {
+    test('the page needs no sign-in; results are kept, replaced on a resend, shown only to admins', async () => {
+        const { app, adminClient, client } = setupApp();
+
+        const page   = await app.request('http://utube.local/tv/check', {}, { ip: LAN });
+        const script = await app.request('http://utube.local/tv/check.js', {}, { ip: LAN });
+
+        expect(page.status).toBe(200);
+        expect(page.headers.get('content-type')).toContain('text/html');
+        expect(await page.text()).toContain('<script src="/tv/check.js"></script>');
+        expect(script.headers.get('content-type')).toContain('text/javascript');
+        // Served as written (ES5), not rewritten by a bundler.
+        expect(await script.text()).toContain("'use strict';");
+
+        const tv      = client();
+        const results = { device: { screen: '1920x1080' } };
+
+        expect((await tv.call('POST', '/tv/check', { id: 'tv-a', results, keys: [] })).status).toBe(204);
+        expect((await tv.call('POST', '/tv/check', { id: 'tv-a', results, keys: [{ keyCode: 461 }] })).status).toBe(
+            204,
+        );
+        expect((await tv.call('POST', '/tv/check', { id: 'tv-b' })).status).toBe(400);
+        expect((await tv.call('POST', '/tv/check', 'not json')).status).toBe(400);
+        expect((await tv.call('GET', '/api/v1/admin/tv-checks')).status).toBe(401);
+
+        const admin  = await adminClient();
+        const checks = (await admin.call('GET', '/api/v1/admin/tv-checks')).json.checks;
+
+        expect(checks).toHaveLength(1);
+        expect(checks[0]).toMatchObject({ id: 'tv-a', results, keys: [{ keyCode: 461 }] });
+
+        await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password', role: 'member' });
+
+        const sam = client();
+
+        await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
+        expect((await sam.call('GET', '/api/v1/admin/tv-checks')).status).toBe(403);
+    });
+});

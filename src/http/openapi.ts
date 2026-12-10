@@ -187,6 +187,13 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
             auth: 'admin',
         },
     },
+    '/admin/tv-checks': {
+        get: {
+            summary: 'What TVs that opened /tv/check can do (the last 10, kept in memory), newest first',
+            tag:     'admin',
+            auth:    'admin',
+        },
+    },
     '/search': {
         get: {
             summary: 'Search YouTube',
