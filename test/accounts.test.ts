@@ -46,11 +46,12 @@ interface TestApp {
 /**
  * An app with an in-memory database, stubs for YouTube, and clients to call it with.
  *
- * @param {DesktopControl} [desktop] Windows desktop mode's Server section, to run as in desktop mode
+ * @param {DesktopControl}          [desktop] Windows desktop mode's Server section, to run as in desktop mode
+ * @param {Partial<ContentService>} [youtube] Stubs for the content service's calls to YouTube
  *
  * @return {TestApp}
  */
-function setupApp(desktop?: DesktopControl): TestApp {
+function setupApp(desktop?: DesktopControl, youtube: Partial<ContentService> = {}): TestApp {
     const db    = openDatabase(':memory:');
     const store = new AccountStore(db);
     const setup = { code: CODE as string | null };
@@ -64,7 +65,7 @@ function setupApp(desktop?: DesktopControl): TestApp {
     const minters = {
         status: () => ({ state: 'none', backend: 'jsdom', creationsLast10Min: 0, rejectionsInARow: 0 }),
     } as unknown as MinterManager;
-    const content = { status: () => ({}), checkAllowed: async () => {} } as unknown as ContentService;
+    const content = { status: () => ({}), checkAllowed: async () => {}, ...youtube } as unknown as ContentService;
     const images  = {} as unknown as ImageProxy;
     const app = createApp({
         service,
@@ -788,5 +789,26 @@ describe('status', () => {
         const elsewhere = await setupApp().adminClient();
 
         expect((await elsewhere.call('GET', '/api/v1/admin/server')).status).toBe(404);
+    });
+});
+
+describe('search', () => {
+    test('pages that leave nothing to show are passed over for the next', async () => {
+        const short = (id: string) => ({ type: 'video', id, title: id, short: true });
+        const video = (id: string) => ({ type: 'video', id, title: id, duration: 90 });
+        const pages: Record<string, { items: unknown[]; next?: string }> = {
+            p2: { items: [short('s3')], next: 'p3' },
+            p3: { items: [video('v1'), short('s4')], next: 'p4' },
+        };
+        const { adminClient } = setupApp(undefined, {
+            search: async () => ({ items: [short('s1'), short('s2')], next: 'p2' }),
+            more:   async (next: string) => pages[next],
+        } as unknown as Partial<ContentService>);
+        const admin = await adminClient();
+        const res   = await admin.call('GET', '/api/v1/search?q=cats&date=week&duration=under_three_mins');
+
+        expect(res.status).toBe(200);
+        expect(res.json.items.map((it: { id: string }) => it.id)).toEqual(['v1']);
+        expect(res.json.next).toBe('p4');
     });
 });

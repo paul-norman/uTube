@@ -255,6 +255,9 @@ const VIDEO_ID                   = /^[A-Za-z0-9_-]{11}$/;
 const SEARCH_TYPES: SearchType[] = ['all', 'video', 'channel', 'playlist'];
 const TABS: ChannelTab[]         = ['videos', 'shorts', 'live', 'playlists'];
 
+/** Pages that leave nothing to show to pass over, looking for one that does, before answering with an empty one. */
+const EMPTY_PAGES = 3;
+
 /**
  * The /api/v1 routes for search, videos, channels, playlists, comments and images.
  *
@@ -272,18 +275,32 @@ export function createContentRoutes(
     community: CommunityService,
 ): Hono<AppEnv> {
     const api = new Hono<AppEnv>();
-    /** A page of items: branding applied, then trimmed to the viewer's settings. */
-    const list = async (page: { items: Item[]; next?: string }, s: Settings) => ({
-        items: projectItems(await withBranding(page.items, s, community), s),
-        next:  page.next,
-    });
+    /**
+     * A page of items: branding applied, then trimmed to the viewer's settings. A page that leaves nothing to show
+     * (all Shorts, with Shorts switched off, say) is passed over for the next, up to EMPTY_PAGES of them, so the viewer
+     * isn't told there's nothing when there's more.
+     */
+    const list = async (page: { items: Item[]; next?: string }, s: Settings, aud: Audience) => {
+        const shown = async (p: { items: Item[] }) => projectItems(await withBranding(p.items, s, community), s);
+        let items   = await shown(page);
+        let next    = page.next;
+
+        for (let skipped = 0; !items.length && next && skipped < EMPTY_PAGES; skipped++) {
+            const more = await content.more(next, aud);
+
+            items = await shown(more);
+            next  = more.next;
+        }
+
+        return { items, next };
+    };
 
     api.get('/search', async (c) => {
         const s    = viewerSettings(c, store);
         const next = c.req.query('next');
 
         if (next) {
-            return c.json(await list(await content.more(next, audienceOf(c, s)), s));
+            return c.json(await list(await content.more(next, audienceOf(c, s)), s, audienceOf(c, s)));
         }
 
         const type = (c.req.query('type') ?? 'all') as SearchType;
@@ -324,7 +341,9 @@ export function createContentRoutes(
             features: features as SearchFilters['features'],
         };
 
-        return c.json(await list(await content.search(c.req.query('q') ?? '', type, audienceOf(c, s), filters), s));
+        const aud = audienceOf(c, s);
+
+        return c.json(await list(await content.search(c.req.query('q') ?? '', type, aud, filters), s, aud));
     });
 
     api.get('/search/suggestions', async (c) => {
@@ -459,7 +478,7 @@ export function createContentRoutes(
             ? await content.more(next, audienceOf(c, s))
             : await content.channelTab(c.req.param('id'), tab, audienceOf(c, s));
 
-        return c.json(await list(page, s));
+        return c.json(await list(page, s, audienceOf(c, s)));
     });
 
     api.get('/playlists/:id', async (c) => {
@@ -467,12 +486,12 @@ export function createContentRoutes(
         const next = c.req.query('next');
 
         if (next) {
-            return c.json(await list(await content.more(next, audienceOf(c, s)), s));
+            return c.json(await list(await content.more(next, audienceOf(c, s)), s, audienceOf(c, s)));
         }
 
         const pl = await content.playlist(c.req.param('id'), audienceOf(c, s));
 
-        return c.json({ ...pl, channel: projectChannel(pl.channel, s), ...(await list(pl, s)) });
+        return c.json({ ...pl, channel: projectChannel(pl.channel, s), ...(await list(pl, s, audienceOf(c, s))) });
     });
 
     api.get('/img/dearrow/:id/:time', async (c) => {

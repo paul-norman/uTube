@@ -356,12 +356,14 @@ export function ItemList({
         }
     };
 
-    if (!items.length) {
+    // Nothing to show so far, but more to come (a run of pages that are all hidden Shorts, say): offer the rest.
+    if (!items.length && !(next && more)) {
         return <p class="muted">{empty}</p>;
     }
 
     return (
         <>
+            {!items.length && <p class="muted">{empty}</p>}
             <div class={`items ${layout}`}>
                 {items.map((it) => (
                     <Card
