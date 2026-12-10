@@ -410,6 +410,12 @@
     "time.hoursMinutes": "{h} ч {m} мин",
     "time.minutes":      "{m} мин",
 
+    "tray.open":             "Открыть μTube",
+    "tray.settings":         "Настройки…",
+    "tray.startWithWindows": "Запускать вместе с Windows",
+    "tray.openLogs":         "Открыть папку журналов",
+    "tray.quit":             "Выход",
+
     "watch.cancel":            "Отмена",
     "watch.cannotPlay":        "Это видео нельзя воспроизвести.",
     "watch.captionsOff":       "Субтитры выключены",

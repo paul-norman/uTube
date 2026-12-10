@@ -10,7 +10,8 @@ import iconMaskable                                   from '../web/icons/icon-ma
 // @ts-expect-error: a plain script for the browser, imported as a file (Bun gives its path)
 import serviceWorkerFile                              from '../web/sw.js' with { type: 'file' };
 import { loadConfig }                                 from './config.ts';
-import { Tray, desktopDataDir, isDesktopLaunch, showError, signalRunningCopy } from './desktop/desktop.ts';
+import { AUTOSTART_FLAG, Tray, desktopDataDir, isDesktopLaunch } from './desktop/desktop.ts';
+import { showError, signalRunningCopy, trayMenu, windowsLanguage } from './desktop/desktop.ts';
 import { LogLevel as GvLogLevel, Logger as GvLogger } from 'googlevideo/utils';
 import { AccountStore }                               from './accounts/store.ts';
 import { openDatabase, problemStore }                 from './db/db.ts';
@@ -276,17 +277,36 @@ log.info(`${APP_NAME} ${VERSION} listening`, {
 
 if (setup.code) log.info(`no accounts yet: create the first admin with setup code ${setup.code}`);
 
+/**
+ * The language for the tray's menu: the first admin's choice of language for μTube, or else Windows' own.
+ *
+ * @return {string}
+ */
+function trayLanguage(): string {
+    const admin  = store.listUsers().find((u) => u.role === 'admin' && !u.disabled);
+    const chosen = admin && store.effectiveSettings({ kind: 'user', userId: admin.id }).values['appearance.language'];
+
+    return typeof chosen === 'string' && chosen !== 'auto' ? chosen : windowsLanguage();
+}
+
 let tray: Tray | undefined;
 
 if (DESKTOP) {
     const home = `http://localhost:${server.port}/`;
+    // Started by Windows at sign-in: just the icon, without opening the browser (unless there's setup to do).
+    const quiet = process.argv.includes(AUTOSTART_FLAG) && !setup.code;
+    // Only an exe can be started with Windows: Bun running the source would need its arguments too.
+    const exe = !/^bun(\.exe)?$/i.test(path.win32.basename(process.execPath));
     tray = new Tray(
         {
             tooltip:     `μTube ${VERSION}`,
             url:         home,
+            settingsUrl: `${home}admin`,
+            logDir:      config.logFile && path.dirname(config.logFile),
+            autostart:   exe ? `"${process.execPath}" ${AUTOSTART_FLAG}` : undefined,
             // The first time, straight to creating the admin account, with the code filled in.
-            openAtStart: setup.code ? `${home}setup?code=${setup.code}` : home,
-            menu:        { open: 'Open μTube', quit: 'Quit' },
+            openAtStart: quiet ? undefined : setup.code ? `${home}setup?code=${setup.code}` : home,
+            menu:        trayMenu(trayLanguage()),
         },
         () => void shutdown('tray'),
     );

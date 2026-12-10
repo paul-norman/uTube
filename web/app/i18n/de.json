@@ -410,6 +410,12 @@
     "time.hoursMinutes": "{h} Std. {m} Min.",
     "time.minutes":      "{m} Min.",
 
+    "tray.open":             "μTube öffnen",
+    "tray.settings":         "Einstellungen…",
+    "tray.startWithWindows": "Mit Windows starten",
+    "tray.openLogs":         "Protokollordner öffnen",
+    "tray.quit":             "Beenden",
+
     "watch.cancel":            "Abbrechen",
     "watch.cannotPlay":        "Dieses Video kann nicht abgespielt werden.",
     "watch.captionsOff":       "Untertitel aus",

@@ -410,6 +410,12 @@
     "time.hoursMinutes": "{h} giờ {m} phút",
     "time.minutes":      "{m} phút",
 
+    "tray.open":             "Mở μTube",
+    "tray.settings":         "Cài đặt…",
+    "tray.startWithWindows": "Khởi động cùng Windows",
+    "tray.openLogs":         "Mở thư mục nhật ký",
+    "tray.quit":             "Thoát",
+
     "watch.cancel":            "Hủy",
     "watch.cannotPlay":        "Không phát được video này.",
     "watch.captionsOff":       "Đã tắt phụ đề",

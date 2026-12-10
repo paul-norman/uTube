@@ -410,6 +410,12 @@
     "time.hoursMinutes": "{h} 時間 {m} 分",
     "time.minutes":      "{m} 分",
 
+    "tray.open":             "μTube を開く",
+    "tray.settings":         "設定…",
+    "tray.startWithWindows": "Windows の起動時に開始",
+    "tray.openLogs":         "ログ フォルダーを開く",
+    "tray.quit":             "終了",
+
     "watch.cancel":            "キャンセル",
     "watch.cannotPlay":        "この動画は再生できません。",
     "watch.captionsOff":       "字幕オフ",

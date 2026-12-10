@@ -1,12 +1,17 @@
 // Windows desktop mode: when it starts, and where it keeps its data. The tray itself only runs on Windows.
-import { describe, expect, test }          from 'bun:test';
-import { desktopDataDir, isDesktopLaunch } from '../src/desktop/desktop.ts';
+import { describe, expect, test }                     from 'bun:test';
+import { desktopDataDir, isDesktopLaunch, trayMenu } from '../src/desktop/desktop.ts';
 
 const EXE = 'C:\\Users\\someone\\Downloads\\utube-windows-x64.exe';
 
 describe('desktop mode', () => {
     test('starts when the Windows exe is double-clicked, with no options', () => {
         expect(isDesktopLaunch([], {}, 'win32', EXE)).toBe(true);
+    });
+
+    test('starts when Windows starts it at sign-in, with --autostart alone', () => {
+        expect(isDesktopLaunch(['--autostart'], {}, 'win32', EXE)).toBe(true);
+        expect(isDesktopLaunch(['--autostart', '--port', '9000'], {}, 'win32', EXE)).toBe(false);
     });
 
     test('stays off with options, on other systems, and for Bun running the source', () => {
@@ -34,5 +39,18 @@ describe('desktop mode', () => {
         const env = { LOCALAPPDATA: 'C:\\Users\\someone\\AppData\\Local' };
         const exe = '\\\\nas\\share\\utube.exe';
         expect(desktopDataDir(exe, env, () => true)).toBe('C:\\Users\\someone\\AppData\\Local\\uTube');
+    });
+
+    test("labels the tray's menu in the app's languages, and in English for any other", () => {
+        expect(trayMenu('vi-VN').quit).toBe('Thoát');
+        expect(trayMenu('zh-TW').open).toBe('開啟 μTube');
+        expect(trayMenu('de').startWithWindows).toBe('Mit Windows starten');
+        expect(trayMenu('xx-YY')).toEqual({
+            open:             'Open μTube',
+            settings:         'Settings…',
+            startWithWindows: 'Start with Windows',
+            openLogs:         'Open log folder',
+            quit:             'Quit',
+        });
     });
 });

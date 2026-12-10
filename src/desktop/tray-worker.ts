@@ -3,12 +3,12 @@
 // (the loop never returns to the event loop), so it posts window messages to the hidden window instead, as a second
 // copy of μTube does to ask for the browser (see desktop.ts).
 //
-// To the main thread: { type: 'ready' }, { type: 'quit' } (chosen from the menu), { type: 'opened', ok, code },
-// { type: 'removed' } (the loop has ended) and { type: 'error', step, code }.
+// To the main thread: TrayEvent (windows.ts).
 import { CFunction, JSCallback, dlopen, ptr }      from 'bun:ffi';
-import { TRAY_CLASS, WM_APP_OPEN, WM_APP_REMOVE } from './windows.ts';
-import type { TrayInit }                          from './windows.ts';
 import { modernControls }                         from './modern.ts';
+import { RUN_KEY, RUN_VALUE, TRAY_CLASS }         from './windows.ts';
+import { WM_APP_OPEN, WM_APP_REMOVE }             from './windows.ts';
+import type { TrayInit }                          from './windows.ts';
 
 declare const self: Worker;
 
@@ -47,26 +47,38 @@ const kernel32 = dlopen('kernel32.dll', {
     LoadLibraryW:     { args: ['ptr'], returns: 'ptr' },
     GetProcAddress:   { args: ['ptr', 'u64'], returns: 'ptr' },
 });
-const ole32 = dlopen('ole32.dll', { CoInitializeEx: { args: ['ptr', 'u32'], returns: 'i32' } });
+const ole32    = dlopen('ole32.dll', { CoInitializeEx: { args: ['ptr', 'u32'], returns: 'i32' } });
+const advapi32 = dlopen('advapi32.dll', {
+    RegGetValueW:       { args: ['u64', 'ptr', 'ptr', 'u32', 'ptr', 'ptr', 'ptr'], returns: 'i32' },
+    RegSetKeyValueW:    { args: ['u64', 'ptr', 'ptr', 'u32', 'ptr', 'u32'], returns: 'i32' },
+    RegDeleteKeyValueW: { args: ['u64', 'ptr', 'ptr'], returns: 'i32' },
+}).symbols;
 const U     = user32.symbols;
 
-const WM_DESTROY       = 0x0002;
-const WM_NULL          = 0x0000;
-const WM_LBUTTONUP     = 0x0202;
-const WM_RBUTTONUP     = 0x0205;
-const WM_APP_TRAY      = 0x8001;
-const NIM_ADD          = 0;
-const NIM_DELETE       = 2;
-const NIF_MESSAGE      = 0x1;
-const NIF_ICON         = 0x2;
-const NIF_TIP          = 0x4;
-const TPM_RETURNCMD    = 0x100;
-const TPM_NONOTIFY     = 0x80;
-const TPM_RIGHTBUTTON  = 0x2;
-const MF_STRING        = 0x0;
-const MF_SEPARATOR     = 0x800;
-const ID_OPEN          = 1;
-const ID_QUIT          = 2;
+const WM_DESTROY        = 0x0002;
+const WM_NULL           = 0x0000;
+const WM_LBUTTONUP      = 0x0202;
+const WM_RBUTTONUP      = 0x0205;
+const WM_APP_TRAY       = 0x8001;
+const NIM_ADD           = 0;
+const NIM_DELETE        = 2;
+const NIF_MESSAGE       = 0x1;
+const NIF_ICON          = 0x2;
+const NIF_TIP           = 0x4;
+const TPM_RETURNCMD     = 0x100;
+const TPM_NONOTIFY      = 0x80;
+const TPM_RIGHTBUTTON   = 0x2;
+const MF_STRING         = 0x0;
+const MF_SEPARATOR      = 0x800;
+const MF_CHECKED        = 0x8;
+const ID_OPEN           = 1;
+const ID_QUIT           = 2;
+const ID_SETTINGS       = 3;
+const ID_AUTOSTART      = 4;
+const ID_LOGS           = 5;
+const HKEY_CURRENT_USER = 0x80000001n;
+const REG_SZ            = 1;
+const RRF_RT_REG_SZ     = 0x2;
 const NOTIFYICONDATA_SIZE = 976; // NOTIFYICONDATAW on 64-bit Windows
 
 /** Windows' own resource ID for its generic program icon, used when the exe's icon can't be read. */
@@ -127,6 +139,44 @@ function trayIcon(file: string): unknown {
 }
 
 /**
+ * The command registered to start μTube with Windows, if there is one.
+ *
+ * @return {string | null}
+ */
+function registeredAutostart(): string | null {
+    const value = new Uint16Array(1024);
+    const size  = new Uint32Array([value.byteLength]);
+    const found = advapi32.RegGetValueW(
+        HKEY_CURRENT_USER,
+        ptr(wide(RUN_KEY)),
+        ptr(wide(RUN_VALUE)),
+        RRF_RT_REG_SZ,
+        null,
+        ptr(value),
+        ptr(size),
+    );
+
+    return found === 0 ? String.fromCharCode(...value.subarray(0, size[0]! / 2 - 1)) : null;
+}
+
+/**
+ * Registers a command to start μTube with Windows (for the current user), or removes it.
+ *
+ * @param {string | null} command The command, or null to remove it
+ *
+ * @return {boolean} Whether it worked
+ */
+function registerAutostart(command: string | null): boolean {
+    const key  = wide(RUN_KEY);
+    const name = wide(RUN_VALUE);
+
+    if (command === null) return advapi32.RegDeleteKeyValueW(HKEY_CURRENT_USER, ptr(key), ptr(name)) === 0;
+    const data = wide(command);
+
+    return advapi32.RegSetKeyValueW(HKEY_CURRENT_USER, ptr(key), ptr(name), REG_SZ, ptr(data), data.byteLength) === 0;
+}
+
+/**
  * Starts the tray: the hidden window, the icon and the message loop, which runs until the main thread posts
  * WM_APP_REMOVE.
  *
@@ -142,7 +192,13 @@ function run(init: TrayInit): void {
     const hInstance       = kernel32.symbols.GetModuleHandleW(null);
     const icon            = trayIcon(init.iconFile);
     const taskbarCreated  = U.RegisterWindowMessageW(ptr(wide('TaskbarCreated')));
-    const labels          = { open: wide(init.menu.open), quit: wide(init.menu.quit) };
+    const labels          = {
+        open:             wide(init.menu.open),
+        settings:         wide(init.menu.settings),
+        startWithWindows: wide(init.menu.startWithWindows),
+        openLogs:         wide(init.menu.openLogs),
+        quit:             wide(init.menu.quit),
+    };
     // The browser starts with this folder as its own: some (LibreWolf, for one) never start from a network path
     // such as \\wsl.localhost\..., which this process may have been started from.
     const workingDir      = wide(process.env.SystemRoot ?? 'C:\\Windows');
@@ -164,12 +220,23 @@ function run(init: TrayInit): void {
 
     /** Opens a page of μTube in the default browser, bringing it to the front where Windows allows. */
     const openBrowser = (url: string): void => {
-        const urlW = wide(url);
-        const verb = wide('open');
-        const code = Number(
-            shell32.symbols.ShellExecuteW(hwnd as never, ptr(verb), ptr(urlW), null, ptr(workingDir), 1),
-        );
+        const code = shellOpen(url);
         self.postMessage({ type: 'opened', ok: code > 32, code });
+    };
+
+    /** Opens a link, file or folder as Explorer would; returns ShellExecuteW's result (above 32: done). */
+    const shellOpen = (target: string): number => {
+        const targetW = wide(target);
+        const verb    = wide('open');
+
+        return Number(shell32.symbols.ShellExecuteW(hwnd as never, ptr(verb), ptr(targetW), null, ptr(workingDir), 1));
+    };
+
+    /** Turns "Start with Windows" on or off, and tells the main thread how it went. */
+    const toggleAutostart = (): void => {
+        const on = registeredAutostart() === null;
+        const ok = registerAutostart(on ? init.autostart! : null);
+        self.postMessage({ type: 'autostart', on, ok });
     };
 
     /** Shows the menu at the pointer, and returns the item chosen (0 for none). */
@@ -177,6 +244,15 @@ function run(init: TrayInit): void {
         const m  = U.CreatePopupMenu();
         const pt = new Int32Array(2);
         U.AppendMenuW(m, MF_STRING, ID_OPEN, ptr(labels.open));
+        U.AppendMenuW(m, MF_STRING, ID_SETTINGS, ptr(labels.settings));
+        U.AppendMenuW(m, MF_SEPARATOR, 0, null);
+
+        if (init.autostart) {
+            const checked = registeredAutostart() !== null ? MF_CHECKED : 0;
+            U.AppendMenuW(m, MF_STRING | checked, ID_AUTOSTART, ptr(labels.startWithWindows));
+        }
+
+        if (init.logDir) U.AppendMenuW(m, MF_STRING, ID_LOGS, ptr(labels.openLogs));
         U.AppendMenuW(m, MF_SEPARATOR, 0, null);
         U.AppendMenuW(m, MF_STRING, ID_QUIT, ptr(labels.quit));
         U.GetCursorPos(ptr(pt));
@@ -211,6 +287,9 @@ function run(init: TrayInit): void {
                     const chosen = menu();
 
                     if (chosen === ID_OPEN) openBrowser(init.url);
+                    else if (chosen === ID_SETTINGS) openBrowser(init.settingsUrl);
+                    else if (chosen === ID_AUTOSTART) toggleAutostart();
+                    else if (chosen === ID_LOGS) shellOpen(init.logDir!);
                     else if (chosen === ID_QUIT) self.postMessage({ type: 'quit' });
                 }
 
@@ -269,6 +348,11 @@ function run(init: TrayInit): void {
         return;
     }
     darkMenus(hwnd);
+
+    // μTube has moved since "Start with Windows" was ticked: start this copy instead.
+    const registered = init.autostart ? registeredAutostart() : null;
+
+    if (registered !== null && registered !== init.autostart) registerAutostart(init.autostart!);
 
     if (!shell32.symbols.Shell_NotifyIconW(NIM_ADD, ptr(iconData(NIF_MESSAGE | NIF_ICON | NIF_TIP)))) {
         self.postMessage({ type: 'error', step: 'Shell_NotifyIconW', code: kernel32.symbols.GetLastError() });

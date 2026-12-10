@@ -410,6 +410,12 @@
     "time.hoursMinutes": "{h} h {m} min",
     "time.minutes":      "{m} min",
 
+    "tray.open":             "Abrir μTube",
+    "tray.settings":         "Configuración…",
+    "tray.startWithWindows": "Iniciar con Windows",
+    "tray.openLogs":         "Abrir carpeta de registros",
+    "tray.quit":             "Salir",
+
     "watch.cancel":            "Cancelar",
     "watch.cannotPlay":        "Este vídeo no se puede reproducir.",
     "watch.captionsOff":       "Subtítulos desactivados",

@@ -410,6 +410,12 @@
     "time.hoursMinutes": "{h} h {m} min",
     "time.minutes":      "{m} min",
 
+    "tray.open":             "Apri μTube",
+    "tray.settings":         "Impostazioni…",
+    "tray.startWithWindows": "Avvia con Windows",
+    "tray.openLogs":         "Apri la cartella dei log",
+    "tray.quit":             "Esci",
+
     "watch.cancel":            "Annulla",
     "watch.cannotPlay":        "Questo video non può essere riprodotto.",
     "watch.captionsOff":       "Sottotitoli disattivati",

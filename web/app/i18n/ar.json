@@ -410,6 +410,12 @@
     "time.hoursMinutes": "{h} ساعة و{m} دقيقة",
     "time.minutes":      "{m} دقيقة",
 
+    "tray.open":             "فتح μTube",
+    "tray.settings":         "الإعدادات…",
+    "tray.startWithWindows": "التشغيل مع Windows",
+    "tray.openLogs":         "فتح مجلد السجلات",
+    "tray.quit":             "خروج",
+
     "watch.cancel":            "إلغاء",
     "watch.cannotPlay":        "لا يمكن تشغيل هذا الفيديو.",
     "watch.captionsOff":       "الترجمة متوقفة",

@@ -10,7 +10,9 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
 - Windows desktop mode: double-clicking `utube-windows-x64.exe` (with no command-line options) starts μTube without
   a console window, as a cat icon in the notification area (the tray). The browser opens μTube when it starts (the
   first time, at the setup page with its code filled in); clicking the icon opens it again, as does starting the exe
-  a second time, and the icon's menu has Open and Quit. Its data and log (`logs\utube.log`) are kept in
+  a second time. The icon's menu has Open μTube, Settings… (the admin page), Start with Windows (a tick: the current
+  user's startup list, no admin rights needed; started that way, μTube stays in the tray without opening the browser),
+  Open log folder and Quit, in the admin's language for μTube, or else Windows' own. Its data and log (`logs\utube.log`) are kept in
   `%LOCALAPPDATA%\uTube`, or in a `data` folder beside the exe when there is one (a portable copy). Started with any
   options, the exe works as before, though without a console window to print to.
 - The Windows exe has the cat as its icon, and its version details under Properties: the Windows binaries are now

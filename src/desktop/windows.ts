@@ -9,11 +9,20 @@ export const WM_APP_OPEN = 0x8002;
 /** Window message asking the tray to remove its icon and end its message loop (WM_APP + 3). */
 export const WM_APP_REMOVE = 0x8003;
 
-/** The tray's labels. */
+/** The tray menu's labels. */
 export interface TrayMenu {
-    open: string;
-    quit: string;
+    open:             string;
+    settings:         string;
+    startWithWindows: string;
+    openLogs:         string;
+    quit:             string;
 }
+
+/** Where "Start with Windows" is kept: the current user's Run key (no admin rights needed), under this name. */
+export const RUN_KEY = 'Software\\Microsoft\\Windows\\CurrentVersion\\Run';
+
+/** The value's name in the Run key. */
+export const RUN_VALUE = 'uTube';
 
 /** What the main thread tells the tray worker when it starts it. */
 export interface TrayInit {
@@ -21,6 +30,12 @@ export interface TrayInit {
     tooltip:      string;
     /** μTube's address, opened by a click on the icon. */
     url:          string;
+    /** The admin page, for Settings…. */
+    settingsUrl:  string;
+    /** The log's folder, for Open log folder. */
+    logDir?:      string;
+    /** The command "Start with Windows" registers (absent when running from source, where it's left out). */
+    autostart?:   string;
     /** A page to open as soon as the icon is there (the first-run setup page, say), if any. */
     openAtStart?: string;
     /** The icon (a .ico file, as Windows can only load it from disk). */
@@ -32,6 +47,7 @@ export interface TrayInit {
 export type TrayEvent =
     | { type: 'ready'; hwnd: number }
     | { type: 'opened'; ok: boolean; code: number }
+    | { type: 'autostart'; on: boolean; ok: boolean }
     | { type: 'quit' }
     | { type: 'removed' }
     | { type: 'error'; step: string; code: number };

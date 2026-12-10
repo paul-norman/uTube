@@ -410,6 +410,12 @@
     "time.hoursMinutes": "{h} h {m} min",
     "time.minutes":      "{m} min",
 
+    "tray.open":             "Open μTube",
+    "tray.settings":         "Settings…",
+    "tray.startWithWindows": "Start with Windows",
+    "tray.openLogs":         "Open log folder",
+    "tray.quit":             "Quit",
+
     "watch.cancel":            "Cancel",
     "watch.cannotPlay":        "This video cannot be played.",
     "watch.captionsOff":       "Captions off",

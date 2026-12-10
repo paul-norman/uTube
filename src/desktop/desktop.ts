@@ -11,16 +11,22 @@ import { logger }                                 from '../log.ts';
 import { TRAY_WORKER }                            from '../workers.ts';
 import { modernControls }                         from './modern.ts';
 import { TRAY_CLASS, WM_APP_OPEN, WM_APP_REMOVE } from './windows.ts';
-import type { TrayEvent, TrayInit }               from './windows.ts';
+import type { TrayEvent, TrayInit, TrayMenu }     from './windows.ts';
+import { MESSAGES }                               from '../i18n/catalogs.ts';
+import { languageOfTag }                          from '../i18n/languages.ts';
 
 const log = logger('desktop');
 
 /** The folder for μTube's data in desktop mode, under %LOCALAPPDATA%, unless a portable `data` folder is beside it. */
 const APP_FOLDER = 'uTube';
 
+/** What "Start with Windows" adds to the command: desktop mode, staying in the tray without opening the browser. */
+export const AUTOSTART_FLAG = '--autostart';
+
 /**
  * Whether this start is desktop mode: on Windows, from a compiled μTube.exe (not Bun running the source), with no
- * command-line options. UTUBE_DESKTOP=1 forces it (to try from source), UTUBE_DESKTOP=0 turns it off.
+ * command-line options (or only --autostart, as Windows starts it at sign-in). UTUBE_DESKTOP=1 forces it (to try from
+ * source), UTUBE_DESKTOP=0 turns it off.
  *
  * @param {string[]}          argv     The command-line arguments
  * @param {NodeJS.ProcessEnv} env      The environment
@@ -35,7 +41,9 @@ export function isDesktopLaunch(
     platform: string,
     execPath: string,
 ): boolean {
-    if (env.UTUBE_DESKTOP === '0' || platform !== 'win32' || argv.length > 0) return false;
+    const plain = argv.length === 0 || (argv.length === 1 && argv[0] === AUTOSTART_FLAG);
+
+    if (env.UTUBE_DESKTOP === '0' || platform !== 'win32' || !plain) return false;
 
     return env.UTUBE_DESKTOP === '1' || !/^bun(\.exe)?$/i.test(path.win32.basename(execPath));
 }
@@ -58,6 +66,46 @@ export function desktopDataDir(execPath: string, env: NodeJS.ProcessEnv, isDir: 
     const base = env.LOCALAPPDATA ?? path.win32.join(env.USERPROFILE ?? 'C:\\', 'AppData', 'Local');
 
     return path.win32.join(base, APP_FOLDER);
+}
+
+/**
+ * The tray menu's labels in one of the app's languages, English where it has none.
+ *
+ * @param {string} language A language code from languages.ts ("vi", "zh-Hant"), or a BCP 47 tag ("vi-VN")
+ *
+ * @return {TrayMenu}
+ */
+export function trayMenu(language: string): TrayMenu {
+    const code     = languageOfTag(language)?.code ?? 'en';
+    const messages = { ...MESSAGES.en, ...MESSAGES[code] } as Record<string, string>;
+
+    return {
+        open:             messages['tray.open']!,
+        settings:         messages['tray.settings']!,
+        startWithWindows: messages['tray.startWithWindows']!,
+        openLogs:         messages['tray.openLogs']!,
+        quit:             messages['tray.quit']!,
+    };
+}
+
+/**
+ * Windows' display language, as a BCP 47 tag ("vi-VN"), or "en" when it can't be read.
+ *
+ * @return {string}
+ */
+export function windowsLanguage(): string {
+    try {
+        const kernel32 = dlopen('kernel32.dll', {
+            GetUserDefaultUILanguage: { args: [], returns: 'u16' },
+            LCIDToLocaleName:         { args: ['u32', 'ptr', 'i32', 'u32'], returns: 'i32' },
+        }).symbols;
+        const name   = new Uint16Array(85); // LOCALE_NAME_MAX_LENGTH
+        const length = kernel32.LCIDToLocaleName(kernel32.GetUserDefaultUILanguage(), ptr(name), name.length, 0);
+
+        return length > 1 ? String.fromCharCode(...name.subarray(0, length - 1)) : 'en';
+    } catch {
+        return 'en';
+    }
 }
 
 /**
@@ -164,6 +212,10 @@ export class Tray {
                     break;
                 case 'opened':
                     if (!m.ok) log.warn('could not open the browser', { code: m.code });
+                    break;
+                case 'autostart':
+                    if (m.ok) log.info(`start with Windows: ${m.on ? 'on' : 'off'}`);
+                    else log.warn('could not change starting with Windows', { on: m.on });
                     break;
                 case 'quit':
                     onQuit();

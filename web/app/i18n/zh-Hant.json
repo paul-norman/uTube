@@ -410,6 +410,12 @@
     "time.hoursMinutes": "{h} 小時 {m} 分鐘",
     "time.minutes":      "{m} 分鐘",
 
+    "tray.open":             "開啟 μTube",
+    "tray.settings":         "設定…",
+    "tray.startWithWindows": "隨 Windows 啟動",
+    "tray.openLogs":         "開啟記錄資料夾",
+    "tray.quit":             "結束",
+
     "watch.cancel":            "取消",
     "watch.cannotPlay":        "無法播放這部影片。",
     "watch.captionsOff":       "字幕已關閉",

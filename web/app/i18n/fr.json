@@ -410,6 +410,12 @@
     "time.hoursMinutes": "{h} h {m} min",
     "time.minutes":      "{m} min",
 
+    "tray.open":             "Ouvrir μTube",
+    "tray.settings":         "Paramètres…",
+    "tray.startWithWindows": "Lancer au démarrage de Windows",
+    "tray.openLogs":         "Ouvrir le dossier des journaux",
+    "tray.quit":             "Quitter",
+
     "watch.cancel":            "Annuler",
     "watch.cannotPlay":        "Cette vidéo ne peut pas être lue.",
     "watch.captionsOff":       "Sous-titres désactivés",

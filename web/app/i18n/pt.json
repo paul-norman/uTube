@@ -410,6 +410,12 @@
     "time.hoursMinutes": "{h} h {m} min",
     "time.minutes":      "{m} min",
 
+    "tray.open":             "Abrir o μTube",
+    "tray.settings":         "Configurações…",
+    "tray.startWithWindows": "Iniciar com o Windows",
+    "tray.openLogs":         "Abrir a pasta de logs",
+    "tray.quit":             "Sair",
+
     "watch.cancel":            "Cancelar",
     "watch.cannotPlay":        "Este vídeo não pode ser reproduzido.",
     "watch.captionsOff":       "Legendas desativadas",
