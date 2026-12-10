@@ -1,0 +1,193 @@
+// Windows desktop mode: μTube.exe double-clicked, with no options, runs without a console, as an icon in the
+// notification area (the tray) that opens μTube in the browser. Everything else (the NAS, Docker, Linux, macOS, and
+// Windows with options) runs as before.
+import { dlopen, ptr }                            from 'bun:ffi';
+import type { ConvertFns }                        from 'bun:ffi';
+import fs                                         from 'node:fs';
+import os                                         from 'node:os';
+import path                                       from 'node:path';
+import trayIcon                                   from '../../web/icons/utube.ico' with { type: 'file' };
+import { logger }                                 from '../log.ts';
+import { TRAY_WORKER }                            from '../workers.ts';
+import { modernControls }                         from './modern.ts';
+import { TRAY_CLASS, WM_APP_OPEN, WM_APP_REMOVE } from './windows.ts';
+import type { TrayEvent, TrayInit }               from './windows.ts';
+
+const log = logger('desktop');
+
+/** The folder for μTube's data in desktop mode, under %LOCALAPPDATA%, unless a portable `data` folder is beside it. */
+const APP_FOLDER = 'uTube';
+
+/**
+ * Whether this start is desktop mode: on Windows, from a compiled μTube.exe (not Bun running the source), with no
+ * command-line options. UTUBE_DESKTOP=1 forces it (to try from source), UTUBE_DESKTOP=0 turns it off.
+ *
+ * @param {string[]}          argv     The command-line arguments
+ * @param {NodeJS.ProcessEnv} env      The environment
+ * @param {string}            platform The operating system, as process.platform gives it
+ * @param {string}            execPath The running program
+ *
+ * @return {boolean}
+ */
+export function isDesktopLaunch(
+    argv: string[],
+    env: NodeJS.ProcessEnv,
+    platform: string,
+    execPath: string,
+): boolean {
+    if (env.UTUBE_DESKTOP === '0' || platform !== 'win32' || argv.length > 0) return false;
+
+    return env.UTUBE_DESKTOP === '1' || !/^bun(\.exe)?$/i.test(path.win32.basename(execPath));
+}
+
+/**
+ * Where desktop mode keeps its data: a `data` folder beside the exe when there is one (a portable copy, on a USB stick
+ * say), otherwise %LOCALAPPDATA%\uTube, which stays put wherever the exe is moved to. A `data` folder on a network
+ * path (\\server\share\...) is passed over: its database can't be locked there.
+ *
+ * @param {string}                    execPath The running program
+ * @param {NodeJS.ProcessEnv}         env      The environment
+ * @param {(dir: string) => boolean}  isDir    Whether a folder exists
+ *
+ * @return {string}
+ */
+export function desktopDataDir(execPath: string, env: NodeJS.ProcessEnv, isDir: (dir: string) => boolean): string {
+    const portable = path.win32.join(path.win32.dirname(execPath), 'data');
+
+    if (!portable.startsWith('\\\\') && isDir(portable)) return portable;
+    const base = env.LOCALAPPDATA ?? path.win32.join(env.USERPROFILE ?? 'C:\\', 'AppData', 'Local');
+
+    return path.win32.join(base, APP_FOLDER);
+}
+
+/**
+ * A NUL-terminated UTF-16 copy of a string, as Windows' W functions take them.
+ *
+ * @param {string} s The string
+ *
+ * @return {Buffer}
+ */
+function wide(s: string): Buffer {
+    return Buffer.from(`${s}\0`, 'utf16le');
+}
+
+/** The user32 functions the main thread needs. */
+const USER32 = {
+    FindWindowW:              { args: ['ptr', 'ptr'], returns: 'ptr' },
+    PostMessageW:             { args: ['ptr', 'u32', 'u64', 'i64'], returns: 'i32' },
+    GetWindowThreadProcessId: { args: ['ptr', 'ptr'], returns: 'u32' },
+    AllowSetForegroundWindow: { args: ['u32'], returns: 'i32' },
+    MessageBoxW:              { args: ['ptr', 'ptr', 'ptr', 'u32'], returns: 'i32' },
+} as const;
+let user32: ConvertFns<typeof USER32> | undefined;
+
+/**
+ * The user32 functions, loaded on first use (only ever on Windows).
+ *
+ * @return {ConvertFns<typeof USER32>}
+ */
+function u32(): ConvertFns<typeof USER32> {
+    user32 ??= dlopen('user32.dll', USER32).symbols;
+
+    return user32;
+}
+
+/**
+ * When μTube is already running in desktop mode, asks it to open the browser (letting it come to the front) and
+ * returns true; this copy should then simply exit.
+ *
+ * @return {boolean}
+ */
+export function signalRunningCopy(): boolean {
+    const U         = u32();
+    const className = wide(TRAY_CLASS);
+    const hwnd      = U.FindWindowW(ptr(className), null);
+
+    if (!hwnd) return false;
+    const pid = new Uint32Array(1);
+    U.GetWindowThreadProcessId(hwnd, ptr(pid));
+    // This copy was started by the user, so it may hand the foreground on; the running one may not take it itself.
+    U.AllowSetForegroundWindow(pid[0]!);
+
+    return U.PostMessageW(hwnd, WM_APP_OPEN, 0, 0) !== 0;
+}
+
+/**
+ * Shows an error in a message box: in desktop mode there's no console to print it to.
+ *
+ * @param {string} text What went wrong
+ *
+ * @return {void}
+ */
+export function showError(text: string): void {
+    modernControls();
+    const body  = wide(text);
+    const title = wide('μTube');
+    u32().MessageBoxW(null, ptr(body), ptr(title), 0x10); // MB_OK | MB_ICONERROR
+}
+
+/** The tray icon, running on its own thread. */
+export class Tray {
+    private hwnd = 0;
+    private readonly removed: Promise<void>;
+
+    /**
+     * Starts the tray worker; the icon appears once it reports ready.
+     *
+     * @param {Omit<TrayInit, 'iconFile'>} init   What it shows, and where the browser goes
+     * @param {() => void}                 onQuit Called when Quit is chosen from the menu
+     */
+    constructor(init: Omit<TrayInit, 'iconFile'>, onQuit: () => void) {
+        // The cat, from the copy built into μTube: Windows loads icons only from files (or an exe's resources, which
+        // Bun only writes when it builds on Windows).
+        const iconFile = path.join(os.tmpdir(), 'utube-tray.ico');
+
+        try {
+            fs.writeFileSync(iconFile, fs.readFileSync(trayIcon));
+        } catch (err) {
+            log.warn('could not write the tray icon; using the generic one', { error: err });
+        }
+        const worker = new Worker(TRAY_WORKER);
+        let resolve!: () => void;
+        this.removed = new Promise<void>((r) => (resolve = r));
+        worker.onerror = (e): void => {
+            log.error('the tray icon failed', { error: e.message });
+            resolve();
+        };
+        worker.onmessage = (e: MessageEvent<TrayEvent>): void => {
+            const m = e.data;
+
+            switch (m.type) {
+                case 'ready':
+                    this.hwnd = m.hwnd;
+                    log.info('tray icon ready');
+                    break;
+                case 'opened':
+                    if (!m.ok) log.warn('could not open the browser', { code: m.code });
+                    break;
+                case 'quit':
+                    onQuit();
+                    break;
+                case 'error':
+                    log.error('the tray icon could not be set up', { step: m.step, code: m.code });
+                    break;
+                case 'removed':
+                    worker.terminate();
+                    resolve();
+                    break;
+            }
+        };
+        worker.postMessage({ ...init, iconFile } satisfies TrayInit);
+    }
+
+    /**
+     * Removes the icon and stops the tray's thread; waits at most a second, so quitting never hangs on it.
+     *
+     * @return {Promise<void>}
+     */
+    async close(): Promise<void> {
+        if (!this.hwnd) return;
+        u32().PostMessageW(this.hwnd as never, WM_APP_REMOVE, 0, 0);
+        await Promise.race([this.removed, Bun.sleep(1000)]);
+    }
+}

@@ -1,13 +1,14 @@
 # Releases μTube when a push to main that passed CI carries a version (package.json) that has no tag yet:
 #   1. check     the version is new, and CHANGELOG.md has a "## [<version>]" section for the release notes
-#   2. build     every binary on one Linux runner (Bun cross-compiles), plus SHA256SUMS
+#   2. build     the binaries: Linux and macOS on one Linux runner (Bun cross-compiles), Windows on a Windows runner
+#                (Bun only gives an exe its icon and version details when building on Windows)
 #   3. smoke     each binary on its own platform: --version, and --doctor offline (both workers start)
 #      image     the Docker image for amd64 and arm64, each on its own runner, pushed to ghcr.io untagged (by digest)
 #                and checked with --doctor offline
 #   4. publish-image (once everything above passed) one multi-arch image, tagged <version>, <major>.<minor> and latest
 #                (a pre-release only gets <version>), as ghcr.io/<owner>/<repository>, lower case
-#   5. release   the tag v<version> on the commit CI tested, a GitHub release with the binaries, SHA256SUMS and the
-#                changelog section
+#   5. release   SHA256SUMS of the binaries, the tag v<version> on the commit CI tested, and a GitHub release with
+#                the binaries, SHA256SUMS and the changelog section
 # Binaries and image get build provenance attestations (public repositories only).
 # To release: bump "version" in package.json, add its CHANGELOG.md section, and push to main.
 name: Release
@@ -75,7 +76,19 @@ jobs:
     build:
         needs: check
         if: needs.check.outputs.release == 'true'
-        runs-on: ubuntu-latest
+        strategy:
+            matrix:
+                include:
+                    - name: unix
+                      runner: ubuntu-latest
+                      targets: linux-x64 linux-arm64 linux-x64-musl linux-arm64-musl darwin-x64 darwin-arm64
+                    - name: windows
+                      runner: windows-2025
+                      targets: windows-x64 windows-arm64
+        runs-on: ${{ matrix.runner }}
+        defaults:
+            run:
+                shell: bash
         steps:
             - uses: actions/checkout@v7
               with:
@@ -84,11 +97,11 @@ jobs:
               with:
                   bun-version-file: package.json
             - run: bun install --frozen-lockfile
-            - run: bun run release
+            - run: bun run release ${{ matrix.targets }}
             - uses: actions/upload-artifact@v7
               with:
-                  name: dist
-                  path: dist/
+                  name: dist-${{ matrix.name }}
+                  path: dist/utube-*
                   if-no-files-found: error
 
     smoke:
@@ -114,8 +127,9 @@ jobs:
         steps:
             - uses: actions/download-artifact@v8
               with:
-                  name: dist
+                  pattern: dist-*
                   path: dist
+                  merge-multiple: true
             - run: chmod +x "dist/${{ matrix.binary }}"
             - if: ${{ !matrix.alpine }}
               run: |
@@ -240,12 +254,15 @@ jobs:
         steps:
             - uses: actions/download-artifact@v8
               with:
-                  name: dist
+                  pattern: dist-*
                   path: dist
+                  merge-multiple: true
             - uses: actions/download-artifact@v8
               with:
                   name: notes
                   path: notes
+            # The format `sha256sum -c` reads, as scripts/build.ts writes it for a local build.
+            - run: cd dist && sha256sum utube-* > SHA256SUMS && cat SHA256SUMS
             - if: ${{ !github.event.repository.private }}
               uses: actions/attest-build-provenance@v4
               with:

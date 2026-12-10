@@ -210,12 +210,13 @@ export function SettingField({ def, state, onChange, onClear }: SettingFieldProp
                 )}
             </div>
             <div class="setting-input">
-                {input}
+                {/* Before the control, so the controls line up down the page whether or not a row has one. */}
                 {onClear && (
                     <button class="link small" onClick={onClear}>
                         {t('settings.clear')}
                     </button>
                 )}
+                {input}
             </div>
         </div>
     );

@@ -107,7 +107,9 @@ export function Login(): JSX.Element {
  * @return {JSX.Element}
  */
 export function Setup(): JSX.Element {
-    const { route } = useLocation();
+    const { route, query } = useLocation();
+    // Windows desktop mode opens this page with the code already in the address.
+    const code = query.code ?? '';
     const { error, busy, onSubmit } = useForm(async (f) => {
         await api('/setup', {
             method: 'POST',
@@ -128,8 +130,15 @@ export function Setup(): JSX.Element {
         <form class="box" onSubmit={onSubmit}>
             <h1>{t('setup.title')}</h1>
             <p class="muted">{t('setup.intro')}</p>
-            <input name="code" placeholder={t('setup.code')} autocomplete="off" required autofocus />
-            <UsernameInput />
+            <input
+                name="code"
+                placeholder={t('setup.code')}
+                autocomplete="off"
+                defaultValue={code}
+                required
+                autofocus={!code}
+            />
+            <UsernameInput autofocus={!!code} />
             <input name="displayName" placeholder={t('setup.displayName')} />
             <input
                 name="password"

@@ -10,13 +10,14 @@ import iconMaskable                                   from '../web/icons/icon-ma
 // @ts-expect-error: a plain script for the browser, imported as a file (Bun gives its path)
 import serviceWorkerFile                              from '../web/sw.js' with { type: 'file' };
 import { loadConfig }                                 from './config.ts';
+import { Tray, desktopDataDir, isDesktopLaunch, showError, signalRunningCopy } from './desktop/desktop.ts';
 import { LogLevel as GvLogLevel, Logger as GvLogger } from 'googlevideo/utils';
 import { AccountStore }                               from './accounts/store.ts';
 import { openDatabase, problemStore }                 from './db/db.ts';
 import { createApp }                                  from './http/app.ts';
 import { setTrustedProxies }                          from './http/auth.ts';
 import { installEvaluator, stopEvaluator }            from './js/evaluator.ts';
-import { keepProblemsIn, logger, setLogFile, setLogLevel } from './log.ts';
+import { keepProblemsIn, logger, setConsoleOutput, setLogFile, setLogLevel } from './log.ts';
 import { setYouTubeProxy }                                 from './net.ts';
 import { ServiceBackend, WorkerBackend }                   from './potoken/backends.ts';
 import { MinterManager }                                   from './potoken/manager.ts';
@@ -32,13 +33,54 @@ import { YouTubeSessions }                                 from './youtube/sessi
 
 const log = logger('main');
 
+/** Windows desktop mode (μTube.exe double-clicked): a tray icon and no console. See desktop/desktop.ts. */
+const DESKTOP = isDesktopLaunch(process.argv.slice(2), process.env, process.platform, process.execPath);
+
+if (DESKTOP) {
+    setConsoleOutput(false);
+
+    // Double-clicked again: the copy already running opens the browser, and this one leaves.
+    if (signalRunningCopy()) process.exit(0);
+}
+
+/**
+ * Stops μTube before it has started, saying why: on the console, or in desktop mode (which has none) in a message box.
+ *
+ * @param {string}  message        What went wrong
+ * @param {number}  code           The exit code
+ * @param {boolean} [logged=false] Already in the log (and so on the console)
+ *
+ * @return {never}
+ */
+function fail(message: string, code: number, logged: boolean = false): never {
+    if (!logged && !DESKTOP) console.error(`${APP_NAME}: ${message}`);
+
+    if (DESKTOP) showError(message);
+    process.exit(code);
+}
+
+/**
+ * Whether a folder exists.
+ *
+ * @param {string} dir The folder
+ *
+ * @return {boolean}
+ */
+const isDir = (dir: string): boolean => fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() ?? false;
+
 let config;
 
 try {
-    config = loadConfig();
+    config = DESKTOP
+        ? loadConfig([], {
+            // Its own defaults, which the environment can still override.
+            UTUBE_DATA_DIR: desktopDataDir(process.execPath, process.env, isDir),
+            UTUBE_LOG_FILE: path.join('logs', 'utube.log'),
+            ...process.env,
+        })
+        : loadConfig();
 } catch (err) {
-    console.error(`${APP_NAME}: ${err instanceof Error ? err.message : err}\nTry --help.`);
-    process.exit(2);
+    fail(`${err instanceof Error ? err.message : err}${DESKTOP ? '' : '\nTry --help.'}`, 2);
 }
 
 if (config.command) {
@@ -52,8 +94,7 @@ if (config.logFile) {
     try {
         setLogFile(config.logFile, config.logFileFull);
     } catch (err) {
-        console.error(`${APP_NAME}: can't write the log file: ${err instanceof Error ? err.message : err}`);
-        process.exit(2);
+        fail(`can't write the log file: ${err instanceof Error ? err.message : err}`, 2);
     }
 }
 // googlevideo (SABR) logs to the console itself: everything at debug, otherwise warnings and errors.
@@ -64,6 +105,10 @@ setYouTubeProxy(config.proxy);
 setTrustedProxies(config.trustedProxies);
 
 fs.mkdirSync(config.dataDir, { recursive: true });
+
+// Desktop mode may start from a network path (a download folder on a NAS, say), which some programs it starts
+// can't use as their working folder.
+if (DESKTOP) process.chdir(config.dataDir);
 const cacheDir = path.join(config.dataDir, 'cache', 'sabr');
 fs.rmSync(cacheDir, { recursive: true, force: true }); // stream cache doesn't survive a restart
 fs.mkdirSync(cacheDir, { recursive: true });
@@ -80,7 +125,10 @@ try {
     db = openDatabase(path.join(config.dataDir, 'utube.db'));
 } catch (err) {
     log.error('could not open the database', { error: err });
-    process.exit(1);
+    // SQLite can't lock its files on a network share (\\server\share), so it reports them as locked.
+    const shared = /locked|busy/i.test(String(err)) && /^(\\\\|\/\/)/.test(config.dataDir);
+    const hint   = shared ? `\n\nThe data folder is on a network share (${config.dataDir}): use a local folder.` : '';
+    fail(`could not open the database: ${err instanceof Error ? err.message : err}${hint}`, 1, true);
 }
 keepProblemsIn(problemStore(db));
 const store = new AccountStore(db);
@@ -208,13 +256,14 @@ try {
     });
 } catch (err) {
     const inUse = (err as { code?: string }).code === 'EADDRINUSE';
-    log.error(
-        inUse
-            ? `port ${config.port} on ${config.host} is already in use (is another copy running?)`
-            : 'could not start the HTTP server',
-        { error: err },
-    );
-    process.exit(1);
+
+    // Two quick double-clicks: the other copy won the port, and has its icon up by now.
+    if (inUse && DESKTOP && signalRunningCopy()) process.exit(0);
+    const message = inUse
+        ? `port ${config.port} on ${config.host} is already in use (is another copy running?)`
+        : 'could not start the HTTP server';
+    log.error(message, { error: err });
+    fail(inUse ? message : `${message}: ${err instanceof Error ? err.message : err}`, 1, true);
 }
 
 log.info(`${APP_NAME} ${VERSION} listening`, {
@@ -227,15 +276,32 @@ log.info(`${APP_NAME} ${VERSION} listening`, {
 
 if (setup.code) log.info(`no accounts yet: create the first admin with setup code ${setup.code}`);
 
+let tray: Tray | undefined;
+
+if (DESKTOP) {
+    const home = `http://localhost:${server.port}/`;
+    tray = new Tray(
+        {
+            tooltip:     `μTube ${VERSION}`,
+            url:         home,
+            // The first time, straight to creating the admin account, with the code filled in.
+            openAtStart: setup.code ? `${home}setup?code=${setup.code}` : home,
+            menu:        { open: 'Open μTube', quit: 'Quit' },
+        },
+        () => void shutdown('tray'),
+    );
+}
+
 /**
  * Stops everything cleanly and exits.
  *
- * @param {string} signal The signal received, for the log
+ * @param {string} signal The signal received (or 'tray' for Quit in the tray's menu), for the log
  *
- * @return {void}
+ * @return {Promise<void>}
  */
-function shutdown(signal: string): void {
+async function shutdown(signal: string): Promise<void> {
     log.info('shutting down', { signal });
+    await tray?.close();
     service.close();
     minters.stop();
     stopEvaluator();
@@ -245,5 +311,5 @@ function shutdown(signal: string): void {
     db.close();
     process.exit(0);
 }
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));

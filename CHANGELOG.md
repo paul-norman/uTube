@@ -3,6 +3,24 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [Unreleased]
+
+### Added
+
+- Windows desktop mode: double-clicking `utube-windows-x64.exe` (with no command-line options) starts μTube without
+  a console window, as a cat icon in the notification area (the tray). The browser opens μTube when it starts (the
+  first time, at the setup page with its code filled in); clicking the icon opens it again, as does starting the exe
+  a second time, and the icon's menu has Open and Quit. Its data and log (`logs\utube.log`) are kept in
+  `%LOCALAPPDATA%\uTube`, or in a `data` folder beside the exe when there is one (a portable copy). Started with any
+  options, the exe works as before, though without a console window to print to.
+- The Windows exe has the cat as its icon, and its version details under Properties: the Windows binaries are now
+  built on Windows.
+- The setup page takes its code from the address (`/setup?code=...`).
+
+### Changed
+
+- Settings: the Clear button sits before the control it clears, so the controls line up down the page.
+
 ## [1.3.0] - 2026-12-10
 
 ### Added

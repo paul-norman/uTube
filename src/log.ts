@@ -51,6 +51,20 @@ interface LogFile {
     max:  number;
 }
 
+/** Whether the log also goes to standard output (not when there is no console, as in Windows desktop mode). */
+let toConsole = true;
+
+/**
+ * Turns writing the log to standard output on or off: the log file, when there is one, is kept either way.
+ *
+ * @param {boolean} on Writes to standard output
+ *
+ * @return {void}
+ */
+export function setConsoleOutput(on: boolean): void {
+    toConsole = on;
+}
+
 /** The log file's size before it's renamed to <file>.1 (replacing the previous one) and started again. */
 const FILE_MAX_BYTES = 10 * 1024 * 1024;
 let file: LogFile | undefined;
@@ -115,7 +129,7 @@ function writeToFile(line: string): void {
         fs.writeSync(file.fd, bytes);
         file.size += bytes.length;
     } catch (err) {
-        process.stdout.write(`log file stopped: ${err instanceof Error ? err.message : err}\n`);
+        if (toConsole) process.stdout.write(`log file stopped: ${err instanceof Error ? err.message : err}\n`);
         file = undefined;
     }
 }
@@ -245,7 +259,7 @@ function write(level: LogLevel, scope: string, message: string, fields?: Fields)
             if (value !== undefined) line += ` ${key}=${formatValue(value)}`;
         }
     }
-    process.stdout.write(`${line}\n`);
+    if (toConsole) process.stdout.write(`${line}\n`);
 
     if (file) {
         const details = privateDetails(fields);

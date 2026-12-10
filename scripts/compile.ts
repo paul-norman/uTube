@@ -2,9 +2,29 @@
 // get the same patches.
 import type { BunPlugin } from 'bun';
 import fs                 from 'node:fs';
+import { VERSION }        from '../src/version.ts';
 
 /** The entry points: the workers are separate so the compiled binary can start them (see src/workers.ts). */
-export const ENTRYPOINTS = ['src/main.ts', 'src/potoken/worker.ts', 'src/js/eval-worker.ts'];
+export const ENTRYPOINTS = [
+    'src/main.ts',
+    'src/potoken/worker.ts',
+    'src/js/eval-worker.ts',
+    'src/desktop/tray-worker.ts',
+];
+
+/**
+ * The Windows exe's details: no console window (desktop mode runs as a tray icon; see src/desktop/desktop.ts), the
+ * cat for its icon (which the tray uses too), and what Explorer shows under Properties.
+ */
+const WINDOWS = {
+    hideConsole: true,
+    icon:        'web/icons/utube.ico',
+    title:       'μTube',
+    publisher:   'μTube',
+    version:     VERSION,
+    description: 'μTube: your self-hosted YouTube front end',
+    copyright:   'Copyright (c) 2026 μTube contributors. MIT License.',
+};
 
 /** jsdom's XMLHttpRequest, which looks up a helper file for synchronous requests when it loads. */
 const JSDOM_XHR = /jsdom[\\/]lib[\\/]jsdom[\\/]living[\\/]xhr[\\/]XMLHttpRequest-impl\.js$/;
@@ -44,9 +64,13 @@ const jsdomXhr: BunPlugin = {
 export async function compile(target: string, outfile: string, minify: boolean = true): Promise<void> {
     const result = await Bun.build({
         entrypoints: ENTRYPOINTS,
-        compile:     { target: `bun-${target}` as Bun.Build.CompileTarget, outfile },
+        compile: {
+            target: `bun-${target}` as Bun.Build.CompileTarget,
+            outfile,
+            ...(target.startsWith('windows-') ? { windows: WINDOWS } : {}),
+        },
         minify,
-        plugins:     [jsdomXhr],
+        plugins: [jsdomXhr],
     });
 
     if (!result.success) {

@@ -7,3 +7,6 @@ export const MINTER_WORKER = new URL('./potoken/worker.ts', import.meta.url).hre
 
 /** The player JavaScript evaluator's worker script (embedded in the binary). */
 export const EVAL_WORKER = new URL('./js/eval-worker.ts', import.meta.url).href;
+
+/** Windows desktop mode's tray icon (embedded in the binary; only ever started on Windows). */
+export const TRAY_WORKER = new URL('./desktop/tray-worker.ts', import.meta.url).href;
