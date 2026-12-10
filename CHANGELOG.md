@@ -5,6 +5,12 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
 
 ## [Unreleased]
 
+### Added
+
+- `compose.yaml`: μTube with the browser service for SABR's PO tokens
+  ([stealth-browser-api](https://github.com/paul-norman/stealth-browser-api)), already connected, the two sharing a
+  token from `.env`; the browser isn't published on any port. The README's Docker instructions start from it.
+
 ### Fixed
 
 - A Mix (a playlist whose ID starts `RD`, such as YouTube's "Mix - …" beside a video) opens as a list of its first 25
