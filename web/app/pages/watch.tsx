@@ -1301,7 +1301,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
         `player ${soundOnly ? 'audio-only' : ''} ${fitted ? 'fitted' : ''} ${fitted && shape! < 1.77 ? 'tall' : ''}`;
     const playerStyle = {
         ...(fitted ? { '--video-aspect': String(shape) } : {}),
-        ...(soundOnly ? { backgroundImage: `url("${video.thumbnail}")` } : {}),
+        ...(soundOnly && video.thumbnail ? { backgroundImage: `url("${video.thumbnail}")` } : {}),
     };
 
     return (
@@ -1314,7 +1314,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
                         </div>
                     )}
                     <video ref={el} playsInline />
-                    {video.playable && !started && <Cover key={video.id} src={video.thumbnail} />}
+                    {video.playable && !started && video.thumbnail && <Cover key={video.id} src={video.thumbnail} />}
                     {!video.playable && (
                         <div class="unplayable">
                             {reason}

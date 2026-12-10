@@ -12,6 +12,13 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
   codes), shows it, and sends it to μTube, where admins read the last 10 at `/api/v1/admin/tv-checks`. Plain ES5, as
   2014-era TV browsers (webOS 3.5 is Chromium 38) need; ESLint parses `web/tv/` as ES5 to keep it that way.
 
+### Fixed
+
+- With Thumbnails switched off in Settings, opening a video blanked the whole app (an error before the video started,
+  where the page wanted its thumbnail), and every page after it stayed blank until a reload.
+- The browser tab's title no longer keeps the last search's or video's name on pages without one of their own (Home,
+  History, Settings and the others): they show "μTube".
+
 ## [1.4.1] - 2026-12-10
 
 ### Added

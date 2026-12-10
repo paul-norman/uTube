@@ -24,8 +24,10 @@ export interface Segment {
 }
 
 /** A video as the watch page gets it (only what the viewer's settings allow). */
-export type Video = Omit<VideoDetails, 'channel' | 'related' | 'views' | 'likes'> & {
+export type Video = Omit<VideoDetails, 'channel' | 'related' | 'views' | 'likes' | 'thumbnail'> & {
     channel?:       { id: string; name?: string; avatar?: string; subscribers?: string };
+    /** Left out when the viewer has thumbnails switched off (show.thumbnails). */
+    thumbnail?:     string;
     related?:       Item[];
     views?:         number;
     likes?:         number;

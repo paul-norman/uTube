@@ -1,7 +1,7 @@
 import type { JSX }                                                    from 'preact';
 import { render }                                                      from 'preact';
 import { ErrorBoundary, LocationProvider, Route, Router, useLocation } from 'preact-iso';
-import { useEffect }                                                   from 'preact/hooks';
+import { useEffect, useRef }                                           from 'preact/hooks';
 import { Layout }                                                      from './layout.tsx';
 import { Account, Login, Setup }                                       from './pages/account.tsx';
 import { Admin }                                                       from './pages/admin.tsx';
@@ -65,6 +65,14 @@ function NotFound(): JSX.Element {
  */
 function App(): JSX.Element {
     const { path, route } = useLocation();
+    const titledPath      = useRef('');
+
+    // A new page starts with the plain title, before it renders: pages with a name of their own (a search, a video, a
+    // channel...) then set theirs, and the rest no longer keep the last page's.
+    if (titledPath.current !== path) {
+        titledPath.current = path;
+        document.title     = 'μTube';
+    }
 
     useEffect(() => {
         if (instance.value?.setupRequired && path !== '/setup') {
