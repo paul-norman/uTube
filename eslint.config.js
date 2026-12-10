@@ -1,7 +1,9 @@
 // Layout rules that can be checked and fixed by machine (`bun run lint`, `bun run lint:fix`); CI runs the check. Only
-// layout: braces, indentation and blank lines. Alignment and doc blocks are kept by hand, and types are tsc's job.
+// layout: braces, indentation, blank lines and alignment (the last with μTube's own rules, scripts/eslint-rules.js).
+// Doc blocks are kept by hand, and types are tsc's job.
 import stylistic from '@stylistic/eslint-plugin';
 import tseslint  from 'typescript-eslint';
+import utube     from './scripts/eslint-rules.js';
 
 const BLOCKS = ['if', 'switch', 'try', 'for', 'while', 'do'];
 const VARS   = ['const', 'let', 'var'];
@@ -9,27 +11,34 @@ const VARS   = ['const', 'let', 'var'];
 export default [
     { ignores: ['node_modules/', 'dist/', 'web/sw.js'] },
     {
-        files:           ['**/*.{ts,tsx,js}'],
+        files: ['**/*.{ts,tsx,js}'],
         languageOptions: {
             parser:        tseslint.parser,
             parserOptions: { ecmaFeatures: { jsx: true } },
         },
-        plugins: { '@stylistic': stylistic },
+        plugins: { '@stylistic': stylistic, utube },
         rules:   {
             // Conditionals and loops always have braces, with the body on its own lines; `} else {`.
             'curly':                  ['error', 'all'],
             '@stylistic/brace-style': ['error', '1tbs', { allowSingleLine: false }],
             '@stylistic/indent':      ['error', 4, { SwitchCase: 1 }],
+            '@stylistic/max-len':     ['error', { code: 120, ignoreUrls: true }],
             '@stylistic/padding-line-between-statements': [
                 'error',
-                // A blank line before return, and before and after conditionals and loops.
-                { blankLine: 'always', prev: '*', next: 'return' },
+                // A blank line before leaving the block, and before and after conditionals and loops.
+                { blankLine: 'always', prev: '*', next: ['return', 'throw', 'break', 'continue'] },
                 { blankLine: 'always', prev: '*', next: BLOCKS },
                 { blankLine: 'always', prev: BLOCKS, next: '*' },
                 // A blank line after a block of declarations; within one, blank lines only start a new alignment group.
                 { blankLine: 'always', prev: VARS, next: '*' },
                 { blankLine: 'any', prev: VARS, next: VARS },
             ],
+            // A blank line before process.exit(...) too, which ends the program as return ends a function.
+            'utube/exit-padding':       'error',
+            // Consecutive imports, declarations and keys line up their `from`, `=` and values.
+            'utube/align-imports':      'error',
+            'utube/align-declarations': 'error',
+            'utube/align-properties':   'error',
         },
     },
 ];
