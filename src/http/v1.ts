@@ -3,7 +3,7 @@
 import { Hono }            from 'hono';
 import { timingSafeEqual } from 'node:crypto';
 import { AccountError, AccountStore, type Role, type Subject, type User } from '../accounts/store.ts';
-import { resolveLocale }     from '../i18n/languages.ts';
+import { viewerLocale }      from '../i18n/languages.ts';
 import { logger }            from '../log.ts';
 import { schemaJson }        from '../settings/schema.ts';
 import { openApiDocument }   from './openapi.ts';
@@ -228,7 +228,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
             kind: v.kind,
             user: v.kind === 'user' ? publicUser(v.user) : null,
             settings,
-            locale: resolveLocale(String(settings.values['appearance.language']), c.req.header('accept-language')),
+            locale: viewerLocale(settings.values, c.req.header('accept-language')),
         });
     });
 

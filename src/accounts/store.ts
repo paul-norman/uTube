@@ -38,6 +38,15 @@ export interface InstanceConfig {
 }
 const INSTANCE_DEFAULTS: InstanceConfig = { guestsEnabled: true, guestsLanOnly: true };
 
+/** A session or device token that was found, and whose it is. */
+export interface ResolvedToken {
+    user:      User;
+    sessionId: number;
+    kind:      'web' | 'device';
+    /** The session's last use (and a web session's expiry) was just moved on. */
+    renewed:   boolean;
+}
+
 /** Locks every new child account starts with (the admin can change them). */
 export const CHILD_LOCKS: Readonly<Record<string, SettingValue>> = {
     'filter.content':    'kids',
@@ -157,7 +166,9 @@ export class AccountStore {
      *
      * @param {Database} db The open, migrated database
      */
-    constructor(private readonly db: Database) {}
+    constructor(private readonly db: Database) {
+        this.dropRedundantSettings();
+    }
 
     // ---- users ---------------------------------------------------------------------------
 
@@ -424,13 +435,14 @@ export class AccountStore {
     }
 
     /**
-     * Look a token up. Web sessions slide: each use (at most every 10 min) extends them.
+     * Look a token up. Web sessions slide: each use (at most every 10 min) extends them, and `renewed` says so, so the
+     * browser's cookie can be extended to match.
      *
      * @param {string} token The token from the cookie or Authorization header
      *
-     * @return {{ user: User; sessionId: number; kind: 'web' | 'device' } | null}
+     * @return {ResolvedToken | null}
      */
-    resolveToken(token: string): { user: User; sessionId: number; kind: 'web' | 'device' } | null {
+    resolveToken(token: string): ResolvedToken | null {
         if (!token || token.length > 100) return null;
         const r = this.db
             .query(
@@ -449,12 +461,14 @@ export class AccountStore {
             return null;
         }
 
-        if (now - r.last_used_at > TOUCH_INTERVAL) {
+        const renewed = now - r.last_used_at > TOUCH_INTERVAL;
+
+        if (renewed) {
             const expires = r.kind === 'web' ? now + WEB_SESSION_DAYS * DAY : null;
             this.db.run('UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE id = ?', [now, expires, r.sid]);
         }
 
-        return { user: toUser(r), sessionId: r.sid, kind: r.kind };
+        return { user: toUser(r), sessionId: r.sid, kind: r.kind, renewed };
     }
 
     /**
@@ -597,6 +611,44 @@ export class AccountStore {
                 }
             }
         })();
+        this.dropRedundantSettings();
+    }
+
+    /**
+     * Forgets saved settings that only repeat what they'd inherit anyway: an admin default equal to the built-in one,
+     * and an account's own value equal to the default it would get. Choosing the default value is then the same as
+     * never having changed it: the settings page shows no "changed" mark or clear button, and the setting follows the
+     * default if the admin changes it later. Runs after every change, and once at start-up for values saved before.
+     *
+     * @return {void}
+     */
+    dropRedundantSettings(): void {
+        const builtIn = builtInDefaults();
+        const same    = (stored: string, inherited: SettingValue | undefined) =>
+            inherited !== undefined && JSON.stringify(JSON.parse(stored)) === JSON.stringify(inherited);
+
+        this.db.transaction(() => {
+            const defaultRows = this.db.query('SELECT key, value FROM default_settings').all() as Array<{
+                key:   string;
+                value: string;
+            }>;
+
+            for (const r of defaultRows) {
+                if (same(r.value, builtIn[r.key])) this.db.run('DELETE FROM default_settings WHERE key = ?', [r.key]);
+            }
+            const defaults = { ...builtIn, ...this.readMap('SELECT key, value FROM default_settings') };
+            const ownRows  = this.db.query('SELECT user_id, key, value FROM user_settings').all() as Array<{
+                user_id: number;
+                key:     string;
+                value:   string;
+            }>;
+
+            for (const r of ownRows) {
+                if (same(r.value, defaults[r.key])) {
+                    this.db.run('DELETE FROM user_settings WHERE user_id = ? AND key = ?', [r.user_id, r.key]);
+                }
+            }
+        })();
     }
 
     /**
@@ -670,6 +722,7 @@ export class AccountStore {
                 }
             }
         })();
+        this.dropRedundantSettings();
 
         return this.effectiveSettings({ kind: 'user', userId });
     }

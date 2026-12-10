@@ -223,6 +223,10 @@ export function viewerMiddleware(store: AccountStore): MiddlewareHandler<AppEnv>
             if (r && r.kind === 'web') {
                 c.set('viewer', { kind: 'user', user: r.user, sessionId: r.sessionId, via: 'cookie' });
 
+                // The session was extended, so the cookie is too: otherwise the browser drops it 30 days after
+                // signing in, however often μTube is used.
+                if (r.renewed) setSessionCookie(c, cookie);
+
                 return next();
             }
             deleteCookie(c, SESSION_COOKIE, { path: '/' });

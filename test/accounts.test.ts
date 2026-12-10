@@ -1,3 +1,4 @@
+import type { Database }           from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { AccountStore }           from '../src/accounts/store.ts';
 import { openDatabase }           from '../src/db/db.ts';
@@ -29,6 +30,7 @@ interface TestClient {
 /** The app under test, its account store and setup code, and clients for a visitor and a signed-in admin. */
 interface TestApp {
     app:         ReturnType<typeof createApp>;
+    db:          Database;
     store:       AccountStore;
     setup:       { code: string | null };
     client:      (ip?: string) => TestClient;
@@ -119,7 +121,7 @@ function setupApp(): TestApp {
         return admin;
     };
 
-    return { app, store, setup, client, adminClient };
+    return { app, db, store, setup, client, adminClient };
 }
 
 describe('first-run setup', () => {
@@ -186,6 +188,20 @@ describe('sign-in', () => {
         expect((await c.call('POST', '/api/v1/auth/logout')).status).toBe(204);
         expect((await c.call('GET', '/api/v1/me')).status).toBe(401); // public address, so no guest either
     });
+
+    test('a session in use has its cookie extended along with it', async () => {
+        const { adminClient, db } = setupApp();
+        const admin               = await adminClient();
+        // Used just now: nothing to extend.
+        expect((await admin.call('GET', '/api/v1/me')).headers.get('set-cookie')).toBeNull();
+        // Last used an hour ago: the session and the cookie both get another 30 days.
+        db.run('UPDATE sessions SET last_used_at = ?', [Date.now() - 3_600_000]);
+        const set = (await admin.call('GET', '/api/v1/me')).headers.get('set-cookie') ?? '';
+        expect(set).toContain(admin.cookie);
+        expect(set).toContain(`Max-Age=${30 * 86_400}`);
+        expect(set).toContain('HttpOnly');
+        expect((await admin.call('GET', '/api/v1/me')).json.kind).toBe('user');
+    });
 });
 
 describe('guests', () => {
@@ -251,13 +267,32 @@ describe('settings', () => {
                 role:     'member',
             })
         ).json;
-        await admin.call('PATCH', '/api/v1/admin/defaults', { 'show.thumbnails': true });
+        await admin.call('PATCH', '/api/v1/admin/defaults', { 'show.duration': true });
         let s = (await admin.call('GET', `/api/v1/admin/users/${member.id}/settings`)).json;
-        expect([s.values['show.thumbnails'], s.sources['show.thumbnails']]).toEqual([true, 'default']);
+        expect([s.values['show.duration'], s.sources['show.duration']]).toEqual([true, 'default']);
 
-        await admin.call('PATCH', `/api/v1/admin/users/${member.id}/locks`, { 'show.thumbnails': false });
+        await admin.call('PATCH', `/api/v1/admin/users/${member.id}/locks`, { 'show.duration': false });
         s = (await admin.call('GET', `/api/v1/admin/users/${member.id}/settings`)).json;
-        expect([s.values['show.thumbnails'], s.sources['show.thumbnails']]).toEqual([false, 'locked']);
+        expect([s.values['show.duration'], s.sources['show.duration']]).toEqual([false, 'locked']);
+    });
+
+    test('choosing the value a setting would have anyway is the same as not changing it', async () => {
+        const { adminClient } = setupApp();
+        const admin           = await adminClient();
+        const own = async (patch: Record<string, unknown>) =>
+            (await admin.call('PATCH', '/api/v1/me/settings', patch)).json.sources as Record<string, string>;
+
+        // The built-in value: not kept as the account's own.
+        expect((await own({ 'show.duration': false }))['show.duration']).toBe('builtin');
+        // A different value is kept...
+        expect((await own({ 'show.duration': true }))['show.duration']).toBe('user');
+        // ...until the admin makes it the default for everyone, when it's no longer the account's own.
+        await admin.call('PATCH', '/api/v1/admin/defaults', { 'show.duration': true });
+        expect((await own({}))['show.duration']).toBe('default');
+        // An admin default equal to the built-in one isn't kept either.
+        await admin.call('PATCH', '/api/v1/admin/defaults', { 'show.thumbnails': true });
+        expect((await admin.call('GET', '/api/v1/admin/defaults')).json['show.thumbnails']).toBe(true);
+        expect((await own({}))['show.thumbnails']).toBe('builtin');
     });
 
     test('users can change their own, but not locked or admin-only settings; bad values are refused', async () => {

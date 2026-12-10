@@ -69,6 +69,9 @@ function usePlayer(
             seekBarColors:         { played: '#f00', chapters: 'rgba(0, 0, 0, 0.85)' },
             playbackRates:         [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4],
             playbackRateSliderMax: 4,
+
+            // A tap on the time would switch it to the time left ("-3:21"), easily done by accident on a phone.
+            allowTogglePresentationTime: false,
         });
         player.configure({
             streaming: {
@@ -147,12 +150,13 @@ function usePlayer(
                 }
             }
 
+            const sound = audioOnly ? '?audio=1' : '';
+            const src   = live
+                ? `/api/v0/live/${video.id}/master.m3u8${sound}`
+                : `/api/v0/manifest/${video.id}${sound}`;
+
             try {
-                const sound = audioOnly ? '?audio=1' : '';
-                await player.load(
-                    live ? `/api/v0/live/${video.id}/master.m3u8${sound}` : `/api/v0/manifest/${video.id}${sound}`,
-                    at || undefined,
-                );
+                await player.load(src, at || undefined);
             } catch (e: any) {
                 if (!cancelled) {
                     setError(t('watch.playbackFailed', { error: String(e?.data?.[1] ?? e?.message ?? e?.code ?? e) }));
@@ -162,6 +166,8 @@ function usePlayer(
             }
 
             if (cancelled) return;
+            const fail = (msg: string) => setError(t('watch.playbackFailed', { error: msg }));
+            cleanups.push(selfHeal(player, videoEl, src, live, fail));
             cleanups.push(mediaSession(videoEl, video));
 
             if (live) {
@@ -225,6 +231,114 @@ function usePlayer(
     };
 
     return { box, el, error, seek };
+}
+
+/**
+ * Picks playback up again when it breaks part way through: the player gives up after a failed stream request, or the
+ * phone's browser can't restart the picture when the app comes back from the background (Android stops decoding the
+ * picture while only the sound plays). Either way the video loads again where it was, playing if it was. At most 3
+ * times a minute; after that the error is shown.
+ *
+ * @param {shaka.Player}          player  The player
+ * @param {HTMLVideoElement}      videoEl The video element
+ * @param {string}                src     What to load again
+ * @param {boolean}               live    A live stream, which starts again at the live edge
+ * @param {(msg: string) => void} fail    Shows the error once it can't be helped
+ *
+ * @return {() => void} A cleanup that stops watching
+ */
+function selfHeal(
+    player: shaka.Player,
+    videoEl: HTMLVideoElement,
+    src: string,
+    live: boolean,
+    fail: (msg: string) => void,
+): () => void {
+    const recent: number[] = [];
+    let healing            = false;
+    let stopped            = false;
+    // Whether the viewer wants it playing: a failure doesn't always pause the element.
+    let wanted             = !videoEl.paused;
+    let stuckTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const heal = async (why: string): Promise<void> => {
+        if (healing || stopped) return;
+        const now = Date.now();
+
+        while (recent.length && now - recent[0]! > 60_000) {
+            recent.shift();
+        }
+
+        if (recent.length >= 3) {
+            fail(why);
+
+            return;
+        }
+        recent.push(now);
+        healing     = true;
+        const at    = videoEl.currentTime;
+        const rate  = player.getPlaybackRate();
+        const again = wanted;
+
+        try {
+            await player.load(src, live ? undefined : at || undefined);
+
+            if (stopped) return;
+
+            if (rate !== 1 && rate > 0) player.trickPlay(rate, false);
+            applyQuality(player);
+
+            if (again) await videoEl.play().catch(() => {});
+        } catch (e: any) {
+            if (!stopped) fail(String(e?.data?.[1] ?? e?.message ?? e?.code ?? e));
+        } finally {
+            healing = false;
+        }
+    };
+
+    const onPlayerError = (e: Event) => {
+        const err = (e as CustomEvent<shaka.util.Error>).detail;
+
+        if (err?.severity === shaka.util.Error.Severity.CRITICAL) void heal(String(err.data?.[1] ?? err.code));
+    };
+    const onMediaError = () => void heal(videoEl.error?.message || `media error ${videoEl.error?.code ?? '?'}`);
+    const onPlay       = () => (wanted = true);
+    const onPause      = () => (wanted = false);
+    // Back from the background: a broken element is healed at once; one that should be playing but hasn't moved in
+    // 4 seconds (and isn't waiting for the network) is too.
+    const onVisible = () => {
+        clearTimeout(stuckTimer);
+
+        if (document.visibilityState !== 'visible') return;
+
+        if (videoEl.error) {
+            onMediaError();
+
+            return;
+        }
+        const from = videoEl.currentTime;
+        stuckTimer = setTimeout(() => {
+            if (wanted && !videoEl.paused && videoEl.currentTime === from && navigator.onLine) {
+                void heal('playback stopped after returning to the app');
+            }
+        }, 4000);
+    };
+
+    player.addEventListener('error', onPlayerError);
+    videoEl.addEventListener('error', onMediaError);
+    videoEl.addEventListener('play', onPlay);
+    videoEl.addEventListener('pause', onPause);
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+        stopped = true;
+        clearTimeout(stuckTimer);
+        player.removeEventListener('error', onPlayerError);
+        videoEl.removeEventListener('error', onMediaError);
+        videoEl.removeEventListener('play', onPlay);
+        videoEl.removeEventListener('pause', onPause);
+        document.removeEventListener('visibilitychange', onVisible);
+    };
 }
 
 /**

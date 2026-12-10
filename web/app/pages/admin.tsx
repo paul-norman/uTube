@@ -298,6 +298,8 @@ function Defaults({ schema }: { schema: SettingDef[] }): JSX.Element {
         reload();
         await loadMe();
     };
+    // The list has every setting, built-in values included: only a different value counts as changed.
+    const changed = (def: SettingDef) => data[def.key] !== undefined && data[def.key] !== def.default;
 
     return (
         <>
@@ -312,10 +314,10 @@ function Defaults({ schema }: { schema: SettingDef[] }): JSX.Element {
                             def={def}
                             state={{
                                 value: data[def.key] ?? def.default,
-                                hint:  def.key in data ? t('admin.changedFromBuiltIn') : undefined,
+                                hint:  changed(def) ? t('admin.changedFromBuiltIn') : undefined,
                             }}
                             onChange={(v) => set(def.key, v)}
-                            onClear={def.key in data ? () => set(def.key, null) : undefined}
+                            onClear={changed(def) ? () => set(def.key, null) : undefined}
                         />
                     )
                 }

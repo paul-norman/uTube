@@ -3,6 +3,43 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.3.0] - 2026-12-10
+
+### Added
+
+- Two settings under Appearance for what YouTube is asked in and for, independent of the app's own language:
+  "YouTube language" (`appearance.youtubeLanguage`: how searches are understood, and the language of YouTube's titles
+  and dates where it has them) and "YouTube region" (`appearance.youtubeRegion`: search results and what is shown).
+  Both offer YouTube's own lists (83 languages, 111 regions), named in the viewer's language by the browser, and both
+  default to "automatic", which keeps the previous behaviour: the app's language, and the browser's region. Streams
+  are unaffected.
+
+### Changed
+
+- The search box's focus colour now runs round the search button too.
+- Setting labels are shorter: the explanations in brackets after dislike counts, saved
+  videos, the download button and sound only are gone.
+- Search suggestions join the search box as one box, the full width of the box and button, with the focus colour
+  round all of it. Up and down pick a suggestion; Enter or Tab searches for it, and Escape closes the list.
+- Search results, history and playlists are more compact: on phones they stay as rows with a small thumbnail beside
+  the title, so about six fit on the screen instead of two; on larger screens the thumbnail and title are a size
+  smaller.
+
+### Fixed
+
+- Settings: choosing the value a setting would have anyway no longer counts as changing it, so the "changed" mark and
+  the Clear button only show for real changes (and such a setting follows the admin's default if that changes later).
+  Values saved like that before are tidied away at start-up. The admin's Defaults page no longer marks every setting
+  as changed.
+- A channel in the search results no longer has an empty space where its picture would be when channel avatars are
+  off.
+- Staying signed in: the browser's cookie is now extended along with the session, so someone who uses μTube daily is
+  no longer signed out 30 days after signing in.
+- The player's time no longer turns into the time left ("-3:21") when tapped by accident.
+- Playback that breaks part way through (a failed stream request, or Android unable to restart the picture when the
+  app comes back from the background) now picks up again where it was, up to 3 times a minute, instead of stopping
+  until the page is reloaded.
+
 ## [1.2.0] - 2026-12-10
 
 ### Changed

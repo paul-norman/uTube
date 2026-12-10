@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { Glob }                   from 'bun';
 import { MESSAGES }               from '../src/i18n/catalogs.ts';
-import { LANGUAGES, languageOfTag, resolveLocale } from '../src/i18n/languages.ts';
+import { LANGUAGES, languageOfTag, resolveLocale, viewerLocale } from '../src/i18n/languages.ts';
 import { SETTINGS } from '../src/settings/schema.ts';
 import en           from '../web/app/i18n/en.json';
 
@@ -9,6 +9,9 @@ import en           from '../web/app/i18n/en.json';
 type Message = string | Record<string, string>;
 
 const english = en as Record<string, Message>;
+
+/** Settings whose choices aren't translated: languages name themselves, and the browser names YouTube's. */
+const NAMED_ELSEWHERE = new Set(['appearance.language', 'appearance.youtubeLanguage', 'appearance.youtubeRegion']);
 
 /**
  * The {placeholders} a message uses, across all its plural forms.
@@ -148,7 +151,7 @@ describe('translations', () => {
 
             if (!(`settings.group.${group}` in english)) missing.push(`settings.group.${group}`);
 
-            if (def.type !== 'enum' || def.key === 'appearance.language') continue;
+            if (def.type !== 'enum' || NAMED_ELSEWHERE.has(def.key)) continue;
 
             for (const o of def.options) {
                 if (!/^\d+$/.test(o) && !(`option.${o}` in english)) missing.push(`option.${o}`);
@@ -175,6 +178,31 @@ describe('resolveLocale', () => {
         expect(resolveLocale('auto', undefined)).toEqual({ lang: 'en', dir: 'ltr', hl: 'en', gl: 'US' });
         expect(resolveLocale('auto', 'pl')).toEqual({ lang: 'en', dir: 'ltr', hl: 'en', gl: 'US' });
         expect(resolveLocale('ko', undefined).gl).toBe('KR');
+    });
+
+    test('asks YouTube in and for what the viewer chose, else the app\'s language and the browser\'s region', () => {
+        // An English app, with Vietnamese searches from Vietnam.
+        expect(resolveLocale('en', 'en-GB', { language: 'vi', region: 'VN' })).toEqual({
+            lang: 'en',
+            dir:  'ltr',
+            hl:   'vi',
+            gl:   'VN',
+        });
+        // Only one of them chosen.
+        expect(resolveLocale('en', 'en-GB', { language: 'auto', region: 'VN' })).toMatchObject({ hl: 'en', gl: 'VN' });
+        expect(resolveLocale('en', 'en-GB', { language: 'vi', region: 'auto' })).toMatchObject({ hl: 'vi', gl: 'GB' });
+        // Anything YouTube doesn't offer is ignored.
+        expect(resolveLocale('en', 'en-GB', { language: 'xx', region: 'ZZ' })).toMatchObject({ hl: 'en', gl: 'GB' });
+    });
+
+    test('takes the YouTube settings from a viewer\'s settings', () => {
+        const values = {
+            'appearance.language':        'en',
+            'appearance.youtubeLanguage': 'vi',
+            'appearance.youtubeRegion':   'auto',
+        };
+        expect(viewerLocale(values, 'en-GB')).toEqual({ lang: 'en', dir: 'ltr', hl: 'vi', gl: 'GB' });
+        expect(viewerLocale({}, 'en-GB')).toEqual({ lang: 'en', dir: 'ltr', hl: 'en', gl: 'GB' });
     });
 
     test('gives Portugal\'s browsers Portuguese, in their own region', () => {

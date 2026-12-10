@@ -258,24 +258,57 @@ select.sb-colour {
 [dir='rtl'] .search button[type='submit'] {
     border-radius: 20px 0 0 20px !important;
 }
+/* While typing, the focus colour runs round the button too, all but the divider between box and button. */
+.search:focus-within button[type='submit'] {
+    border-top-color:    var(--link) !important;
+    border-right-color:  var(--link) !important;
+    border-bottom-color: var(--link) !important;
+}
+[dir='rtl'] .search:focus-within button[type='submit'] {
+    border-right-color: var(--line) !important;
+    border-left-color:  var(--link) !important;
+}
+/* With suggestions showing, the box, the button and the list look like one: the box and button lose their bottom
+   corners and bottom edge, and the list hangs straight below them, the full width, edged like them. */
+.search.open input {
+    border-end-start-radius: 0;
+    border-bottom-color:     transparent;
+}
+.search.open button[type='submit'] {
+    border-radius:       0 20px 0 0 !important;
+    border-bottom-color: transparent !important;
+}
+[dir='rtl'] .search.open button[type='submit'] {
+    border-radius: 20px 0 0 0 !important;
+}
 .suggestions {
     position:      absolute;
-    top:           44px;
-    inset-inline:  0 64px;
+    top:           100%;
+    inset-inline:  0;
+    z-index:       1;
     margin:        0;
-    padding:       12px 0;
+    padding:       4px 0 12px;
+    overflow:      hidden;
     list-style:    none;
-    background:    var(--menu);
-    border-radius: 12px;
-    box-shadow:    var(--shadow);
+    background:    var(--input);
+    border:        1px solid var(--line);
+    border-top:    0;
+    border-radius: 0 0 20px 20px;
+    /* Only below the list: the usual shadow would reach up over the search box. */
+    box-shadow:    0 16px 24px -12px rgb(0 0 0 / 0.3);
+}
+.search:focus-within .suggestions {
+    border-color: var(--link);
 }
 .suggestions li {
     padding:     6px 16px;
     cursor:      pointer;
     font-weight: 500;
 }
-.suggestions li:hover {
-    background: var(--hover);
+/* The picked suggestion, edge to edge (clipped to the list's rounded corners): a tint of the focus colour, clear in
+   both themes. */
+.suggestions li.on {
+    background: color-mix(in srgb, var(--link) 18%, var(--input));
 }
 .account {
     position:        relative;
@@ -561,14 +594,18 @@ main {
     gap:     16px;
 }
 .card.row .card-link {
-    flex: 0 0 min(360px, 45%);
+    flex: 0 0 min(280px, 40%);
+}
+/* No picture (a channel while channel avatars are off): no empty space where it would be. */
+.card-link:empty {
+    display: none;
 }
 .card.row .card-body {
     padding-top: 0;
 }
 .card.row .card-title {
-    font-size:   18px;
-    line-height: 26px;
+    font-size:   16px;
+    line-height: 22px;
 }
 .card.row.channel .thumb {
     aspect-ratio: auto;
@@ -599,12 +636,38 @@ main {
 .card.compact .card-meta {
     font-size: 12px;
 }
+/* Phones: rows (search results, history, playlists) stay side by side, with a small thumbnail and smaller text, so
+   several fit on the screen at once. */
 @media (max-width: 650px) {
+    .items.row {
+        gap: 12px;
+    }
     .card.row {
-        flex-direction: column;
+        gap: 10px;
     }
     .card.row .card-link {
-        flex: none;
+        flex: 0 0 min(168px, 44%);
+    }
+    .card.row .thumb {
+        border-radius: 8px;
+    }
+    .card.row .card-title {
+        font-size:   14px;
+        line-height: 20px;
+    }
+    .card.row .card-channel,
+    .card.row .card-meta {
+        font-size: 12px;
+    }
+    .card.row .card-channel .avatar {
+        display: none;
+    }
+    .card.row.channel .thumb {
+        height: 96px;
+    }
+    .card.row .thumb.round img {
+        width:  80px;
+        height: 80px;
     }
 }
 .more {

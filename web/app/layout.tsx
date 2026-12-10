@@ -132,6 +132,8 @@ function SearchBox(): JSX.Element {
     const { route, path, query }        = useLocation();
     const [text, setText]               = useState(path === '/results' ? (query.search_query ?? '') : '');
     const [suggestions, setSuggestions] = useState<string[]>([]);
+    // The suggestion picked with the arrow keys (-1: none, so Enter searches for what's typed).
+    const [active, setActive]           = useState(-1);
     const timer                         = useRef<ReturnType<typeof setTimeout>>(undefined);
     const input                         = useRef<HTMLInputElement>(null);
     // "/" jumps to the search box, as on YouTube (not while typing elsewhere).
@@ -156,8 +158,32 @@ function SearchBox(): JSX.Element {
         const v = value.trim();
 
         if (!v) return;
-        setSuggestions([]);
+        setText(v);
+        showSuggestions([]);
         route(fromYouTubeUrl(v) ?? `/results?search_query=${q(v)}`);
+    };
+    const showSuggestions = (list: string[]) => {
+        setSuggestions(list);
+        setActive(-1);
+    };
+    // Up and down move through the suggestions (round to "none" at either end), Enter or Tab searches for the one
+    // picked, and Escape closes the list.
+    const onKeyDown = (e: KeyboardEvent) => {
+        if (!suggestions.length) return;
+
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault();
+            const next = active + (e.key === 'ArrowDown' ? 1 : -1);
+
+            if (next >= suggestions.length) setActive(-1);
+            else if (next < -1) setActive(suggestions.length - 1);
+            else setActive(next);
+        } else if (e.key === 'Tab' && active >= 0) {
+            e.preventDefault();
+            go(suggestions[active]!);
+        } else if (e.key === 'Escape') {
+            showSuggestions([]);
+        }
     };
     const onInput = (v: string) => {
         setText(v);
@@ -165,31 +191,52 @@ function SearchBox(): JSX.Element {
         if (!setting('show.searchSuggestions')) return;
         clearTimeout(timer.current);
         timer.current = setTimeout(async () => {
-            setSuggestions(
+            showSuggestions(
                 v.trim().length >= 2 ? await api<string[]>(`/search/suggestions?q=${q(v.trim())}`).catch(() => []) : [],
             );
         }, 250);
     };
 
+    const open = suggestions.length > 0;
+
     return (
-        <form class="search" role="search" onSubmit={(e) => (e.preventDefault(), go(text))}>
+        <form
+            class={`search ${open ? 'open' : ''}`}
+            role="search"
+            onSubmit={(e) => (e.preventDefault(), go(active >= 0 ? suggestions[active]! : text))}
+        >
             <input
                 ref={input}
                 type="search"
                 placeholder={t('search.placeholder')}
                 value={text}
                 onInput={(e) => onInput((e.target as HTMLInputElement).value)}
-                onBlur={() => setTimeout(() => setSuggestions([]), 150)}
+                onKeyDown={onKeyDown}
+                onBlur={() => setTimeout(() => showSuggestions([]), 150)}
                 aria-label={t('search.placeholder')}
                 autocomplete="off"
+                role="combobox"
+                list={undefined}
+                aria-autocomplete="list"
+                aria-expanded={open}
+                aria-controls="search-suggestions"
+                aria-activedescendant={active >= 0 ? `search-suggestion-${active}` : undefined}
             />
             <button type="submit" aria-label={t('search.placeholder')}>
                 <Svg d="search" />
             </button>
-            {suggestions.length > 0 && (
-                <ul class="suggestions">
-                    {suggestions.map((s) => (
-                        <li key={s} onMouseDown={() => (setText(s), go(s))}>
+            {open && (
+                <ul class="suggestions" id="search-suggestions" role="listbox">
+                    {suggestions.map((s, i) => (
+                        <li
+                            key={s}
+                            id={`search-suggestion-${i}`}
+                            role="option"
+                            aria-selected={i === active}
+                            class={i === active ? 'on' : undefined}
+                            onMouseEnter={() => setActive(i)}
+                            onMouseDown={() => go(s)}
+                        >
                             {s}
                         </li>
                     ))}

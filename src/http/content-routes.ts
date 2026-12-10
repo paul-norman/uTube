@@ -6,7 +6,7 @@ import type { AccountStore } from '../accounts/store.ts';
 import type { SettingValue } from '../settings/schema.ts';
 import { StreamError }       from '../streams/types.ts';
 import { segmentsFor, type CommunityService } from '../community/community.ts';
-import { resolveLocale } from '../i18n/languages.ts';
+import { viewerLocale } from '../i18n/languages.ts';
 import {
     SEARCH_FILTERS,
     type Audience,
@@ -63,8 +63,8 @@ export function viewerSettings(c: AppContext, store: AccountStore): Settings {
 export const filterOf = (s: Settings): ContentFilter => s['filter.content'] as ContentFilter;
 
 /**
- * Who a request is for: the viewer's content filter, and the language and region to ask YouTube in (their language
- * setting, or with "auto" their browser's).
+ * Who a request is for: the viewer's content filter, and the language and region to ask YouTube in (their settings,
+ * or with "auto" their app language and their browser's region).
  *
  * @param {AppContext} c The request context
  * @param {Settings}   s The viewer's settings
@@ -72,7 +72,7 @@ export const filterOf = (s: Settings): ContentFilter => s['filter.content'] as C
  * @return {Audience}
  */
 export function audienceOf(c: AppContext, s: Settings): Audience {
-    const { hl, gl } = resolveLocale(String(s['appearance.language']), c.req.header('accept-language'));
+    const { hl, gl } = viewerLocale(s, c.req.header('accept-language'));
 
     return { filter: filterOf(s), locale: { hl, gl } };
 }

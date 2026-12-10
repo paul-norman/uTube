@@ -3,7 +3,7 @@
 //
 // Adding a setting: add an entry here. The API, validation, defaults and locks pick it up. Its label on the settings
 // page comes from the web app's translations (setting.<key>); the label here is for the API.
-import { LANGUAGES } from '../i18n/languages.ts';
+import { LANGUAGES, YOUTUBE_LANGUAGES, YOUTUBE_REGIONS } from '../i18n/languages.ts';
 
 /** A setting's value. */
 export type SettingValue = boolean | string | number;
@@ -101,6 +101,10 @@ export const SETTINGS: readonly SettingDef[] = [
     // Appearance
     choice('appearance.theme', 'Theme', ['system', 'dark', 'light'], 'system'),
     choice('appearance.language', 'Language', ['auto', ...LANGUAGES.map((l) => l.code)], 'auto'),
+    // What YouTube is asked in and for: searches, and YouTube's own titles and dates. "auto": the app's language,
+    // and the browser's region.
+    choice('appearance.youtubeLanguage', 'YouTube language', ['auto', ...YOUTUBE_LANGUAGES], 'auto'),
+    choice('appearance.youtubeRegion', 'YouTube region', ['auto', ...YOUTUBE_REGIONS], 'auto'),
 
     // What is shown (all off unless noted)
     choice('show.description', 'Video description', ['expanded', 'collapsed', 'hidden'], 'expanded'),
@@ -113,14 +117,14 @@ export const SETTINGS: readonly SettingDef[] = [
     bool('show.viewCount', 'View counts', false),
     bool('show.likeCount', 'Like counts', false),
     bool('show.subscriberCount', 'Subscriber counts', false),
-    bool('show.dislikeCount', 'Dislike counts (Return YouTube Dislike: sends the video ID to its server)', false),
+    bool('show.dislikeCount', 'Dislike counts', false),
     bool('show.related', 'Related videos', false),
     bool('show.shorts', 'Shorts', false),
     bool('show.live', 'Live streams', false),
     bool('show.chapters', 'Chapters', false),
     bool('show.searchSuggestions', 'Search suggestions (each keystroke goes to Google via the server)', false),
     bool('show.subscriptions', 'Subscriptions', false, { accountOnly: true }),
-    bool('show.library', 'Saved videos (Watch later and your own playlists)', false, { accountOnly: true }),
+    bool('show.library', 'Saved videos', false, { accountOnly: true }),
 
     // Playback
     bool('playback.autoplay', 'Start playing when a video opens', false),
@@ -142,12 +146,8 @@ export const SETTINGS: readonly SettingDef[] = [
         default: 'original',
     },
     bool('playback.captions', 'Show captions when available', false),
-    bool(
-        'playback.audioOnly',
-        'Sound only: start videos without the picture (far less data; the headphones button switches)',
-        false,
-    ),
-    bool('playback.download', 'Download button (save a video or its sound to your device)', true),
+    bool('playback.audioOnly', 'Sound only: start videos without the picture', false),
+    bool('playback.download', 'Download button', true),
 
     // Privacy (accounts only: guests never have anything recorded)
     bool('privacy.history', 'Keep a watch history', false, { accountOnly: true }),

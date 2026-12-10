@@ -42,6 +42,28 @@ export const DEFAULT_LANGUAGE: Language = LANGUAGES[0]!;
 /** Every language, by code. */
 export const LANGUAGES_BY_CODE: ReadonlyMap<string, Language> = new Map(LANGUAGES.map((l) => [l.code, l]));
 
+/**
+ * The languages YouTube offers (its `hl` codes), for the "YouTube language" setting. Taken from YouTube's own language
+ * menu (December 2026); the names are the browser's, in the viewer's language.
+ */
+export const YOUTUBE_LANGUAGES: readonly string[] = [
+    'af', 'am', 'ar', 'as', 'az', 'be', 'bg', 'bn', 'bs', 'ca', 'cs', 'da', 'de', 'el', 'en', 'en-GB', 'en-IN', 'es',
+    'es-419', 'es-US', 'et', 'eu', 'fa', 'fi', 'fil', 'fr', 'fr-CA', 'gl', 'gu', 'hi', 'hr', 'hu', 'hy', 'id', 'is',
+    'it', 'iw', 'ja', 'ka', 'kk', 'km', 'kn', 'ko', 'ky', 'lo', 'lt', 'lv', 'mk', 'ml', 'mn', 'mr', 'ms', 'my', 'ne',
+    'nl', 'no', 'or', 'pa', 'pl', 'pt', 'pt-PT', 'ro', 'ru', 'si', 'sk', 'sl', 'sq', 'sr', 'sr-Latn', 'sv', 'sw', 'ta',
+    'te', 'th', 'tr', 'uk', 'ur', 'uz', 'vi', 'zh-CN', 'zh-HK', 'zh-TW', 'zu',
+];
+
+/** The regions YouTube offers (its `gl` codes), for the "YouTube region" setting. From its menu (December 2026). */
+export const YOUTUBE_REGIONS: readonly string[] = [
+    'AE', 'AM', 'AR', 'AT', 'AU', 'AZ', 'BA', 'BD', 'BE', 'BG', 'BH', 'BO', 'BR', 'BY', 'CA', 'CH', 'CL', 'CO', 'CR',
+    'CY', 'CZ', 'DE', 'DK', 'DO', 'DZ', 'EC', 'EE', 'EG', 'ES', 'FI', 'FR', 'GB', 'GE', 'GH', 'GR', 'GT', 'HK', 'HN',
+    'HR', 'HU', 'ID', 'IE', 'IL', 'IN', 'IQ', 'IS', 'IT', 'JM', 'JO', 'JP', 'KE', 'KH', 'KR', 'KW', 'KZ', 'LA', 'LB',
+    'LI', 'LK', 'LT', 'LU', 'LV', 'LY', 'MA', 'MD', 'ME', 'MK', 'MT', 'MX', 'MY', 'NG', 'NI', 'NL', 'NO', 'NP', 'NZ',
+    'OM', 'PA', 'PE', 'PG', 'PH', 'PK', 'PL', 'PR', 'PT', 'PY', 'QA', 'RO', 'RS', 'RU', 'SA', 'SE', 'SG', 'SI', 'SK',
+    'SN', 'SV', 'TH', 'TN', 'TR', 'TW', 'TZ', 'UA', 'UG', 'US', 'UY', 'VE', 'VN', 'YE', 'ZA', 'ZW',
+];
+
 /** The language a viewer gets, and the region YouTube is asked for. */
 export interface Locale {
     /** The language's code (a key of LANGUAGES_BY_CODE). */
@@ -93,21 +115,54 @@ export function acceptedTags(header: string | undefined): string[] {
         .map((x) => x.tag);
 }
 
+/** The viewer's own choice of what to ask YouTube for, if not the automatic one. */
+export interface YouTubeChoice {
+    /** The "YouTube language" setting: "auto" (the app's language) or one of YOUTUBE_LANGUAGES. */
+    language?: string;
+    /** The "YouTube region" setting: "auto" (from the browser) or one of YOUTUBE_REGIONS. */
+    region?:   string;
+}
+
 /**
  * Works out a viewer's language and YouTube region. The language is the setting's, or with "auto" the first of the
- * browser's languages that μTube has (English if none). The region is the first one the browser names ("vi-VN" → VN),
- * or the language's usual one.
+ * browser's languages that μTube has (English if none). YouTube is asked in that language, unless the viewer chose
+ * another for YouTube; and for the region they chose, else the first one the browser names ("vi-VN" → VN), else the
+ * language's usual one.
  *
  * @param {string}             setting        The language setting: "auto" or a language code
  * @param {string | undefined} acceptLanguage The browser's Accept-Language header
+ * @param {YouTubeChoice}      [youtube={}]   The "YouTube language" and "YouTube region" settings
  *
  * @return {Locale}
  */
-export function resolveLocale(setting: string, acceptLanguage: string | undefined): Locale {
+export function resolveLocale(
+    setting: string,
+    acceptLanguage: string | undefined,
+    youtube: YouTubeChoice = {},
+): Locale {
     const tags     = acceptedTags(acceptLanguage);
     const chosen   = setting === 'auto' ? undefined : LANGUAGES_BY_CODE.get(setting);
     const language = chosen ?? tags.map(languageOfTag).find(Boolean) ?? DEFAULT_LANGUAGE;
     const region   = tags.map((t) => /^[a-z]{2,3}(?:-[A-Za-z]{4})?-([A-Za-z]{2})\b/i.exec(t)?.[1]).find(Boolean);
+    const hl       = youtube.language && YOUTUBE_LANGUAGES.includes(youtube.language) ? youtube.language : language.hl;
+    const gl       = youtube.region && YOUTUBE_REGIONS.includes(youtube.region)
+        ? youtube.region
+        : (region?.toUpperCase() ?? language.gl);
 
-    return { lang: language.code, dir: language.dir, hl: language.hl, gl: region?.toUpperCase() ?? language.gl };
+    return { lang: language.code, dir: language.dir, hl, gl };
+}
+
+/**
+ * A viewer's locale from their settings and browser: the app's language and what to ask YouTube for.
+ *
+ * @param {Readonly<Record<string, unknown>>} values         The viewer's settings
+ * @param {string | undefined}                acceptLanguage The browser's Accept-Language header
+ *
+ * @return {Locale}
+ */
+export function viewerLocale(values: Readonly<Record<string, unknown>>, acceptLanguage: string | undefined): Locale {
+    return resolveLocale(String(values['appearance.language'] ?? 'auto'), acceptLanguage, {
+        language: String(values['appearance.youtubeLanguage'] ?? 'auto'),
+        region:   String(values['appearance.youtubeRegion'] ?? 'auto'),
+    });
 }

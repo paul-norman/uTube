@@ -4,7 +4,7 @@ import type { JSX }                      from 'preact';
 import { useEffect, useState }           from 'preact/hooks';
 import { LANGUAGES_BY_CODE }             from '../../src/i18n/languages.ts';
 import type { SettingDef, SettingValue } from './api.ts';
-import { hasMessage, t }                 from './i18n.ts';
+import { hasMessage, locale, t }         from './i18n.ts';
 import { SB_COLOURS, Toggle }            from './ui.tsx';
 
 /**
@@ -33,9 +33,46 @@ const groupLabel = (group: string): string => {
     return hasMessage(key) ? t(key) : group;
 };
 
+/** The settings whose choices are YouTube's languages or regions, named by the browser rather than translated. */
+const YOUTUBE_CHOICES: Readonly<Record<string, 'language' | 'region'>> = {
+    'appearance.youtubeLanguage': 'language',
+    'appearance.youtubeRegion':   'region',
+};
+
+/** The browser's names for languages and regions, per language of the app. */
+const displayNames = new Map<string, Intl.DisplayNames | null>();
+
 /**
- * How a choice is shown: qualities get a "p", languages their own name, and the rest come from the option.<choice>
- * messages.
+ * A YouTube language or region's name in the app's language ("vi" → "Vietnamese", "VN" → "Vietnam"), from the
+ * browser; the code itself if the browser doesn't know it.
+ *
+ * @param {'language' | 'region'} type A language (YouTube's `hl`) or a region (its `gl`)
+ * @param {string}                code Its code
+ *
+ * @return {string}
+ */
+function youtubeName(type: 'language' | 'region', code: string): string {
+    const key = `${locale()}:${type}`;
+
+    if (!displayNames.has(key)) {
+        try {
+            displayNames.set(key, new Intl.DisplayNames([locale()], { type }));
+        } catch {
+            displayNames.set(key, null);
+        }
+    }
+
+    try {
+        // YouTube still calls Hebrew by its old code.
+        return displayNames.get(key)?.of(code === 'iw' ? 'he' : code) ?? code;
+    } catch {
+        return code;
+    }
+}
+
+/**
+ * How a choice is shown: qualities get a "p", languages their own name, YouTube's languages and regions the browser's
+ * name for them, and the rest come from the option.<choice> messages.
  *
  * @param {string} key The setting's key
  * @param {string} o   The choice
@@ -46,9 +83,35 @@ const optionLabel = (key: string, o: string): string => {
     if (key === 'playback.quality' && /^\d+$/.test(o)) return t('option.quality', { height: o });
 
     if (key === 'appearance.language') return LANGUAGES_BY_CODE.get(o)?.name ?? t('option.language.auto');
+    const youtube = YOUTUBE_CHOICES[key];
+
+    if (youtube) {
+        if (o !== 'auto') return youtubeName(youtube, o);
+
+        return youtube === 'language' ? t('option.youtubeLanguage.auto') : t('option.youtubeRegion.auto');
+    }
     const msg = `option.${o}`;
 
     return hasMessage(msg) ? t(msg) : o;
+};
+
+/**
+ * A setting's choices in the order they're offered: as the schema lists them, except YouTube's languages and regions,
+ * which are sorted by their names in the app's language (after "automatic").
+ *
+ * @param {SettingDef} def The setting
+ *
+ * @return {readonly string[]}
+ */
+const optionsOf = (def: SettingDef): readonly string[] => {
+    const options = def.options ?? [];
+
+    if (!YOUTUBE_CHOICES[def.key]) return options;
+    const names = new Map(options.map((o) => [o, optionLabel(def.key, o)]));
+
+    return [...options].sort((a, b) =>
+        a === 'auto' ? -1 : b === 'auto' ? 1 : names.get(a)!.localeCompare(names.get(b)!, locale()),
+    );
 };
 
 /** A setting's value on one form, and whether and why it can't be changed there. */
@@ -102,7 +165,7 @@ export function SettingField({ def, state, onChange, onClear }: SettingFieldProp
                 disabled={disabled}
                 onChange={(e) => onChange((e.target as HTMLSelectElement).value)}
             >
-                {def.options!.map((o) => (
+                {optionsOf(def).map((o) => (
                     <option key={o} value={o}>
                         {optionLabel(def.key, o)}
                     </option>
