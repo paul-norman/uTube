@@ -17,9 +17,18 @@ beforeAll(async () => {
     await compile(`${windows ? 'windows' : process.platform}-${process.arch}`, out, false);
 }, 120_000);
 
-afterAll(() => {
-    // Windows may hold on to the exe and its files for a moment after it exits.
-    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+afterAll(async () => {
+    // Windows can hold on to the exe for a while after it exits (a virus scanner, say): a temporary folder left
+    // behind does no harm, so this tries for a few seconds and then lets it be.
+    for (let i = 0; i < 10; i++) {
+        try {
+            fs.rmSync(dir, { recursive: true, force: true });
+
+            return;
+        } catch {
+            await Bun.sleep(500);
+        }
+    }
 });
 
 test('the compiled binary starts both workers, and needs nothing from the build machine', async () => {
@@ -71,7 +80,7 @@ test.skipIf(!windows)(
 
             const log = path.join(appData, 'uTube', 'logs', 'utube.log');
 
-            // (The file leaves out URLs, as it does whatever could say what was watched: /healthz above proved the port.)
+            // The file leaves out URLs, as it does whatever could say what was watched: /healthz proved the port.
             expect(fs.readFileSync(log, 'utf8')).toContain(' listening ');
 
             // A second start finds the first by its tray window, asks it to open the browser, and leaves at once.
