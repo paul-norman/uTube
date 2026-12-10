@@ -218,6 +218,7 @@ export class Downloads {
         }
 
         this.running++;
+
         let released = false;
         const release = () => {
             if (!released) {

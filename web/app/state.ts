@@ -111,6 +111,7 @@ export async function loadMe(): Promise<void> {
     }
 
     applyTheme();
+
     const locale = me.value?.locale ?? resolveLocale('auto', navigator.languages.join(','));
 
     if (shownLanguage === locale.lang) {

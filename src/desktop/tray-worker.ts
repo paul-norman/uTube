@@ -227,6 +227,7 @@ function run(init: TrayInit): void {
         // Without the foreground, the menu wouldn't close when clicking elsewhere; WM_NULL after it is the documented
         // companion to that.
         U.SetForegroundWindow(hwnd as never);
+
         const chosen = U.TrackPopupMenu(
             m,
             TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON,

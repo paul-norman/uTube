@@ -151,6 +151,7 @@ export class SubscriptionService {
         }
 
         this.checkLimit(userId, 1);
+
         const known = this.db.query('SELECT last_ok_at FROM channels WHERE id = ?').get(channelId) as {
             last_ok_at: number | null;
         } | null;
@@ -211,6 +212,7 @@ export class SubscriptionService {
         const fresh = channels.filter((c) => !this.isSubscribed(userId, c.id));
 
         this.checkLimit(userId, fresh.length);
+
         const now = Date.now();
         const queued = (
             this.db.query('SELECT count(*) AS n FROM channels WHERE last_ok_at IS NULL').get() as { n: number }

@@ -16,6 +16,7 @@ import {
 
 test('recent problems keep warnings and errors without what was watched', () => {
     setLogLevel('error'); // keep the test output quiet; problems are kept whatever the level
+
     const log = logger('test');
 
     log.info('not a problem', { videoId: 'dQw4w9WgXcQ' });
@@ -24,6 +25,7 @@ test('recent problems keep warnings and errors without what was watched', () => 
         why:     'HTTP 403 at https://rr3---sn-x.googlevideo.com/videoplayback?id=abc&n=xyz',
     });
     log.error('could not load dQw4w9WgXcQ details', { minutes: 15 });
+
     const [newest, older] = recentProblems();
 
     setLogLevel('info');
@@ -67,6 +69,7 @@ describe('the log file', () => {
         setLogLevel('error');
         setLogFile(file, false, 400);
         log.error('could not load dQw4w9WgXcQ details', { videoId: 'dQw4w9WgXcQ', status: 502 });
+
         let text = fs.readFileSync(file, 'utf8');
 
         expect(text).toContain('ERROR [test] could not load … details status=502');
@@ -95,6 +98,7 @@ describe('the log file', () => {
 
         keepProblemsIn(problemStore(first));
         setLogLevel('error');
+
         const log = logger('test');
 
         for (let i = 0; i < 60; i++) {

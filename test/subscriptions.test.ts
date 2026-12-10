@@ -211,6 +211,7 @@ describe('subscription service', () => {
 
         expect(r).toEqual({ added: 2, alreadySubscribed: 0 });
         expect(fetched).toEqual([]);
+
         const times = db.query('SELECT next_fetch_at AS t FROM channels ORDER BY t').all() as Array<{ t: number }>;
 
         expect(times[1]!.t - times[0]!.t).toBe(15_000);
@@ -227,6 +228,7 @@ describe('subscription service', () => {
         db.run('UPDATE channels SET next_fetch_at = 0');
         fail(true);
         await subs.tick();
+
         const c = db.query('SELECT failures, next_fetch_at FROM channels WHERE id = ?').get(A) as {
             failures:      number;
             next_fetch_at: number;

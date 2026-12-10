@@ -37,6 +37,7 @@ export interface InstanceConfig {
     /** ...but only from the local network (private addresses). */
     guestsLanOnly: boolean;
 }
+
 const INSTANCE_DEFAULTS: InstanceConfig = { guestsEnabled: true, guestsLanOnly: true };
 
 /** A session or device token that was found, and whose it is. */
@@ -59,6 +60,7 @@ export const CHILD_LOCKS: Readonly<Record<string, SettingValue>> = {
 
 /** How long a browser stays signed in without being used. */
 export const WEB_SESSION_DAYS = 30;
+
 const DAY            = 86_400_000;
 /** last_used_at is only written when it is this stale, to spare the disk. */
 const TOUCH_INTERVAL = 10 * 60_000;
@@ -390,6 +392,7 @@ export class AccountStore {
      */
     async setPassword(id: number, password: string): Promise<void> {
         checkPassword(password);
+
         const hash = await Bun.password.hash(password, { algorithm: 'argon2id' });
 
         this.db.run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [hash, Date.now(), id]);

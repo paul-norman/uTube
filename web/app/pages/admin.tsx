@@ -106,6 +106,7 @@ function Users({ schema }: { schema: SettingDef[] }): JSX.Element {
     };
     const create = (e: Event) => {
         e.preventDefault();
+
         const form = e.target as HTMLFormElement;
         const f    = new FormData(form);
 
@@ -172,6 +173,7 @@ function Users({ schema }: { schema: SettingDef[] }): JSX.Element {
                                     class="inline-form"
                                     onSubmit={(e) => {
                                         e.preventDefault();
+
                                         const pw = new FormData(e.target as HTMLFormElement).get('password');
 
                                         void act(

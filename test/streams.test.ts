@@ -263,6 +263,7 @@ describe('captions', () => {
                 url:   'https://www.youtube.com/api/timedtext?v=x',
             },
         ]);
+
         const raw = captionTracks({
             captions: {
                 playerCaptionsTracklistRenderer: {

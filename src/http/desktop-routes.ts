@@ -24,6 +24,7 @@ export function createDesktopRoutes(desktop: DesktopControl): Hono<AppEnv> {
 
     api.patch('/admin/server', async (c) => {
         requireAdmin(c);
+
         let body: unknown;
 
         try {

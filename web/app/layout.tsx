@@ -202,6 +202,7 @@ function SearchBox(): JSX.Element {
 
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
+
             const next = active + (e.key === 'ArrowDown' ? 1 : -1);
 
             if (next >= suggestions.length) {

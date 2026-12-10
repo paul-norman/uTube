@@ -61,6 +61,7 @@ function usePlayer(
     const endedRef = useRef(onEnded);
 
     endedRef.current = onEnded;
+
     const [error, setError] = useState<string>();
     const loadedId          = useRef('');
 
@@ -106,6 +107,7 @@ function usePlayer(
         };
 
         player.addEventListener('ratechange', onRate);
+
         const ended = () => endedRef.current();
 
         videoEl.addEventListener('ended', ended);
@@ -133,10 +135,12 @@ function usePlayer(
         const carryOn    = switching ? { at: videoEl.currentTime, playing: !videoEl.paused } : undefined;
 
         loadedId.current = video.id;
+
         const autoStart = startNextAutomatically || !!carryOn?.playing;
 
         startNextAutomatically = false;
         setError(undefined);
+
         const cleanups: Array<() => void> = [];
 
         let cancelled = false;
@@ -321,6 +325,7 @@ function selfHeal(
 
         recent.push(now);
         healing     = true;
+
         const at    = videoEl.currentTime;
         const rate  = player.getPlaybackRate();
         const again = wanted;
@@ -423,6 +428,7 @@ function mediaSession(videoEl: HTMLVideoElement, v: Video): () => void {
             ? [{ src: new URL(v.thumbnail, location.href).href, sizes: '480x360', type: 'image/jpeg' }]
             : [],
     });
+
     const handlers: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
         ['play', () => void videoEl.play().catch(() => {})],
         ['pause', () => videoEl.pause()],
@@ -792,6 +798,7 @@ function markSegments(box: HTMLElement, segs: Segment[], duration: number): () =
     const bar = box.querySelector('.shaka-seek-bar')?.parentElement;
 
     bar?.querySelector('.utube-sb-markers')?.remove();
+
     const shown = segs.filter(
         (x) =>
             x.start !== undefined &&
@@ -1225,6 +1232,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
             window.scrollTo(0, 0);
         }
     }, [video.id]);
+
     // The picture's shape (width / height): YouTube's, then the video's own once it loads (live streams only have
     // that).
     const [shape, setShape] = useState(video.aspect);
@@ -1450,6 +1458,7 @@ function MiniControls({ el, onExpand, onClose }: MiniControlsProps): JSX.Element
 
         return () => (v.removeEventListener('play', on), v.removeEventListener('pause', on));
     }, []);
+
     const toggle = () => {
         const v = el.current;
 
@@ -1637,6 +1646,7 @@ function usePlaylist(list: string | undefined, videoId: string): PlaylistState {
             stop = true;
         };
     }, [list, videoId]);
+
     const index = data ? data.items.findIndex((it) => it.id === videoId) : -1;
 
     return {
@@ -1935,6 +1945,7 @@ export function SubscribeButton({ channelId }: { channelId: string }): JSX.Eleme
             () => setState(null),
         );
     }, [channelId]);
+
     const toggle = async () => {
         setBusy(true);
 

@@ -321,6 +321,7 @@ function readTrack(init: Uint8Array, trackId: number): Track {
     const idAt  = tkhd.start + 12 + (tWide ? 16 : 8);
 
     tdv.setUint32(idAt, trackId);
+
     const durAt         = idAt + 8;
     const trackDuration = rescale(getVar(tdv, durAt, tWide));
 
@@ -351,6 +352,7 @@ function readTrack(init: Uint8Array, trackId: number): Track {
     const trex = bytesOf(init, trexBox).slice();
 
     view(trex).setUint32(12, trackId);
+
     const mvhdDuration = rescale(getVar(mdv, 8 + 4 + (mWide ? 16 : 8) + 4, mWide));
 
     return { trak, trex, mvhd, timescale, durationMs: Math.max(trackDuration, mvhdDuration) };
@@ -395,6 +397,7 @@ function header(tracks: Track[], audioOnly: boolean): Uint8Array {
 
     mehd[0] = 1;
     view(mehd).setBigUint64(4, BigInt(Math.round(duration)));
+
     const mvex = box('mvex', box('mehd', mehd), ...tracks.map((t) => t.trex));
 
     return concat([box('ftyp', ftyp), box('moov', mvhd, mvex, ...tracks.map((t) => t.trak))]);
@@ -563,6 +566,7 @@ export async function joinMp4(inputs: JoinInput[], { audioOnly = false } = {}): 
 
         async function* all(): AsyncGenerator<Uint8Array> {
             yield head;
+
             let sequence = 0;
             const next   = await Promise.all(iters.map((it) => it.next()));
 
@@ -592,6 +596,7 @@ export async function joinMp4(inputs: JoinInput[], { audioOnly = false } = {}): 
                 next[pick] = await iters[pick]!.next();
             }
         }
+
         const it = all();
         const body = new ReadableStream<Uint8Array>({
             async pull(controller) {

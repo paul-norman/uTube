@@ -326,6 +326,7 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
     }
 
     document.title = `${playlistName(data)} - μTube`;
+
     const list = `my-${data.watchLater ? 'watch-later' : data.id}`;
 
     const remove = async (videoId: string) => {
@@ -342,6 +343,7 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
 
         next.splice(to, 0, it!);
         setItems(next);
+
         const before = next[to + 1]?.id;
 
         await api(`/me/playlists/${data.id}/items/${it!.id}`, { method: 'PATCH', body: before ? { before } : {} });

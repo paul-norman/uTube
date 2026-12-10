@@ -374,6 +374,7 @@ export class SabrVideo {
 
         if (status !== 'OK') {
             stats.sabr.failed++;
+
             const age = /\bage\b/i.test(reason) || status.startsWith('AGE_');
 
             throw new StreamError(
@@ -441,6 +442,7 @@ export class SabrVideo {
 
         stats.sabr.resolved++;
         log.info('resolved', { videoId, formats: formats.length, generation });
+
         const dir = path.join(deps.cacheDir, `${videoId}-${Date.now().toString(36)}`);
 
         return new SabrVideo(deps, set, yt, streaming, sabrFormats, byKey, dir, generation);
@@ -480,6 +482,7 @@ export class SabrVideo {
                     }
 
                     await this.waitFor(fmt, file, pos, Math.min(end, pos + RESPONSE_SLICE - 1), signal);
+
                     const until = Math.min(end, file.ranges.coveredUntil(pos), pos + RESPONSE_SLICE - 1);
                     const chunk = file.read(pos, until);
 
@@ -887,6 +890,7 @@ export class SabrVideo {
                 onMintPoToken: async () => (await this.videoToken(generation)).bytes,
                 onReloadPlayerResponse: async (context) => {
                     log.info('YouTube asked for a fresh player response', { videoId });
+
                     const r = await sabrPlayerRequest(this.yt, this.deps.minters, generation, videoId, context);
 
                     if (!r.url || !r.ustreamer) {
@@ -1087,6 +1091,7 @@ export class SabrVideo {
         }
 
         f.stopped = true;
+
         const message = err instanceof Error ? err.message : String(err);
 
         if (err instanceof StreamError && err.fatal) {

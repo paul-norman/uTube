@@ -144,6 +144,7 @@ async function init(): Promise<void> {
         { integrityToken, estimatedTtlSecs, mintRefreshThreshold, websafeFallbackToken },
         signals,
     );
+
     const visitorData: string = ytcfg.VISITOR_DATA ?? ytcfg.INNERTUBE_CONTEXT?.client?.visitorData ?? '';
 
     if (!visitorData) {

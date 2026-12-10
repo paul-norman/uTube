@@ -103,6 +103,7 @@ describe('saved videos', () => {
         expect(lib.addMany(p, [{ videoId: 'ebeNeQFUMa0' }, { videoId: 'deletedvid1' }, { videoId: 'not an id' }])).toBe(
             2,
         );
+
         const filler = new TitleFiller(lib, async (id) => {
             if (id === 'deletedvid1') {
                 throw new Error('This video is unavailable');

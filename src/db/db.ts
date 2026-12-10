@@ -225,6 +225,7 @@ export function backupBeforeUpgrade(db: Database, file: string, schema: number):
     }
 
     log.info('copied the database before upgrading it', { to: target, schema, upgradingTo: MIGRATIONS.length });
+
     const prefix = `${path.basename(file, '.db')}-schema`;
     const old = fs
         .readdirSync(dir)

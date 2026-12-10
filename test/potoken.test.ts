@@ -33,6 +33,7 @@ function fakeBackend(itLengths: number[] = []): { backend: MinterBackend; opened
             const rec = { fresh, closed: false, gone: false };
 
             opened.push(rec);
+
             const n = opened.length;
             const minter: OpenedMinter = {
                 visitorData: `visitor-${n}`,
@@ -82,6 +83,7 @@ describe('MinterManager with a backend', () => {
 
         await m.acquire();
         m.reportVerdict(1, '3');
+
         const next = await m.acquire();
 
         expect(next.generation).toBe(2);
@@ -99,6 +101,7 @@ describe('MinterManager with a backend', () => {
         opened[0]!.gone = true;
         await expect(m.mintFor(1, 'abc')).rejects.toBeInstanceOf(StreamError);
         expect(m.status()).toMatchObject({ state: 'failed', rejectionsInARow: 0 });
+
         const next = await m.acquire();
 
         expect(next.generation).toBe(2);
@@ -167,6 +170,7 @@ describe('ServiceBackend', () => {
     });
 
     afterAll(() => server.stop(true));
+
     const base = `http://127.0.0.1:${server.port}/`;
 
     test('opens, mints, lists and closes, sending the token', async () => {
@@ -174,6 +178,7 @@ describe('ServiceBackend', () => {
         const m       = await backend.open({ fresh: true });
 
         expect(m).toMatchObject({ visitorData: 'Cgt2aXNpdG9y', ttlSecs: 43_200, itLength: 84 });
+
         const t = await m.mint('dQw4w9WgXcQ');
 
         expect([...t.bytes]).toEqual([1, 2, 3, 255, 239]);
@@ -212,6 +217,7 @@ describe('options', () => {
             potokenService:      'http://127.0.0.1:3000',
             potokenServiceToken: 'tok',
         });
+
         const d = loadConfig([], {});
 
         expect(d.sourceOrder).toBe('direct-first');
@@ -269,6 +275,7 @@ describe('source order', () => {
         expect((await ok.svc.streamSet('abcdefghijk', 'auto')).source).toBe('sabr');
         expect(ok.calls).toEqual(['sabr']);
         ok.svc.close();
+
         const failing = service('sabr-first', true);
 
         expect((await failing.svc.streamSet('abcdefghijk', 'auto')).source).toBe('plain');

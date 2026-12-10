@@ -332,6 +332,7 @@ export class MinterManager {
         m.state = 'bad';
         stats.potoken.mintersBad++;
         this.consecutiveRejections++;
+
         const cooldown =
             REJECTION_COOLDOWNS_MS[Math.min(this.consecutiveRejections - 1, REJECTION_COOLDOWNS_MS.length - 1)]!;
 
@@ -388,6 +389,7 @@ export class MinterManager {
         }
 
         this.creations.push(Date.now());
+
         const generation = ++this.generation;
         const fresh      = old?.state === 'bad'; // rejected: a new visitor identity, if the backend can
 

@@ -87,6 +87,7 @@ let file: LogFile | undefined;
  */
 export function setLogFile(target: string, full: boolean, maxBytes = FILE_MAX_BYTES): void {
     fs.mkdirSync(path.dirname(target), { recursive: true });
+
     const fd = fs.openSync(target, 'a', 0o600);
 
     if (file) {

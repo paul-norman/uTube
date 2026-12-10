@@ -194,6 +194,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
 
         setup.code = null;
         log.info('first admin account created', { userId: user.id });
+
         const { token } = store.createSession(user.id, 'web');
 
         setSessionCookie(c, token);
@@ -223,6 +224,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
         }
 
         limiter.clear(`user:${username}`);
+
         const { token } = store.createSession(user.id, 'web');
 
         setSessionCookie(c, token);
@@ -347,6 +349,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
 
     api.post('/admin/users', async (c) => {
         requireAdmin(c);
+
         const b = await body(c);
         const user = await store.createUser({
             username:    str(b.username, 'username'),
@@ -362,6 +365,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
 
     api.patch('/admin/users/:id', async (c) => {
         requireAdmin(c);
+
         const b = await body(c);
         const user = store.updateUser(idParam(c), {
             displayName: typeof b.displayName === 'string' ? b.displayName : undefined,
@@ -383,6 +387,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
 
     api.post('/admin/users/:id/password', async (c) => {
         requireAdmin(c);
+
         const id = idParam(c);
 
         if (!store.getUser(id)) {
@@ -397,6 +402,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
 
     api.get('/admin/users/:id/settings', (c) => {
         requireAdmin(c);
+
         const id = idParam(c);
 
         if (!store.getUser(id)) {
@@ -414,6 +420,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
 
     api.patch('/admin/users/:id/locks', async (c) => {
         requireAdmin(c);
+
         const id    = idParam(c);
         const locks = store.updateLocks({ kind: 'user', userId: id }, await body(c));
 

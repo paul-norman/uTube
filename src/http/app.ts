@@ -136,6 +136,7 @@ export function createApp({
     app.get('/healthz', (c) => c.json({ app: APP_NAME, version: VERSION, status: 'ok' }));
 
     app.use('/api/*', viewerMiddleware(store), csrfMiddleware());
+
     const smallBodies = bodyLimit({
         maxSize: 256 * 1024,
         onError: (c) => c.json({ error: 'request body too large' }, 413),
@@ -169,9 +170,11 @@ export function createApp({
     /** A caption track as WebVTT; fetched from YouTube only when a viewer turns captions on. */
     app.get('/api/v0/captions/:videoId/:track{[0-9]+\\.vtt}', async (c) => {
         requireViewer(c);
+
         const videoId = videoIdParam(c);
 
         await checkPlayable(c, videoId);
+
         const set   = await service.streamSet(videoId, 'auto'); // the cached set: no request to YouTube
         const id    = Number(c.req.param('track')!.replace('.vtt', ''));
         const track = set.captions?.find((t) => t.id === id);
@@ -264,9 +267,11 @@ export function createApp({
 
     app.get('/api/v0/manifest/:videoId', async (c) => {
         requireViewer(c);
+
         const videoId = videoIdParam(c);
 
         await checkPlayable(c, videoId);
+
         const choice = (c.req.query('source') ?? 'auto') as SourceChoice;
 
         if (!['auto', 'plain', 'sabr'].includes(choice)) {
@@ -283,6 +288,7 @@ export function createApp({
             client: full.client,
             ms:     Date.now() - started,
         });
+
         // ?audio=1: sound only, so no video is fetched from YouTube at all.
         const set =
             c.req.query('audio') === '1' ? { ...full, formats: full.formats.filter((f) => f.kind === 'audio') } : full;
@@ -303,9 +309,11 @@ export function createApp({
 
     app.on(['GET', 'HEAD'], '/api/v0/stream/:videoId/:source/:key', async (c) => {
         requireViewer(c);
+
         const videoId = videoIdParam(c);
 
         await checkPlayable(c, videoId);
+
         const source = c.req.param('source') as SourceName;
 
         if (source !== 'plain' && source !== 'sabr') {
@@ -364,6 +372,7 @@ export function createApp({
     /** The admin status page: a summary in counts. */
     app.get('/api/v1/admin/status', (c) => {
         requireAdmin(c);
+
         const streams  = service.status();
         const sabr     = streams.sabr;
         const fetchers = sabr.reduce((n, v) => n + v.fetchers.filter((f) => f && !f.stopped && !f.done).length, 0);

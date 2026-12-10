@@ -34,6 +34,7 @@ interface Session {
     stallStarted?: number;
     reloads:       number;
 }
+
 let session: Session | undefined;
 
 /**
@@ -113,6 +114,7 @@ if (!shaka.Player.isBrowserSupported()) {
 const player = new shaka.Player();
 
 await player.attach(videoEl);
+
 const ui = new shaka.ui.Overlay(player, playerEl, videoEl);
 
 ui.configure({
@@ -194,6 +196,7 @@ async function handleError(error: any): Promise<void> {
     // Self-heal: reload the manifest at the current position. With source=auto the server has
     // marked a failing plain source broken, so this comes back over SABR.
     session.reloads++;
+
     const at = videoEl.currentTime;
 
     event(`reloading manifest at ${at.toFixed(1)}s (reload ${session.reloads})`);
@@ -247,6 +250,7 @@ async function load(videoId: string, source: string, startTime = 0, isReload = f
 
 form.addEventListener('submit', (e) => {
     e.preventDefault();
+
     const id = parseVideoId(videoInput.value);
 
     if (!id) {
@@ -337,6 +341,7 @@ if (params.get('source')) {
 
 if (params.get('v')) {
     videoInput.value = params.get('v')!;
+
     const id = parseVideoId(videoInput.value);
 
     if (id) {

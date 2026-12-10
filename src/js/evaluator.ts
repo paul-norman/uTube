@@ -73,6 +73,7 @@ function resetWorker(): void {
  */
 export function evaluate(code: string): Promise<unknown> {
     stats.jsEval.runs++;
+
     const id = ++nextId;
 
     return new Promise((resolve, reject) => {

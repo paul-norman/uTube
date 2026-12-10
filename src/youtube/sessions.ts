@@ -15,6 +15,7 @@ import { ytFetch } from '../net.ts';
 import { stats }   from '../stats.ts';
 
 Log.setLevel(Log.Level.NONE);
+
 const log = logger('innertube');
 
 /** A language and region to ask YouTube for: its `hl` and `gl` codes. */

@@ -149,22 +149,26 @@ describe('joining video and audio', () => {
         const out = new Uint8Array(await new Response(joined.body).arrayBuffer());
 
         expect(out.length).toBe(joined.length);
+
         const dv    = new DataView(out.buffer);
         const boxes = topBoxes(out);
 
         expect(boxes.map((b) => b.type)).toEqual(['ftyp', 'moov', ...Array(5).fill(['moof', 'mdat']).flat()]);
         // The mdat payloads in time order: v0 a0 v2 a3 v4 (video first on a tie)
         expect(boxes.filter((b) => b.type === 'mdat').map((b) => out[b.at + 8])).toEqual([1, 9, 2, 8, 3]);
+
         // Each moof: fragment number counts up; track ID is 1 for video, 2 for audio
         const moofs = boxes.filter((b) => b.type === 'moof');
 
         expect(moofs.map((m) => dv.getUint32(m.at + 20))).toEqual([1, 2, 3, 4, 5]);
         expect(moofs.map((m) => dv.getUint32(m.at + 24 + 8 + 12))).toEqual([1, 2, 1, 2, 1]);
+
         // The movie: 6 s in milliseconds, next track ID 3, two traks
         const moov = boxes[1]!;
 
         expect(dv.getUint32(moov.at + 8 + 20)).toBe(1000);
         expect(dv.getUint32(moov.at + 8 + 24)).toBe(6000);
+
         const text = new TextDecoder('latin1').decode(out.subarray(moov.at, moov.at + moov.size));
 
         expect(text.split('trak').length - 1).toBe(2);

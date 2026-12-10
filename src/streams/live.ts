@@ -384,6 +384,7 @@ export class LiveService {
 
                 if (res.ok) {
                     stats.live.playlists++;
+
                     const p: Playlist = {
                         ...rewriteMedia(await res.text(), n, stream.audio.has(n) ? 'aac' : 'ts'),
                         fetchedAt: Date.now(),

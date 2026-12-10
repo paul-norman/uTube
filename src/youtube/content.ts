@@ -485,6 +485,7 @@ export class ContentService {
             const webPlay = !fatal && (web?.status === 'OK' || /reload/i.test(String(web?.reason ?? '')));
 
             log.info(webPlay ? 'plain clients refused; SABR may play it' : 'not playable', { videoId, error: err });
+
             const d = this.fromBasicInfo(videoId, info, webPlay);
 
             return webPlay ? d : { ...d, reason: d.upcoming ? d.reason : reason };
@@ -585,6 +586,7 @@ export class ContentService {
             const out: Partial<VideoDetails> = {};
 
             out.published = text(primary?.published);
+
             const views = primary?.view_count?.original_view_count;
 
             if (typeof views === 'number' && views > 0) {

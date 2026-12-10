@@ -477,6 +477,7 @@ export function createContentRoutes(
 
     api.get('/img/dearrow/:id/:time', async (c) => {
         requireViewer(c);
+
         const id   = c.req.param('id');
         const time = Number(c.req.param('time'));
 
@@ -498,6 +499,7 @@ export function createContentRoutes(
 
     api.get('/img/:host{ytimg|yt3}/*', async (c) => {
         requireViewer(c);
+
         const host = c.req.param('host') as ImageHost;
         const url  = new URL(c.req.url);
         const rest = url.pathname.slice(url.pathname.indexOf(`/img/${host}`) + `/img/${host}`.length) + url.search;

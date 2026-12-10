@@ -94,6 +94,7 @@ describe('the live service', () => {
 
             return new Response('', { status: 404 });
         }) as typeof fetch;
+
         let resolves = 0;
         const live = new LiveService(
             async () => (
@@ -104,6 +105,7 @@ describe('the live service', () => {
 
         try {
             expect(await live.master('abcdefghijk')).toContain('1.m3u8');
+
             const [a, b] = await Promise.all([live.playlist('abcdefghijk', 1), live.playlist('abcdefghijk', 1)]);
 
             expect(a).toBe(b);

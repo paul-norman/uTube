@@ -165,6 +165,7 @@ export class CaptionService {
             }
 
             url.searchParams.set('fmt', 'json3');
+
             const res = await ytFetch(url.toString(), { signal: AbortSignal.timeout(15_000) });
 
             if (!res.ok) {

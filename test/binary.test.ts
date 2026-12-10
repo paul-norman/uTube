@@ -66,6 +66,7 @@ test.skipIf(!windows)(
             }
 
             expect(answered).toBe(true);
+
             const log = path.join(appData, 'uTube', 'logs', 'utube.log');
 
             expect(fs.readFileSync(log, 'utf8')).toContain(`listening url=http://127.0.0.1:${port}/`);

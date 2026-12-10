@@ -25,11 +25,13 @@ type Check = () => Promise<string>;
  */
 export async function doctor(config: Config): Promise<number> {
     console.log(`${APP_NAME} ${VERSION} doctor (${process.platform}-${process.arch}, Bun ${Bun.version})\n`);
+
     const checks: Array<[string, Check]> = [
         [
             'data directory is writable',
             async () => {
                 fs.mkdirSync(config.dataDir, { recursive: true });
+
                 const probe = path.join(config.dataDir, `.doctor-${process.pid}`);
 
                 fs.writeFileSync(probe, 'ok');
@@ -87,6 +89,7 @@ export async function doctor(config: Config): Promise<number> {
             'YouTube issues a visitor session',
             async () => {
                 Log.setLevel(Log.Level.NONE);
+
                 const yt = await Innertube.create({
                     retrieve_player:          false,
                     generate_session_locally: false,

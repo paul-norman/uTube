@@ -11,6 +11,7 @@ export const MAX_PLAYLISTS = 500;
 
 /** The most videos one playlist may hold. */
 export const MAX_ITEMS = 5000;
+
 const PAGE = 100;
 
 /** The name of every account's built-in playlist. */
@@ -247,6 +248,7 @@ export class LibraryStore {
      */
     items(userId: number, id: number, cursor?: string): { items: PlaylistItem[]; next?: string } {
         this.get(userId, id);
+
         const offset = Math.max(0, Number(cursor) || 0);
         const rows = this.db
             .query(
@@ -341,6 +343,7 @@ export class LibraryStore {
      */
     move(userId: number, id: number, videoId: string, before?: string): void {
         this.get(userId, id);
+
         const pos = (v: string) =>
             (
                 this.db

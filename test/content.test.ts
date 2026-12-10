@@ -70,6 +70,7 @@ describe('normalize', () => {
         ]);
 
         expect(items.map((i) => i.id)).toEqual(['ebeNeQFUMa0', 'aaaaaaaaaaa', 'k_1DDTpDe0I']);
+
         const [v, s, l] = items as any[];
 
         expect(v).toMatchObject({

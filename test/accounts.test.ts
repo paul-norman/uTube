@@ -155,6 +155,7 @@ describe('first-run setup', () => {
                 })
             ).status,
         ).toBe(403);
+
         const ok = await c.call('POST', '/api/v1/setup', {
             setupCode: CODE.toLowerCase(),
             username:  'admin',
@@ -182,6 +183,7 @@ describe('sign-in', () => {
         const { adminClient, client } = setupApp();
 
         await adminClient();
+
         const c = client('10.0.0.9');
 
         expect((await c.call('POST', '/api/v1/auth/login', { username: 'admin', password: 'nope nope' })).status).toBe(
@@ -202,6 +204,7 @@ describe('sign-in', () => {
         const { adminClient, client } = setupApp();
 
         await adminClient();
+
         const c = client(PUBLIC);
 
         expect(
@@ -220,6 +223,7 @@ describe('sign-in', () => {
         expect((await admin.call('GET', '/api/v1/me')).headers.get('set-cookie')).toBeNull();
         // Last used an hour ago: the session and the cookie both get another 30 days.
         db.run('UPDATE sessions SET last_used_at = ?', [Date.now() - 3_600_000]);
+
         const set = (await admin.call('GET', '/api/v1/me')).headers.get('set-cookie') ?? '';
 
         expect(set).toContain(admin.cookie);
@@ -246,6 +250,7 @@ describe('guests', () => {
         });
 
         expect(viaProxy.status).toBe(401); // the proxy says the client is public
+
         const spoofed = await client(PUBLIC).call('GET', '/api/v1/me', undefined, { 'x-forwarded-for': LAN });
 
         expect(spoofed.status).toBe(401); // not from localhost: header ignored
@@ -269,6 +274,7 @@ describe('guests', () => {
         const admin = await adminClient();
 
         await admin.call('PATCH', '/api/v1/admin/defaults', { 'privacy.history': true });
+
         const g = (await client().call('GET', '/api/v1/me/settings')).json;
 
         expect(g.values['privacy.history']).toBe(false);
@@ -303,6 +309,7 @@ describe('settings', () => {
         ).json;
 
         await admin.call('PATCH', '/api/v1/admin/defaults', { 'show.duration': true });
+
         let s = (await admin.call('GET', `/api/v1/admin/users/${member.id}/settings`)).json;
 
         expect([s.values['show.duration'], s.sources['show.duration']]).toEqual([true, 'default']);
@@ -339,6 +346,7 @@ describe('settings', () => {
             .json;
 
         await admin.call('PATCH', `/api/v1/admin/users/${member.id}/locks`, { 'show.shorts': false });
+
         const sam = client(PUBLIC);
 
         await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
@@ -390,6 +398,7 @@ describe('settings', () => {
 
         expect((await admin.call('GET', '/api/v1/me')).json.settings.values['playback.download']).toBe(true);
         await admin.call('POST', '/api/v1/admin/users', { username: 'kid', password: 'kid password', role: 'child' });
+
         const kid = client();
 
         await kid.call('POST', '/api/v1/auth/login', { username: 'kid', password: 'kid password' });
@@ -416,6 +425,7 @@ describe('administration', () => {
         const admin = await adminClient();
 
         await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' });
+
         const sam = client();
 
         await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
@@ -452,6 +462,7 @@ describe('device tokens', () => {
         const d                    = await admin.call('POST', '/api/v1/me/devices', { name: 'Living room TV' });
 
         expect(d.status).toBe(201);
+
         const bearer = (ip = PUBLIC) =>
             app.request(
                 'http://utube.local/api/v1/me',
@@ -460,6 +471,7 @@ describe('device tokens', () => {
             );
 
         expect((await (await bearer()).json()).user.username).toBe('admin');
+
         // Cross-site checks don't apply to bearer requests (no ambient credentials).
         const patched = await app.request(
             'http://utube.local/api/v1/me/settings',
@@ -592,6 +604,7 @@ describe('watch history and resume', () => {
         await progress(admin, 'ebeNeQFUMa0', 120);
         await Bun.sleep(5); // distinct watched_at times, so the order is defined
         await progress(admin, 'J6DHc9VoWig', 5);
+
         const list = (await admin.call('GET', '/api/v1/history')).json.items;
 
         expect(list.map((i: any) => i.id)).toEqual(['J6DHc9VoWig', 'ebeNeQFUMa0']);
@@ -634,6 +647,7 @@ describe('watch history and resume', () => {
 
         await admin.call('PATCH', '/api/v1/me/settings', { 'privacy.history': true });
         await live({ position: 5000, duration: 6000 });
+
         const [item] = (await admin.call('GET', '/api/v1/history')).json.items;
 
         expect(item).toMatchObject({ id: 'jfKfPfyJRdk', title: 'lofi radio', streamed: true });
@@ -643,6 +657,7 @@ describe('watch history and resume', () => {
 
         // Watching the recording later makes it an ordinary entry.
         await progress(admin, 'jfKfPfyJRdk', 120);
+
         const [later] = (await admin.call('GET', '/api/v1/history')).json.items;
 
         expect(later.streamed).toBeUndefined();
@@ -702,6 +717,7 @@ describe('status', () => {
         expect(raw.status).toBe(200);
         expect(JSON.stringify(raw.json)).not.toContain('dQw4w9WgXcQ');
         expect(raw.json.streams.plain[0].client).toBe('VISIONOS');
+
         const page = await admin.call('GET', '/api/v1/admin/status');
 
         expect(page.status).toBe(200);
@@ -718,6 +734,7 @@ describe('status', () => {
                 })
             ).status,
         ).toBe(201);
+
         const member = client();
 
         expect(
@@ -750,6 +767,7 @@ describe('status', () => {
         const admin = await adminClient();
 
         await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' });
+
         const sam = client();
 
         await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });

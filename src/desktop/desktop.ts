@@ -182,6 +182,7 @@ export function signalRunningCopy(): boolean {
  */
 export function showError(text: string): void {
     modernControls();
+
     const body  = wide(text);
     const title = wide('μTube');
 

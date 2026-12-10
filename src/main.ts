@@ -157,6 +157,7 @@ fs.rmSync(cacheDir, { recursive: true, force: true }); // stream cache doesn't s
 fs.mkdirSync(cacheDir, { recursive: true });
 
 installEvaluator();
+
 const sessions = new YouTubeSessions(config.dataDir);
 const minters = new MinterManager(
     config.potokenService ? new ServiceBackend(config.potokenService, config.potokenServiceToken) : new WorkerBackend(),
@@ -168,6 +169,7 @@ try {
     db = openDatabase(path.join(config.dataDir, 'utube.db'));
 } catch (err) {
     log.error('could not open the database', { error: err });
+
     // SQLite can't lock its files on a network share (\\server\share), so it reports them as locked.
     const shared = /locked|busy/i.test(String(err)) && /^(\\\\|\/\/)/.test(config.dataDir);
     const hint   = shared ? `\n\nThe data folder is on a network share (${config.dataDir}): use a local folder.` : '';
@@ -176,6 +178,7 @@ try {
 }
 
 keepProblemsIn(problemStore(db));
+
 const store = new AccountStore(db);
 const setup = { code: null as string | null };
 
@@ -189,16 +192,19 @@ if (store.userCount() === 0) {
 const pruneTimer = setInterval(() => store.pruneExpiredSessions(), 3600_000);
 
 pruneTimer.unref();
+
 const content         = new ContentService(sessions, service);
 const images          = new ImageProxy(path.join(config.dataDir, 'cache', 'img'));
 const imagePruneTimer = setInterval(() => images.prune(), 3600_000);
 
 imagePruneTimer.unref();
+
 const community = new CommunityService();
 const subs      = new SubscriptionService(db);
 
 subs.dropOrphans();
 subs.start();
+
 const history = new HistoryStore(db);
 const library = new LibraryStore(db);
 // Imported playlists arrive as bare video IDs: titles are looked up slowly in the background.
@@ -209,6 +215,7 @@ const titleFiller = new TitleFiller(library, async (id) => {
 });
 
 titleFiller.start();
+
 const APP_PATHS = [
     '/',
     '/results',

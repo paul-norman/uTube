@@ -124,6 +124,7 @@ export function hasMessage(key: string): key is MessageKey {
  */
 export function tj(key: MessageKey, parts: Record<string, ComponentChildren>): ComponentChildren[] {
     void switches.value;
+
     const text = pick(catalog[key] ?? en[key]);
 
     return text.split(/(\{\w+\})/).map((piece) => {

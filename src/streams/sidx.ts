@@ -34,9 +34,11 @@ export function parseSidx(box: Uint8Array, indexRangeEnd: number): IndexEntry[] 
     let p         = 12; // after size, type, version, flags
 
     p += 4; // reference_ID
+
     const timescale = view.getUint32(p);
 
     p += 4;
+
     let earliest: number;
     let firstOffset: number;
 
@@ -51,6 +53,7 @@ export function parseSidx(box: Uint8Array, indexRangeEnd: number): IndexEntry[] 
     }
 
     p += 2; // reserved
+
     const count = view.getUint16(p);
 
     p += 2;
