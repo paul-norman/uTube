@@ -29,7 +29,7 @@ afterAll(async () => {
             await Bun.sleep(500);
         }
     }
-});
+}, 30_000);
 
 test('the compiled binary starts both workers, and needs nothing from the build machine', async () => {
     // A path into this checkout baked into the binary works here but nowhere else (as jsdom's sync XHR helper once
