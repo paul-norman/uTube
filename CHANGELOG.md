@@ -3,6 +3,20 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.1.0] - 2026-12-10
+
+### Added
+
+- The player takes each video's shape (the `playback.fitPlayer` setting, on by default): portrait and 4:3 videos get a
+  taller player without side bars, up to the height that still shows the title below it, and wider ones a shorter
+  one. The small player does the same within its corner. The API's video details have the picture's `aspect`.
+
+### Fixed
+
+- Phones: the Settings page and the admin's defaults no longer make the page wider than the screen. A row's control
+  moves under its label only when the two don't fit side by side.
+- On narrow screens, the watch page's column no longer shrinks to fit its contents.
+
 ## [1.0.2] - 2026-12-09
 
 ### Changed

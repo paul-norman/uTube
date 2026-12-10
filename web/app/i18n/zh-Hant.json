@@ -268,6 +268,7 @@
     "setting.playback.captions":             "有字幕時顯示字幕",
     "setting.playback.download":             "下載按鈕（將影片或音訊儲存到裝置）",
     "setting.playback.miniPlayer":           "離開影片頁面時在小型播放器中繼續播放",
+    "setting.playback.fitPlayer":            "讓播放器配合影片的形狀（直式和 4:3 影片不顯示兩側黑邊）",
     "setting.playback.next":                 "自動播放下一部影片",
     "setting.playback.quality":              "偏好畫質",
     "setting.playback.speed":                "播放速度",

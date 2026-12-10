@@ -268,6 +268,7 @@
     "setting.playback.captions":             "Afficher les sous-titres quand il y en a",
     "setting.playback.download":             "Bouton de téléchargement (enregistrer une vidéo ou son son sur votre appareil)",
     "setting.playback.miniPlayer":           "Continuer la lecture dans un petit lecteur en quittant la vidéo",
+    "setting.playback.fitPlayer":            "Adapter le lecteur à la forme de la vidéo (vidéos verticales et 4:3 sans bandes latérales)",
     "setting.playback.next":                 "Lire automatiquement la vidéo suivante",
     "setting.playback.quality":              "Qualité préférée",
     "setting.playback.speed":                "Vitesse de lecture",

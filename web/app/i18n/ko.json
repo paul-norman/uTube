@@ -268,6 +268,7 @@
     "setting.playback.captions":             "자막이 있으면 표시",
     "setting.playback.download":             "다운로드 버튼(동영상이나 소리를 기기에 저장)",
     "setting.playback.miniPlayer":           "동영상에서 나가도 작은 플레이어로 계속 재생",
+    "setting.playback.fitPlayer":            "플레이어를 동영상 모양에 맞추기 (세로 및 4:3 동영상의 좌우 검은 띠 없음)",
     "setting.playback.next":                 "다음 동영상 자동 재생",
     "setting.playback.quality":              "선호 화질",
     "setting.playback.speed":                "재생 속도",

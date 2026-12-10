@@ -126,6 +126,7 @@ export const SETTINGS: readonly SettingDef[] = [
     bool('playback.autoplay', 'Start playing when a video opens', false),
     choice('playback.next', 'Play the next video automatically', ['never', 'playlists', 'always'], 'playlists'),
     bool('playback.miniPlayer', 'Keep playing in a small player when you leave the video', true),
+    bool('playback.fitPlayer', "Shape the player to the video (portrait and 4:3 videos without side bars)", true),
     choice(
         'playback.quality',
         'Preferred quality',

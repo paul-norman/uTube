@@ -268,6 +268,7 @@
     "setting.playback.captions":             "Show captions when available",
     "setting.playback.download":             "Download button (save a video or its sound to your device)",
     "setting.playback.miniPlayer":           "Keep playing in a small player when you leave the video",
+    "setting.playback.fitPlayer":            "Shape the player to the video (portrait and 4:3 videos without side bars)",
     "setting.playback.next":                 "Play the next video automatically",
     "setting.playback.quality":              "Preferred quality",
     "setting.playback.speed":                "Playback speed",

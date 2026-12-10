@@ -74,7 +74,7 @@ Lists come as `{items, next?}`; pass `next` back as `?next=` for more (tokens la
 |---|---|---|
 | GET | `/api/v1/search?q=&type=all\|video\|channel\|playlist` | items: `video`, `channel` or `playlist` |
 | GET | `/api/v1/search/suggestions?q=` | string list; `403` unless `show.searchSuggestions` is on |
-| GET | `/api/v1/videos/:id` | `{id, title, description, channel, duration, views, likes, published, live, upcoming, thumbnail, chapters, related, playable, reason}` |
+| GET | `/api/v1/videos/:id` | `{id, title, description, channel, duration, views, likes, published, live, upcoming, thumbnail, aspect, chapters, related, playable, reason}` |
 | GET | `/api/v1/channels/:id` | `:id` is a `UC…` id or an `@handle`; `{id, name, handle, description, avatar, subscribers, tabs}` |
 | GET | `/api/v1/channels/:id/:tab` | `videos`, `shorts`, `live` or `playlists` |
 | GET | `/api/v1/playlists/:id` | `{id, title, description, channel, videoCount, items, next}` (not with the Kids filter) |
@@ -86,6 +86,7 @@ A video also carries, when switched on:
 - `segments`: SponsorBlock, already resolved against the viewer's per-category choices:
   `{category, action: skip | mute | show | label | highlight, start?, end?}`. The player does the skipping.
 - `dislikes`: Return YouTube Dislike's estimate.
+- `aspect`: the picture's width divided by its height (16:9 is 1.778), when YouTube gives its formats' sizes.
 - DeArrow: `title` is the community title (with `originalTitle`), and `thumbnail` a community frame.
   Lists get DeArrow titles and thumbnails too.
 

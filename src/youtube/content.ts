@@ -106,6 +106,8 @@ export interface VideoDetails {
     /** When an upcoming live stream is due to start (ms epoch). */
     startsAt?:    number;
     thumbnail:    string;
+    /** The picture's width divided by its height (16:9 is 1.78), from YouTube's formats; missing when unknown. */
+    aspect?:      number;
     chapters?:    Chapter[];
     related?:     Item[];
     /** Whether μTube can play it; `reason` says why not. */
@@ -482,6 +484,7 @@ export class ContentService {
             live:        !!b.is_live,
             upcoming:    !!b.is_upcoming,
             thumbnail:   `/api/v1/img/ytimg/vi/${videoId}/hqdefault.jpg`,
+            aspect:      aspectOf(info),
             startsAt,
             playable: playable && !upcoming,
             reason:   upcoming ? "This live stream hasn't started yet." : undefined,
@@ -917,4 +920,21 @@ export class ContentService {
     status(): Record<string, number> {
         return { cached: this.cache.size, continuations: this.continuations.size, waiting: this.limiter.waiting };
     }
+}
+
+/**
+ * The shape of a video's picture, from the largest video format in its player response.
+ *
+ * @param {Any} info The player response
+ *
+ * @return {number | undefined} Width divided by height, to three decimals; undefined without sized video formats
+ */
+function aspectOf(info: Any): number | undefined {
+    const sized = ((info.streaming_data?.adaptive_formats ?? []) as Array<{ width?: number; height?: number }>)
+        .filter((f) => (f.width ?? 0) > 0 && (f.height ?? 0) > 0);
+
+    if (!sized.length) return undefined;
+    const top = sized.reduce((a, b) => (b.width! * b.height! > a.width! * a.height! ? b : a));
+
+    return Math.round((top.width! / top.height!) * 1000) / 1000;
 }

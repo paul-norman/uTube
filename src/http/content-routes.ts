@@ -174,6 +174,7 @@ function projectVideo(d: VideoDetails, s: Settings): VideoView {
         upcoming:    d.upcoming,
         startsAt:    d.startsAt,
         thumbnail:   s['show.thumbnails'] ? d.thumbnail : undefined,
+        aspect:      d.aspect,
         chapters:    s['show.chapters'] ? d.chapters : undefined,
         related:     s['show.related'] && d.related ? projectItems(d.related, s) : undefined,
         ...((d.live || d.upcoming) && !s['show.live']

@@ -268,6 +268,7 @@
     "setting.playback.captions":             "إظهار الترجمة عند توفرها",
     "setting.playback.download":             "زر التنزيل (حفظ فيديو أو صوته على جهازك)",
     "setting.playback.miniPlayer":           "متابعة التشغيل في مشغّل صغير عند مغادرة الفيديو",
+    "setting.playback.fitPlayer":            "مطابقة شكل المشغّل مع الفيديو (فيديوهات عمودية و4:3 بلا أشرطة جانبية)",
     "setting.playback.next":                 "تشغيل الفيديو التالي تلقائيًا",
     "setting.playback.quality":              "الجودة المفضّلة",
     "setting.playback.speed":                "سرعة التشغيل",

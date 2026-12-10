@@ -268,6 +268,7 @@
     "setting.playback.captions":             "Mostrar legendas quando houver",
     "setting.playback.download":             "Botão de download (salvar um vídeo ou o som dele no seu dispositivo)",
     "setting.playback.miniPlayer":           "Continuar tocando em um player pequeno ao sair do vídeo",
+    "setting.playback.fitPlayer":            "Ajustar o player ao formato do vídeo (vídeos verticais e 4:3 sem faixas laterais)",
     "setting.playback.next":                 "Reproduzir o próximo vídeo automaticamente",
     "setting.playback.quality":              "Qualidade preferida",
     "setting.playback.speed":                "Velocidade de reprodução",

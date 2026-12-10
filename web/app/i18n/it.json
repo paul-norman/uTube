@@ -268,6 +268,7 @@
     "setting.playback.captions":             "Mostra i sottotitoli quando disponibili",
     "setting.playback.download":             "Pulsante di download (salva un video o il suo audio sul dispositivo)",
     "setting.playback.miniPlayer":           "Continua la riproduzione in un piccolo player quando lasci il video",
+    "setting.playback.fitPlayer":            "Adatta il player alla forma del video (video verticali e 4:3 senza bande laterali)",
     "setting.playback.next":                 "Riproduci automaticamente il video successivo",
     "setting.playback.quality":              "Qualità preferita",
     "setting.playback.speed":                "Velocità di riproduzione",

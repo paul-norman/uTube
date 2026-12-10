@@ -268,6 +268,7 @@
     "setting.playback.captions":             "Untertitel anzeigen, wenn vorhanden",
     "setting.playback.download":             "Download-Schaltfläche (ein Video oder seinen Ton auf dem Gerät speichern)",
     "setting.playback.miniPlayer":           "Beim Verlassen des Videos in einem kleinen Player weiterspielen",
+    "setting.playback.fitPlayer":            "Player an das Format des Videos anpassen (Hochformat- und 4:3-Videos ohne seitliche Balken)",
     "setting.playback.next":                 "Nächstes Video automatisch abspielen",
     "setting.playback.quality":              "Bevorzugte Qualität",
     "setting.playback.speed":                "Wiedergabegeschwindigkeit",

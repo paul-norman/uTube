@@ -464,6 +464,7 @@ const SCHEMAS = {
         live:          bool,
         upcoming:      bool,
         thumbnail:     str,
+        aspect:        num,
         chapters:      { type: 'array', items: S({ title: str, start: num }) },
         related:       { type: 'array', items: ref('Item') },
         segments:      { type: 'array', items: ref('Segment') },

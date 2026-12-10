@@ -268,6 +268,7 @@
     "setting.playback.captions":             "字幕があれば表示する",
     "setting.playback.download":             "ダウンロード ボタン（動画や音声をデバイスに保存）",
     "setting.playback.miniPlayer":           "動画ページを離れても小さなプレーヤーで再生を続ける",
+    "setting.playback.fitPlayer":            "プレーヤーを動画の形に合わせる（縦長や4:3の動画で左右の黒帯をなくす）",
     "setting.playback.next":                 "次の動画を自動再生",
     "setting.playback.quality":              "優先する画質",
     "setting.playback.speed":                "再生速度",

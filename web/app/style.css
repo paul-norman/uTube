@@ -822,6 +822,8 @@ main {
     min-width: 0;
 }
 .watch.solo .primary {
+    /* An explicit width: centred by its margins, the column would otherwise shrink to fit its contents. */
+    width:     100%;
     max-width: 1280px;
     margin:    0 auto;
 }
@@ -843,10 +845,18 @@ main {
     /* The timeline and its controls run left to right in every language, as on YouTube. */
     direction:     ltr;
     position:      relative;
-    aspect-ratio:  16/9;
+    /* The picture's shape when the player is fitted to it (the playback.fitPlayer setting), else 16:9. */
+    aspect-ratio:  var(--video-aspect, 16/9);
     background:    #000;
     border-radius: 12px;
     overflow:      hidden;
+}
+/* Portrait and 4:3 pictures grow taller, but stop where the whole player and the title's first line still fit below
+   the header (the page's top padding, the title row's 48 px, and a little room). There, the browser narrows the player
+   to keep the picture's shape (no side bars), and it is centred. */
+.player.tall {
+    max-height:    calc(100dvh - var(--head) - 112px);
+    margin-inline: auto;
 }
 .player video {
     width:   100%;
@@ -893,6 +903,18 @@ main {
         inset-inline: 8px;
         bottom:       8px;
         width:        auto;
+    }
+}
+/* Fitted to the picture, the small player keeps within 400 × 300 px (on a phone, the screen's width × 220 px), so a
+   portrait video becomes a narrow upright player in the corner rather than covering the page. */
+.watch.mini .player.fitted {
+    width:      min(400px, calc(300px * var(--video-aspect)));
+    max-height: none;
+}
+@media (max-width: 600px) {
+    .watch.mini .player.fitted {
+        inset-inline-start: auto;
+        width:              min(calc(100vw - 16px), calc(220px * var(--video-aspect)));
     }
 }
 /* Its own buttons stand in for shaka's controls, which don't fit; the countdown and key flashes don't either. */
@@ -1345,8 +1367,29 @@ main {
 }
 @media (max-width: 800px) {
     .settings-layout {
-        grid-template-columns: 1fr;
+        /* minmax(0, …): a plain 1fr column never gets narrower than its widest row, which widened the page. */
+        grid-template-columns: minmax(0, 1fr);
         gap:                   8px;
+    }
+    /* A row's control moves under its label when both don't fit, and is never wider than the row. */
+    .setting {
+        flex-wrap: wrap;
+        row-gap:   8px;
+    }
+    /* The label wraps its own text beside the control, down to its longest word: the control only moves underneath
+       when even that doesn't fit beside it. */
+    .setting-label {
+        flex:      1 1 0;
+        min-width: min-content;
+    }
+    .setting-input {
+        min-width:           0;
+        max-width:           100%;
+        margin-inline-start: auto;
+    }
+    .setting-input select {
+        min-width: 0;
+        max-width: 100%;
     }
     .settings-nav {
         flex-direction: row;

@@ -268,6 +268,7 @@
     "setting.playback.captions":             "Hiện phụ đề khi có",
     "setting.playback.download":             "Nút tải xuống (lưu video hoặc âm thanh về thiết bị)",
     "setting.playback.miniPlayer":           "Tiếp tục phát trong trình phát nhỏ khi rời khỏi video",
+    "setting.playback.fitPlayer":            "Điều chỉnh khung trình phát theo video (video dọc và 4:3 không có viền hai bên)",
     "setting.playback.next":                 "Tự động phát video tiếp theo",
     "setting.playback.quality":              "Chất lượng ưu tiên",
     "setting.playback.speed":                "Tốc độ phát",

@@ -924,6 +924,22 @@ function WatchView(props: WatchViewProps): JSX.Element {
 
         if (!mini) window.scrollTo(0, 0);
     }, [video.id]);
+    // The picture's shape (width / height): YouTube's, then the video's own once it loads (live streams only have that).
+    const [shape, setShape] = useState(video.aspect);
+    useEffect(() => setShape(video.aspect), [video.id]);
+    useEffect(() => {
+        const v = el.current;
+
+        if (!v) return;
+        const measure = () => v.videoWidth > 0 && v.videoHeight > 0 && setShape(v.videoWidth / v.videoHeight);
+        v.addEventListener('loadedmetadata', measure);
+        v.addEventListener('resize', measure);
+
+        return () => {
+            v.removeEventListener('loadedmetadata', measure);
+            v.removeEventListener('resize', measure);
+        };
+    }, []);
     // In a playlist, skip past videos that can't be played (after the same countdown).
     useEffect(() => {
         if (!video.playable && list && next && !loadingNext) setUpNext(next);
@@ -954,15 +970,21 @@ function WatchView(props: WatchViewProps): JSX.Element {
 
     const classes =
         `watch ${sideBar ? 'with-side' : 'solo'} ${loadingNext ? 'loading-next' : ''} ${mini ? 'mini' : ''}`;
+    // The player takes the picture's shape (not with sound only: its thumbnail is always 16:9). "tall" is anything
+    // narrower than 16:9, which the styles stop at the window's height.
+    const soundOnly = audioOnly && video.playable;
+    const fitted    = !!shape && !soundOnly && setting('playback.fitPlayer') !== false;
+    const playerClass =
+        `player ${soundOnly ? 'audio-only' : ''} ${fitted ? 'fitted' : ''} ${fitted && shape! < 1.77 ? 'tall' : ''}`;
+    const playerStyle = {
+        ...(fitted ? { '--video-aspect': String(shape) } : {}),
+        ...(soundOnly ? { backgroundImage: `url("${video.thumbnail}")` } : {}),
+    };
 
     return (
         <div class={classes}>
             <div class="primary">
-                <div
-                    class={`player ${audioOnly && video.playable ? 'audio-only' : ''}`}
-                    ref={box}
-                    style={audioOnly && video.playable ? { backgroundImage: `url("${video.thumbnail}")` } : undefined}
-                >
+                <div class={playerClass} ref={box} style={playerStyle}>
                     {flash && (
                         <div class="kbd-flash" key={flash.n}>
                             {flash.text}
