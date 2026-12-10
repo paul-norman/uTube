@@ -3,6 +3,28 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.2.0] - 2026-12-10
+
+### Changed
+
+- The `show.comments` setting is now a choice like `show.description`: `expanded` (shown with the video), `collapsed`
+  (behind a "Show comments" button, as "on" was) or `hidden` (the default). Saved settings, admin defaults and locks
+  are converted when the database is upgraded; API clients that send `true` / `false` must send one of the three
+  instead.
+- Settings: the description and comments choices read "Shown", "Button" and "Hidden", and comments come straight
+  after the description. "Play the next video automatically" reads "Never", "In playlists" and "Always". In every
+  language.
+- The menu button is only on screens up to 800 px wide, where the side menu lies over the page. On wider screens the
+  side menu is always there: in full from 1301 px, otherwise as icons with labels.
+- The installed app's icon: the cat is smaller, so phones that cut icons into a circle no longer clip its tail.
+
+### Fixed
+
+- Phones: the logo (the way back to the home page) stays in the top bar, and there is more room between the menu
+  button and the search box.
+- On screens up to 800 px wide, the open side menu closes when something in it is chosen, or when the page beside it
+  is tapped.
+
 ## [1.1.0] - 2026-12-10
 
 ### Added

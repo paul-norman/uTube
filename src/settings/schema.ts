@@ -104,6 +104,7 @@ export const SETTINGS: readonly SettingDef[] = [
 
     // What is shown (all off unless noted)
     choice('show.description', 'Video description', ['expanded', 'collapsed', 'hidden'], 'expanded'),
+    choice('show.comments', 'Comments', ['expanded', 'collapsed', 'hidden'], 'hidden'),
     bool('show.thumbnails', 'Thumbnails', true),
     bool('show.channelName', 'Channel names', false),
     bool('show.channelAvatars', 'Channel avatars', false),
@@ -113,7 +114,6 @@ export const SETTINGS: readonly SettingDef[] = [
     bool('show.likeCount', 'Like counts', false),
     bool('show.subscriberCount', 'Subscriber counts', false),
     bool('show.dislikeCount', 'Dislike counts (Return YouTube Dislike: sends the video ID to its server)', false),
-    bool('show.comments', 'Comments', false),
     bool('show.related', 'Related videos', false),
     bool('show.shorts', 'Shorts', false),
     bool('show.live', 'Live streams', false),

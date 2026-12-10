@@ -210,7 +210,7 @@ describe('guests', () => {
     test('the admin can turn guests off, and guests cannot save settings', async () => {
         const { adminClient, client } = setupApp();
         const admin = await adminClient();
-        expect((await client().call('PATCH', '/api/v1/me/settings', { 'show.comments': true })).status).toBe(403);
+        expect((await client().call('PATCH', '/api/v1/me/settings', { 'show.comments': 'expanded' })).status).toBe(403);
         expect((await admin.call('PATCH', '/api/v1/admin/instance', { guestsEnabled: false })).json.guestsEnabled).toBe(
             false,
         );
@@ -233,7 +233,7 @@ describe('settings', () => {
         const { client } = setupApp();
         const s          = (await client().call('GET', '/api/v1/me/settings')).json.values;
         expect(s['show.description']).toBe('expanded');
-        expect(s['show.comments']).toBe(false);
+        expect(s['show.comments']).toBe('hidden');
         expect(s['show.thumbnails']).toBe(true);
         expect(s['privacy.history']).toBe(false);
         expect(s['sponsorblock.enabled']).toBe(true);
@@ -270,11 +270,11 @@ describe('settings', () => {
         await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
 
         const ok = await sam.call('PATCH', '/api/v1/me/settings', {
-            'show.comments':    true,
+            'show.comments':    'expanded',
             'appearance.theme': 'dark',
         });
         expect(ok.status).toBe(200);
-        expect(ok.json.values['show.comments']).toBe(true);
+        expect(ok.json.values['show.comments']).toBe('expanded');
         expect((await sam.call('PATCH', '/api/v1/me/settings', { 'show.shorts': true })).status).toBe(403);
         expect((await sam.call('PATCH', '/api/v1/me/settings', { 'filter.content': 'off' })).status).toBe(403);
         expect((await sam.call('PATCH', '/api/v1/me/settings', { 'appearance.theme': 'pink' })).status).toBe(400);
@@ -283,7 +283,7 @@ describe('settings', () => {
         // Null goes back to the default.
         expect(
             (await sam.call('PATCH', '/api/v1/me/settings', { 'show.comments': null })).json.values['show.comments'],
-        ).toBe(false);
+        ).toBe('hidden');
     });
 
     test('child accounts start with the YouTube Kids filter and locks', async () => {
@@ -298,7 +298,7 @@ describe('settings', () => {
         ).json;
         const s = (await admin.call('GET', `/api/v1/admin/users/${kid.id}/settings`)).json;
         expect(s.values['filter.content']).toBe('kids');
-        expect(s.values['show.comments']).toBe(false);
+        expect(s.values['show.comments']).toBe('hidden');
         expect(s.locked).toEqual(expect.arrayContaining(['filter.content', 'show.comments', 'show.shorts']));
         // The admin can switch a child to Restricted Mode instead.
         await admin.call('PATCH', `/api/v1/admin/users/${kid.id}/locks`, { 'filter.content': 'restricted' });

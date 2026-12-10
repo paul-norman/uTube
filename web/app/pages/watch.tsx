@@ -1077,7 +1077,14 @@ function WatchView(props: WatchViewProps): JSX.Element {
                 <Labels segments={video.segments ?? []} seek={seek} note={note} />
                 <Description video={video} seek={seek} open={descOpen} />
                 {video.chapters && video.chapters.length > 0 && <Chapters chapters={video.chapters} seek={seek} />}
-                {setting('show.comments') && <Comments key={video.id} videoId={video.id} seek={seek} />}
+                {setting<string>('show.comments') !== 'hidden' && (
+                    <Comments
+                        key={video.id}
+                        videoId={video.id}
+                        seek={seek}
+                        open={setting<string>('show.comments') === 'expanded'}
+                    />
+                )}
             </div>
             {sideBar && (
                 <aside class="secondary">
@@ -1590,15 +1597,28 @@ export function SubscribeButton({ channelId }: { channelId: string }): JSX.Eleme
 
 // ---- comments ---------------------------------------------------------------------------------
 
+/** The video, a way to seek, and whether the comments load straight away. */
+interface CommentsProps {
+    /** The video's ID. */
+    videoId: string;
+
+    /** Jumps to a timestamp in a comment. */
+    seek: Seek;
+
+    /** Load them with the video ("Shown"); otherwise only when the "Show comments" button is pressed. */
+    open: boolean;
+}
+
 /**
- * Loaded only when asked for: each load is a request to YouTube.
+ * The comments: loaded with the video when they are set to "Shown", otherwise only when asked for, since each load is
+ * a request to YouTube.
  *
- * @param {{ videoId: string; seek: Seek }} props The video's ID and a way to seek (for timestamps)
+ * @param {CommentsProps} props The video's ID, a way to seek (for timestamps) and whether to load them straight away
  *
  * @return {JSX.Element}
  */
-function Comments({ videoId, seek }: { videoId: string; seek: Seek }): JSX.Element {
-    const [sort, setSort] = useState<'top' | 'new' | null>(null);
+function Comments({ videoId, seek, open }: CommentsProps): JSX.Element {
+    const [sort, setSort] = useState<'top' | 'new' | null>(open ? 'top' : null);
 
     if (!sort) {
         return (

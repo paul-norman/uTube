@@ -210,7 +210,7 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
     },
     '/videos/{id}/comments': {
         get: {
-            summary:  'Comments (needs show.comments)',
+            summary:  'Comments (needs show.comments other than hidden)',
             tag:      'content',
             auth:     'viewer',
             query:    { sort: 'top | new', next: 'continuation token' },

@@ -387,6 +387,10 @@ main {
 .guide.mini h3 {
     display: none;
 }
+/* Behind the open guide on narrow screens: a tap on the page closes it. */
+.guide-scrim {
+    display: none;
+}
 .guide .dot {
     width:         24px;
     height:        24px;
@@ -409,6 +413,13 @@ main {
     .guide.mini {
         display: none;
     }
+    .guide-scrim {
+        display:    block;
+        position:   fixed;
+        inset:      var(--head) 0 0 0;
+        z-index:    8;
+        background: rgb(0 0 0 / 0.3);
+    }
     .masthead .start,
     .account {
         min-width: 0;
@@ -420,19 +431,20 @@ main {
         padding: 12px;
     }
 }
-/* Phones: the logo goes (the menu button stays), and every part of the bar is as narrow as it can be, so the search
-   box keeps the room. */
+/* Phones: every part of the bar is as narrow as it can be, so the search box keeps the room. The gap after the menu
+   button and the logo keeps a thumb off the search box. */
 @media (max-width: 600px) {
     .masthead {
-        gap:     8px;
+        gap:     12px;
         padding: 0 8px;
     }
     .masthead .start {
+        flex:      none;
         min-width: 0;
-        gap:       0;
+        gap:       4px;
     }
     .masthead .logo {
-        display: none;
+        padding: 0 4px;
     }
     .search {
         min-width: 0;

@@ -41,7 +41,7 @@ const INSTANCE_DEFAULTS: InstanceConfig = { guestsEnabled: true, guestsLanOnly: 
 /** Locks every new child account starts with (the admin can change them). */
 export const CHILD_LOCKS: Readonly<Record<string, SettingValue>> = {
     'filter.content':    'kids',
-    'show.comments':     false,
+    'show.comments':     'hidden',
     'show.shorts':       false,
     'show.live':         false,
     'playback.download': false,

@@ -1,6 +1,6 @@
 // Shared state: who is signed in and their settings. Components read these signals and re-render
 // when they change.
-import { computed, signal } from '@preact/signals';
+import { computed, signal, type Signal } from '@preact/signals';
 import { resolveLocale }    from '../../src/i18n/languages.ts';
 import { api, type Me, type SettingValue } from './api.ts';
 import { setLanguage } from './i18n.ts';
@@ -19,8 +19,33 @@ export const instance = signal<{ setupRequired: boolean; guests: { enabled: bool
 /** Whether a video is open, on its page or in the small player: a language change then switches without a reload. */
 export const playerOpen = signal(false);
 
-/** The left menu: open (full) or closed. */
-export const guideOpen = signal(typeof window !== 'undefined' && window.innerWidth > 1300);
+/**
+ * Whether a media query matches now, kept up to date as the window is resized or the phone turned.
+ *
+ * @param {string} query The media query
+ *
+ * @return {Signal<boolean>}
+ */
+function mediaSignal(query: string): Signal<boolean> {
+    if (typeof window === 'undefined') return signal(false);
+    const list = window.matchMedia(query);
+    const s    = signal(list.matches);
+    list.addEventListener('change', () => (s.value = list.matches));
+
+    return s;
+}
+
+/** Narrow screens (the width style.css switches at): the left menu lies over the page, opened by the menu button. */
+export const narrowScreen = mediaSignal('(max-width: 800px)');
+
+/** Wide screens: the left menu is shown in full; between narrow and wide, as a strip of icons with labels. */
+export const wideScreen = mediaSignal('(min-width: 1301px)');
+
+/** The left menu on narrow screens: open over the page, or closed. */
+export const guideOpen = signal(false);
+
+// A menu left open on a narrow screen doesn't stay open over a wider one.
+narrowScreen.subscribe(() => (guideOpen.value = false));
 
 /** Whether the viewer is signed in. */
 export const isUser = computed(() => me.value?.kind === 'user');

@@ -163,6 +163,17 @@ const MIGRATIONS: string[] = [
     details TEXT NOT NULL
   );
   `,
+
+    // 8: "show.comments" went from on / off to expanded / collapsed / hidden, like the description. "On" was the
+    // "Show comments" button, so it becomes "collapsed".
+    `
+  UPDATE user_settings    SET value = CASE value WHEN 'true' THEN '"collapsed"' ELSE '"hidden"' END
+      WHERE key = 'show.comments';
+  UPDATE default_settings SET value = CASE value WHEN 'true' THEN '"collapsed"' ELSE '"hidden"' END
+      WHERE key = 'show.comments';
+  UPDATE setting_locks    SET value = CASE value WHEN 'true' THEN '"collapsed"' ELSE '"hidden"' END
+      WHERE key = 'show.comments';
+  `,
 ];
 
 /**

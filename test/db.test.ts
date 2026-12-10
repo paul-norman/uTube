@@ -23,17 +23,26 @@ test('an upgrade copies the database first; a new database is not copied', () =>
         let db       = openDatabase(file);
         const latest = version(db);
         expect(fs.existsSync(path.join(dir, 'backups'))).toBe(false);
-        // Pretend it was made by the release before the last migration (which added the problems table).
+        // Pretend it was made by the release before the last migration (which turned "show.comments" from on / off
+        // into expanded / collapsed / hidden).
         db.run(
             `INSERT INTO users (username, password_hash, display_name, role, created_at, updated_at)
                 VALUES ('kept', 'x', 'kept', 'member', 1, 1)`,
         );
-        db.run('DROP TABLE problems');
+        db.run(`INSERT INTO user_settings (user_id, key, value) VALUES (1, 'show.comments', 'true')`);
+        db.run(`INSERT INTO default_settings (key, value) VALUES ('show.comments', 'false')`);
         db.run(`PRAGMA user_version = ${latest - 1}`);
         db.close();
 
         db = openDatabase(file);
         expect(version(db)).toBe(latest);
+        // "On" was the "Show comments" button; "off" hides them.
+        expect(db.query("SELECT value FROM user_settings WHERE key = 'show.comments'").get()).toEqual({
+            value: '"collapsed"',
+        });
+        expect(db.query("SELECT value FROM default_settings WHERE key = 'show.comments'").get()).toEqual({
+            value: '"hidden"',
+        });
         db.close();
         const copies = fs.readdirSync(path.join(dir, 'backups'));
         expect(copies).toHaveLength(1);

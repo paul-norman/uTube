@@ -78,7 +78,7 @@ Lists come as `{items, next?}`; pass `next` back as `?next=` for more (tokens la
 | GET | `/api/v1/channels/:id` | `:id` is a `UC…` id or an `@handle`; `{id, name, handle, description, avatar, subscribers, tabs}` |
 | GET | `/api/v1/channels/:id/:tab` | `videos`, `shorts`, `live` or `playlists` |
 | GET | `/api/v1/playlists/:id` | `{id, title, description, channel, videoCount, items, next}` (not with the Kids filter) |
-| GET | `/api/v1/videos/:id/comments?sort=top\|new` | `{count, items, next}`; needs `show.comments`; not with a content filter |
+| GET | `/api/v1/videos/:id/comments?sort=top\|new` | `{count, items, next}`; needs `show.comments` other than `hidden`; not with a content filter |
 | GET | `/api/v1/comments/replies?next=` | a comment's `replies` token → its replies |
 | GET | `/api/v1/img/ytimg/…`, `/api/v1/img/yt3/…`, `/api/v1/img/dearrow/:id/:time` | the image proxy that every `thumbnail` and `avatar` points at |
 

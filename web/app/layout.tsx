@@ -6,7 +6,17 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation }                 from 'preact-iso';
 import { api, q }                      from './api.ts';
 import { t }                           from './i18n.ts';
-import { guideOpen, instance, isAdmin, isUser, loadMe, me, setting } from './state.ts';
+import {
+    guideOpen,
+    instance,
+    isAdmin,
+    isUser,
+    loadMe,
+    me,
+    narrowScreen,
+    setting,
+    wideScreen,
+} from './state.ts';
 import { Avatar, CatMark }          from './ui.tsx';
 import { useAsync, fromYouTubeUrl } from './util.ts';
 
@@ -324,9 +334,15 @@ export function guideHasContent(): boolean {
 function Guide(): JSX.Element {
     const subs    = isUser.value && setting('show.subscriptions');
     const history = isUser.value && setting('privacy.history');
+    const full    = narrowScreen.value ? guideOpen.value : wideScreen.value;
+
+    // On narrow screens the open guide lies over the page, so choosing anything in it closes it again.
+    const onClick = (e: MouseEvent) => {
+        if (narrowScreen.value && e.target instanceof Element && e.target.closest('a')) guideOpen.value = false;
+    };
 
     return (
-        <nav class={`guide ${guideOpen.value ? 'open' : 'mini'}`} aria-label={t('nav.main')}>
+        <nav class={`guide ${full ? 'open' : 'mini'}`} aria-label={t('nav.main')} onClick={onClick}>
             <GuideLink href="/" icon="home">
                 {t('nav.home')}
             </GuideLink>
@@ -350,7 +366,7 @@ function Guide(): JSX.Element {
                     </GuideLink>
                 </>
             )}
-            {guideOpen.value && subs && (
+            {full && subs && (
                 <>
                     <hr />
                     <SubscribedChannels />
@@ -385,11 +401,12 @@ export function Layout({ children }: { children: ComponentChildren }): JSX.Eleme
         <>
             <header class="masthead">
                 <div class="start">
-                    {withGuide && (
+                    {withGuide && narrowScreen.value && (
                         <button
                             class="icon-btn"
                             onClick={() => (guideOpen.value = !guideOpen.value)}
                             aria-label={t('nav.menu')}
+                            aria-expanded={guideOpen.value}
                         >
                             <Svg d="menu" />
                         </button>
@@ -401,8 +418,11 @@ export function Layout({ children }: { children: ComponentChildren }): JSX.Eleme
                 {!setupPending && <SearchBox />}
                 {!setupPending && <AccountMenu />}
             </header>
-            <div class={`shell ${withGuide ? (guideOpen.value ? 'with-guide' : 'with-mini') : ''}`}>
+            <div class="shell">
                 {withGuide && <Guide />}
+                {withGuide && narrowScreen.value && guideOpen.value && (
+                    <div class="guide-scrim" onClick={() => (guideOpen.value = false)} aria-hidden="true" />
+                )}
                 <main>{children}</main>
             </div>
         </>

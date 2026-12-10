@@ -356,7 +356,7 @@ export function createContentRoutes(
     api.get('/videos/:id/comments', async (c) => {
         const s = viewerSettings(c, store);
 
-        if (!s['show.comments']) {
+        if (s['show.comments'] === 'hidden') {
             throw new StreamError('comments are switched off in your settings', 403, false, 'commentsOff');
         }
         const next = c.req.query('next');
@@ -380,7 +380,7 @@ export function createContentRoutes(
     api.get('/comments/replies', async (c) => {
         const s = viewerSettings(c, store);
 
-        if (!s['show.comments']) {
+        if (s['show.comments'] === 'hidden') {
             throw new StreamError('comments are switched off in your settings', 403, false, 'commentsOff');
         }
         const page = await content.more<Comment>(c.req.query('next') ?? '', audienceOf(c, s));
