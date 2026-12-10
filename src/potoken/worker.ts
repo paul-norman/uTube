@@ -55,7 +55,10 @@ async function init(): Promise<void> {
         headers: { 'user-agent': USER_AGENT, 'accept-language': 'en-GB,en;q=0.8' },
     });
 
-    if (!page.ok) throw new Error(`youtube.com returned HTTP ${page.status}`);
+    if (!page.ok) {
+        throw new Error(`youtube.com returned HTTP ${page.status}`);
+    }
+
     const html = await page.text();
 
     if (/google\.com\/sorry/.test(page.url)) {
@@ -68,10 +71,13 @@ async function init(): Promise<void> {
     if (!ytcfgText || !challengeText) {
         throw new Error(`youtube.com page format changed (ytcfg ${!!ytcfgText}, challenge ${!!challengeText})`);
     }
+
     const ytcfg     = JSON.parse(ytcfgText);
     const challenge = (parseLooseJSON(challengeText) as { R?: { bgChallenge?: any } }).R?.bgChallenge;
 
-    if (!challenge) throw new Error('no BotGuard challenge on the youtube.com page');
+    if (!challenge) {
+        throw new Error('no BotGuard challenge on the youtube.com page');
+    }
 
     // jsdom has no canvas; it logs "Not implemented" for every getContext() call. Keep those quiet.
     const virtualConsole = new VirtualConsole();
@@ -87,6 +93,7 @@ async function init(): Promise<void> {
         domOptions,
     );
     const win = dom.window as unknown as Record<string, unknown>;
+
     win.yt = { config_: ytcfg }; // BotGuard reads values such as EVENT_ID from ytcfg
     Object.assign(globalThis, {
         window:   win,
@@ -96,10 +103,13 @@ async function init(): Promise<void> {
         yt:       win.yt,
     });
 
-    if (!('navigator' in globalThis)) Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator });
+    if (!('navigator' in globalThis)) {
+        Object.defineProperty(globalThis, 'navigator', { value: dom.window.navigator });
+    }
 
     const interpreterUrl: string = challenge.interpreterUrl.privateDoNotAccessOrElseTrustedResourceUrlWrappedValue;
     const interpreter            = await (await gfetch(`https:${interpreterUrl}`)).text();
+
     new Function(interpreter)();
 
     const botguard = await BotGuardClient.create({
@@ -116,11 +126,16 @@ async function init(): Promise<void> {
         body:    JSON.stringify(['O43z0dpjhgX20SCx4KAo', snapshot]),
     });
 
-    if (!itResponse.ok) throw new Error(`GenerateIT returned HTTP ${itResponse.status}`);
+    if (!itResponse.ok) {
+        throw new Error(`GenerateIT returned HTTP ${itResponse.status}`);
+    }
+
     const [integrityToken, estimatedTtlSecs, mintRefreshThreshold, websafeFallbackToken] =
         (await itResponse.json()) as [string, number, number, string];
 
-    if (!integrityToken) throw new Error('GenerateIT returned no integrity token');
+    if (!integrityToken) {
+        throw new Error('GenerateIT returned no integrity token');
+    }
 
     minter = await WebPoMinter.create(
         { integrityToken, estimatedTtlSecs, mintRefreshThreshold, websafeFallbackToken },
@@ -128,7 +143,10 @@ async function init(): Promise<void> {
     );
     const visitorData: string = ytcfg.VISITOR_DATA ?? ytcfg.INNERTUBE_CONTEXT?.client?.visitorData ?? '';
 
-    if (!visitorData) throw new Error('no visitor data on the youtube.com page');
+    if (!visitorData) {
+        throw new Error('no visitor data on the youtube.com page');
+    }
+
     // The integrity token's length (never the token): reports say 88 characters means a good
     // minter and 92 a bad one (bgutil-ytdlp-pot-provider#285). Logged to check before relying on it.
     send({ type: 'ready', visitorData, ttlSecs: estimatedTtlSecs, itLength: integrityToken.length });
@@ -144,6 +162,7 @@ function selfTest(): string {
     if (typeof BotGuardClient.create !== 'function' || typeof WebPoMinter.create !== 'function') {
         throw new Error('BgUtils did not load');
     }
+
     const dom = new JSDOM('<!DOCTYPE html><html><body><p id="x">ok</p></body></html>', {
         url:            'https://www.youtube.com/',
         virtualConsole: new VirtualConsole(),
@@ -153,9 +172,12 @@ function selfTest(): string {
         'return document.getElementById("x").textContent + ":" + typeof document.createElement("canvas")',
     );
     const out = read(dom.window.document);
+
     dom.window.close();
 
-    if (out !== 'ok:object') throw new Error(`jsdom answered ${out}`);
+    if (out !== 'ok:object') {
+        throw new Error(`jsdom answered ${out}`);
+    }
 
     return 'BgUtils and jsdom load; a jsdom window runs scripts';
 }
@@ -187,9 +209,13 @@ worker.onmessage = async (event: MessageEvent<WorkerRequest>) => {
 
     if (message.type === 'mint') {
         try {
-            if (!minter) throw new Error('minter not initialised');
+            if (!minter) {
+                throw new Error('minter not initialised');
+            }
+
             const token   = await minter.mint(message.videoId);
             const websafe = await minter.mintAsWebsafeString(message.videoId);
+
             send({ type: 'minted', id: message.id, token, websafe });
         } catch (err) {
             send({ type: 'mint-error', id: message.id, message: err instanceof Error ? err.message : String(err) });

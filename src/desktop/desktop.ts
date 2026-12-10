@@ -47,7 +47,9 @@ export function isDesktopLaunch(
 ): boolean {
     const plain = argv.length === 0 || (argv.length === 1 && argv[0] === AUTOSTART_FLAG);
 
-    if (env.UTUBE_DESKTOP === '0' || platform !== 'win32' || !plain) return false;
+    if (env.UTUBE_DESKTOP === '0' || platform !== 'win32' || !plain) {
+        return false;
+    }
 
     return env.UTUBE_DESKTOP === '1' || !/^bun(\.exe)?$/i.test(path.win32.basename(execPath));
 }
@@ -66,7 +68,10 @@ export function isDesktopLaunch(
 export function desktopDataDir(execPath: string, env: NodeJS.ProcessEnv, isDir: (dir: string) => boolean): string {
     const portable = path.win32.join(path.win32.dirname(execPath), 'data');
 
-    if (!portable.startsWith('\\\\') && isDir(portable)) return portable;
+    if (!portable.startsWith('\\\\') && isDir(portable)) {
+        return portable;
+    }
+
     const base = env.LOCALAPPDATA ?? path.win32.join(env.USERPROFILE ?? 'C:\\', 'AppData', 'Local');
 
     return path.win32.join(base, APP_FOLDER);
@@ -155,8 +160,12 @@ export function signalRunningCopy(): boolean {
     const className = wide(TRAY_CLASS);
     const hwnd      = U.FindWindowW(ptr(className), null);
 
-    if (!hwnd) return false;
+    if (!hwnd) {
+        return false;
+    }
+
     const pid = new Uint32Array(1);
+
     U.GetWindowThreadProcessId(hwnd, ptr(pid));
     // This copy was started by the user, so it may hand the foreground on; the running one may not take it itself.
     U.AllowSetForegroundWindow(pid[0]!);
@@ -175,6 +184,7 @@ export function showError(text: string): void {
     modernControls();
     const body  = wide(text);
     const title = wide('μTube');
+
     u32().MessageBoxW(null, ptr(body), ptr(title), 0x10); // MB_OK | MB_ICONERROR
 }
 
@@ -199,8 +209,10 @@ export class Tray {
         } catch (err) {
             log.warn('could not write the tray icon; using the generic one', { error: err });
         }
+
         const worker = new Worker(TRAY_WORKER);
         let resolve!: () => void;
+
         this.removed = new Promise<void>((r) => (resolve = r));
         worker.onerror = (e): void => {
             log.error('the tray icon failed', { error: e.message });
@@ -215,11 +227,18 @@ export class Tray {
                     log.info('tray icon ready');
                     break;
                 case 'opened':
-                    if (!m.ok) log.warn('could not open the browser', { code: m.code });
+                    if (!m.ok) {
+                        log.warn('could not open the browser', { code: m.code });
+                    }
+
                     break;
                 case 'autostart':
-                    if (m.ok) log.info(`start with Windows: ${m.on ? 'on' : 'off'}`);
-                    else log.warn('could not change starting with Windows', { on: m.on });
+                    if (m.ok) {
+                        log.info(`start with Windows: ${m.on ? 'on' : 'off'}`);
+                    } else {
+                        log.warn('could not change starting with Windows', { on: m.on });
+                    }
+
                     break;
                 case 'quit':
                     onQuit();
@@ -242,7 +261,10 @@ export class Tray {
      * @return {Promise<void>}
      */
     async close(): Promise<void> {
-        if (!this.hwnd) return;
+        if (!this.hwnd) {
+            return;
+        }
+
         u32().PostMessageW(this.hwnd as never, WM_APP_REMOVE, 0, 0);
         await Promise.race([this.removed, Bun.sleep(1000)]);
     }
@@ -306,14 +328,17 @@ export function desktopControl(options: DesktopControlOptions): DesktopControl {
         state,
         update(patch, autostart): ServerUpdate {
             const next = { ...readServerSettings(options.dataDir), ...patch };
+
             writeServerSettings(options.dataDir, next);
 
             if (autostart !== undefined && options.autostart) {
                 if (!registry.set(autostart ? options.autostart : null)) {
                     throw new Error('could not change starting with Windows');
                 }
+
                 log.info(`start with Windows: ${autostart ? 'on' : 'off'}`);
             }
+
             const changed = next.port !== options.port() || next.lan !== options.lan;
 
             if (changed && options.restart && !restarting) {

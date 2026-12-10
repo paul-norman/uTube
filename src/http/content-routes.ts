@@ -86,7 +86,9 @@ export function audienceOf(c: AppContext, s: Settings): Audience {
  * @return {ChannelView | undefined}
  */
 function projectChannel(ch: (ChannelRef & { subscribers?: string }) | undefined, s: Settings): ChannelView | undefined {
-    if (!ch) return undefined;
+    if (!ch) {
+        return undefined;
+    }
 
     return {
         id:          ch.id,
@@ -109,9 +111,14 @@ export function projectItems(items: Item[], s: Settings): Item[] {
 
     for (const it of items) {
         if (it.type === 'video') {
-            if (it.short && !s['show.shorts']) continue;
+            if (it.short && !s['show.shorts']) {
+                continue;
+            }
 
-            if ((it.live || it.upcoming) && !s['show.live']) continue;
+            if ((it.live || it.upcoming) && !s['show.live']) {
+                continue;
+            }
+
             out.push({
                 type:        'video',
                 id:          it.id,
@@ -197,11 +204,16 @@ function projectVideo(d: VideoDetails, s: Settings): VideoView {
  * @return {Promise<Item[]>}
  */
 export async function withBranding(items: Item[], s: Settings, community: CommunityService): Promise<Item[]> {
-    if (!s['dearrow.titles'] && !s['dearrow.thumbnails']) return items;
+    if (!s['dearrow.titles'] && !s['dearrow.thumbnails']) {
+        return items;
+    }
 
     return Promise.all(
         items.map(async (it) => {
-            if (it.type !== 'video') return it;
+            if (it.type !== 'video') {
+                return it;
+            }
+
             const b = await community.branding(it.id);
 
             return {
@@ -267,15 +279,23 @@ export function createContentRoutes(
         const s    = viewerSettings(c, store);
         const next = c.req.query('next');
 
-        if (next) return c.json(await list(await content.more(next, audienceOf(c, s)), s));
+        if (next) {
+            return c.json(await list(await content.more(next, audienceOf(c, s)), s));
+        }
+
         const type = (c.req.query('type') ?? 'all') as SearchType;
 
-        if (!SEARCH_TYPES.includes(type)) throw new StreamError(`type must be one of: ${SEARCH_TYPES.join(', ')}`, 400);
+        if (!SEARCH_TYPES.includes(type)) {
+            throw new StreamError(`type must be one of: ${SEARCH_TYPES.join(', ')}`, 400);
+        }
+
         // Filters: ?date= &duration= &sort= &features=a,b (YouTube's own; the Kids catalogue has none).
         const one = <K extends 'date' | 'duration' | 'sort'>(k: K) => {
             const v = c.req.query(k);
 
-            if (!v) return undefined;
+            if (!v) {
+                return undefined;
+            }
 
             if (!(SEARCH_FILTERS[k] as readonly string[]).includes(v)) {
                 throw new StreamError(`${k} must be one of: ${SEARCH_FILTERS[k].join(', ')}`, 400);
@@ -286,11 +306,14 @@ export function createContentRoutes(
         const features = (c.req.query('features') ?? '').split(',').filter(Boolean);
         const bad      = features.find((x) => !(SEARCH_FILTERS.features as readonly string[]).includes(x));
 
-        if (bad) throw new StreamError(`unknown feature: ${bad}`, 400);
+        if (bad) {
+            throw new StreamError(`unknown feature: ${bad}`, 400);
+        }
 
         if (features.includes('live') && !s['show.live']) {
             throw new StreamError('live streams are switched off in your settings', 403, false, 'liveOff');
         }
+
         const filters: SearchFilters = {
             date:     one('date'),
             duration: one('duration'),
@@ -315,7 +338,10 @@ export function createContentRoutes(
         const s  = viewerSettings(c, store);
         const id = c.req.param('id');
 
-        if (!VIDEO_ID.test(id)) throw new StreamError('invalid video id', 400);
+        if (!VIDEO_ID.test(id)) {
+            throw new StreamError('invalid video id', 400);
+        }
+
         const d = await content.video(id, audienceOf(c, s), {
             published:      !!s['show.uploadDate'],
             likes:          !!s['show.likeCount'],
@@ -337,10 +363,13 @@ export function createContentRoutes(
                     .filter(([k]) => k.startsWith('sponsorblock.'))
                     .map(([k, v]) => [k.slice('sponsorblock.'.length), String(v)]),
             );
+
             out.segments = segmentsFor(segments, actions);
         }
 
-        if (dislikes !== undefined) out.dislikes = dislikes;
+        if (dislikes !== undefined) {
+            out.dislikes = dislikes;
+        }
 
         if (branding?.title && s['dearrow.titles']) {
             Object.assign(out, { title: branding.title, originalTitle: d.title });
@@ -359,6 +388,7 @@ export function createContentRoutes(
         if (s['show.comments'] === 'hidden') {
             throw new StreamError('comments are switched off in your settings', 403, false, 'commentsOff');
         }
+
         const next = c.req.query('next');
 
         if (next) {
@@ -366,12 +396,19 @@ export function createContentRoutes(
 
             return c.json({ items: projectComments(page.items, s), next: page.next });
         }
+
         const id = c.req.param('id');
 
-        if (!VIDEO_ID.test(id)) throw new StreamError('invalid video id', 400);
+        if (!VIDEO_ID.test(id)) {
+            throw new StreamError('invalid video id', 400);
+        }
+
         const sort = (c.req.query('sort') ?? 'top') as CommentSort;
 
-        if (sort !== 'top' && sort !== 'new') throw new StreamError('sort must be top or new', 400);
+        if (sort !== 'top' && sort !== 'new') {
+            throw new StreamError('sort must be top or new', 400);
+        }
+
         const page = await content.comments(id, sort, audienceOf(c, s));
 
         return c.json({ count: page.count, items: projectComments(page.items, s), next: page.next });
@@ -383,6 +420,7 @@ export function createContentRoutes(
         if (s['show.comments'] === 'hidden') {
             throw new StreamError('comments are switched off in your settings', 403, false, 'commentsOff');
         }
+
         const page = await content.more<Comment>(c.req.query('next') ?? '', audienceOf(c, s));
 
         return c.json({ items: projectComments(page.items, s), next: page.next });
@@ -404,11 +442,14 @@ export function createContentRoutes(
         const s   = viewerSettings(c, store);
         const tab = c.req.param('tab') as ChannelTab;
 
-        if (!TABS.includes(tab)) throw new StreamError(`tab must be one of: ${TABS.join(', ')}`, 404);
+        if (!TABS.includes(tab)) {
+            throw new StreamError(`tab must be one of: ${TABS.join(', ')}`, 404);
+        }
 
         if ((tab === 'shorts' && !s['show.shorts']) || (tab === 'live' && !s['show.live'])) {
             throw new StreamError(`${tab} are switched off in your settings`, 403, false, `${tab}Off`);
         }
+
         const next = c.req.query('next');
         const page = next
             ? await content.more(next, audienceOf(c, s))
@@ -421,7 +462,10 @@ export function createContentRoutes(
         const s    = viewerSettings(c, store);
         const next = c.req.query('next');
 
-        if (next) return c.json(await list(await content.more(next, audienceOf(c, s)), s));
+        if (next) {
+            return c.json(await list(await content.more(next, audienceOf(c, s)), s));
+        }
+
         const pl = await content.playlist(c.req.param('id'), audienceOf(c, s));
 
         return c.json({ ...pl, channel: projectChannel(pl.channel, s), ...(await list(pl, s)) });
@@ -432,10 +476,15 @@ export function createContentRoutes(
         const id   = c.req.param('id');
         const time = Number(c.req.param('time'));
 
-        if (!VIDEO_ID.test(id) || !Number.isFinite(time) || time < 0) return c.body(null, 404);
+        if (!VIDEO_ID.test(id) || !Number.isFinite(time) || time < 0) {
+            return c.body(null, 404);
+        }
+
         const img = await images.dearrow(id, time).catch(() => null);
 
-        if (!img) return c.body(null, 404);
+        if (!img) {
+            return c.body(null, 404);
+        }
 
         return c.body(img.bytes as Uint8Array<ArrayBuffer>, 200, {
             'content-type':  img.type,
@@ -450,7 +499,9 @@ export function createContentRoutes(
         const rest = url.pathname.slice(url.pathname.indexOf(`/img/${host}`) + `/img/${host}`.length) + url.search;
         const img  = await images.get(host, rest).catch(() => null);
 
-        if (!img) return c.body(null, 404);
+        if (!img) {
+            return c.body(null, 404);
+        }
 
         return c.body(img.bytes as Uint8Array<ArrayBuffer>, 200, {
             'content-type':  img.type,

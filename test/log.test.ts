@@ -17,6 +17,7 @@ import {
 test('recent problems keep warnings and errors without what was watched', () => {
     setLogLevel('error'); // keep the test output quiet; problems are kept whatever the level
     const log = logger('test');
+
     log.info('not a problem', { videoId: 'dQw4w9WgXcQ' });
     log.warn('plain source marked broken for this video', {
         videoId: 'dQw4w9WgXcQ',
@@ -24,6 +25,7 @@ test('recent problems keep warnings and errors without what was watched', () => 
     });
     log.error('could not load dQw4w9WgXcQ details', { minutes: 15 });
     const [newest, older] = recentProblems();
+
     setLogLevel('info');
     expect(newest).toMatchObject({
         level:   'error',
@@ -39,6 +41,7 @@ test('recent problems keep warnings and errors without what was watched', () => 
 
 describe('the log file', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'utube-log-'));
+
     afterAll(() => {
         closeLogFile(); // Windows can't delete a folder with an open file in it
         fs.rmSync(dir, { recursive: true, force: true });
@@ -60,10 +63,12 @@ describe('the log file', () => {
     test('it leaves out what was watched unless full, and rolls over when it grows too big', () => {
         const file = path.join(dir, 'logs', 'utube.log');
         const log  = logger('test');
+
         setLogLevel('error');
         setLogFile(file, false, 400);
         log.error('could not load dQw4w9WgXcQ details', { videoId: 'dQw4w9WgXcQ', status: 502 });
         let text = fs.readFileSync(file, 'utf8');
+
         expect(text).toContain('ERROR [test] could not load … details status=502');
         expect(text).not.toContain('dQw4w9WgXcQ');
         log.error('request failed', { path: '/api/v0/manifest/zzzzzzzzzz1', status: 503 });
@@ -87,6 +92,7 @@ describe('the log file', () => {
     test('recent problems are kept in the database across restarts, the last 50 only', () => {
         const dbFile = path.join(dir, 'utube.db');
         const first  = openDatabase(dbFile);
+
         keepProblemsIn(problemStore(first));
         setLogLevel('error');
         const log = logger('test');
@@ -100,6 +106,7 @@ describe('the log file', () => {
 
         const second = openDatabase(dbFile);
         const kept   = problemStore(second).load(100);
+
         second.close();
         expect(kept.length).toBe(50);
         expect(kept.at(-1)!.message).toBe('warning 59');

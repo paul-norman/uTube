@@ -115,15 +115,23 @@ export class CommunityService {
         });
         const v = all?.[videoId];
 
-        if (!v) return {};
+        if (!v) {
+            return {};
+        }
+
         const out: Branding = {};
         // The API lists the best first; DeArrow trusts a title that is locked or not voted down.
         const title         = (v.titles ?? []).find((t: any) => !t.original && (t.locked || t.votes >= 0));
 
-        if (title?.title) out.title = cleanTitle(title.title);
+        if (title?.title) {
+            out.title = cleanTitle(title.title);
+        }
+
         const thumb = (v.thumbnails ?? []).find((t: any) => t.locked || t.votes >= 0);
 
-        if (thumb && !thumb.original && typeof thumb.timestamp === 'number') out.thumbnailTime = thumb.timestamp;
+        if (thumb && !thumb.original && typeof thumb.timestamp === 'number') {
+            out.thumbnailTime = thumb.timestamp;
+        }
 
         return out;
     }
@@ -158,9 +166,13 @@ export class CommunityService {
         return this.limiter.run(async () => {
             const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
 
-            if (res.status === 404) return 404; // "nothing for this prefix / video"
+            if (res.status === 404) {
+                return 404;
+            } // "nothing for this prefix / video"
 
-            if (!res.ok) throw new Error(`${new URL(url).hostname} answered ${res.status}`);
+            if (!res.ok) {
+                throw new Error(`${new URL(url).hostname} answered ${res.status}`);
+            }
 
             return res.json();
         });
@@ -179,10 +191,13 @@ export class CommunityService {
     private async cached<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T | undefined> {
         const hit = this.cache.get(key);
 
-        if (hit !== undefined) return hit === null ? undefined : (hit as T);
+        if (hit !== undefined) {
+            return hit === null ? undefined : (hit as T);
+        }
 
         try {
             const value = (await this.flight.run(key, fn)) as T;
+
             this.cache.set(key, value, ttl);
 
             return value;
@@ -229,13 +244,18 @@ export function segmentsFor(raw: RawSegment[], actions: Record<string, string>):
     for (const r of raw) {
         const want = actions[r.category] ?? 'ignore';
 
-        if (want === 'ignore') continue;
+        if (want === 'ignore') {
+            continue;
+        }
 
-        if (r.actionType === 'full') out.push({ category: r.category, action: 'label' });
-        else if (r.actionType === 'poi') out.push({ category: r.category, action: 'highlight', start: r.segment[0] });
-        else if (r.actionType === 'skip' || r.actionType === 'mute') {
+        if (r.actionType === 'full') {
+            out.push({ category: r.category, action: 'label' });
+        } else if (r.actionType === 'poi') {
+            out.push({ category: r.category, action: 'highlight', start: r.segment[0] });
+        } else if (r.actionType === 'skip' || r.actionType === 'mute') {
             // A segment submitted as "mute" (music in a sponsor read, say) is muted rather than skipped.
             const action = want === 'show' ? 'show' : r.actionType === 'mute' || want === 'mute' ? 'mute' : 'skip';
+
             out.push({ category: r.category, action, start: r.segment[0], end: r.segment[1] });
         }
     }

@@ -18,17 +18,27 @@ const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Err
  * @return {Worker}
  */
 function getWorker(): Worker {
-    if (worker) return worker;
+    if (worker) {
+        return worker;
+    }
+
     const w = new Worker(EVAL_WORKER);
+
     w.onmessage = (event: MessageEvent<{ id: number; result?: unknown; error?: string }>) => {
         const job = pending.get(event.data.id);
 
-        if (!job) return;
+        if (!job) {
+            return;
+        }
+
         pending.delete(event.data.id);
         clearTimeout(job.timer);
 
-        if (event.data.error !== undefined) job.reject(new Error(event.data.error));
-        else job.resolve(event.data.result);
+        if (event.data.error !== undefined) {
+            job.reject(new Error(event.data.error));
+        } else {
+            job.resolve(event.data.result);
+        }
     };
     w.onerror = (event) => log.error('evaluator worker error', { error: event.message });
     worker = w;
@@ -73,6 +83,7 @@ export function evaluate(code: string): Promise<unknown> {
             reject(new Error('player script timed out'));
             resetWorker();
         }, TIMEOUT_MS);
+
         pending.set(id, {
             resolve,
             reject: (e) => {

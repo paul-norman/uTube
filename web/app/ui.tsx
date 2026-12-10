@@ -57,8 +57,8 @@ const hrefOf = (it: Item, list?: string): string =>
     it.type === 'video'
         ? `/watch?v=${it.id}${list ? `&list=${list}` : ''}`
         : it.type === 'channel'
-        ? `/channel/${it.id}`
-        : `/playlist?list=${it.id}`;
+            ? `/channel/${it.id}`
+            : `/playlist?list=${it.id}`;
 
 /**
  * The small grey details under an item's title: channel, views and age for a video, handle and subscribers for a
@@ -76,13 +76,15 @@ function metaOf(it: Item): string[] {
             it.viewCount !== undefined
                 ? t('card.views', { views: fmtCount(it.viewCount) })
                 : it.views && /^[\d.,]+[\s\u00a0]?[^\s\d]{0,3}$/.test(it.views)
-                  ? t('card.views', { views: it.views })
-                  : it.views;
+                    ? t('card.views', { views: it.views })
+                    : it.views;
 
         return [views, it.publishedAt ? fmtAgo(Date.parse(it.publishedAt)) : it.published].filter(Boolean) as string[];
     }
 
-    if (it.type === 'channel') return [it.handle, it.subscribers].filter(Boolean) as string[];
+    if (it.type === 'channel') {
+        return [it.handle, it.subscribers].filter(Boolean) as string[];
+    }
 
     return [it.videoCount].filter(Boolean) as string[];
 }
@@ -102,10 +104,15 @@ export interface Popover {
 export function usePopover(): Popover {
     const [open, setOpen] = useState(false);
     const ref             = useRef<HTMLDivElement>(null);
+
     useEffect(() => {
-        if (!open) return;
+        if (!open) {
+            return;
+        }
+
         const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
         const esc   = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+
         document.addEventListener('mousedown', close);
         document.addEventListener('keydown', esc);
 
@@ -134,9 +141,14 @@ export function useWatched(items: Item[]): Record<string, WatchedMark> {
     const [marks, setMarks] = useState<Record<string, WatchedMark>>({});
     const ids               = on ? items.filter((i) => i.type === 'video').map((i) => i.id) : [];
     const key               = ids.join(',');
+
     useEffect(() => {
-        if (!ids.length) return;
+        if (!ids.length) {
+            return;
+        }
+
         let stop = false;
+
         (async () => {
             const found: Record<string, WatchedMark> = {};
 
@@ -149,7 +161,9 @@ export function useWatched(items: Item[]): Record<string, WatchedMark> {
                 );
             }
 
-            if (!stop) setMarks(found);
+            if (!stop) {
+                setMarks(found);
+            }
         })();
 
         return () => {
@@ -170,7 +184,9 @@ export function useWatched(items: Item[]): Record<string, WatchedMark> {
 function Thumb({ it, mark }: { it: Item; mark?: WatchedMark }): JSX.Element | null {
     const src = it.type === 'channel' ? it.avatar : it.thumbnail;
 
-    if (!src) return null;
+    if (!src) {
+        return null;
+    }
 
     return (
         <div class={`thumb ${it.type === 'channel' ? 'round' : ''}`}>
@@ -205,7 +221,9 @@ function Thumb({ it, mark }: { it: Item; mark?: WatchedMark }): JSX.Element | nu
  * @return {JSX.Element | null}
  */
 function Watched({ mark }: { mark?: WatchedMark }): JSX.Element | null {
-    if (!mark) return null;
+    if (!mark) {
+        return null;
+    }
 
     // A sliver of red for anything started; "Watched" when only the history (not the position) is kept.
     if (mark.progress != null) {
@@ -319,11 +337,15 @@ export function ItemList({
     const marks                 = useWatched(items);
     const next                  = pages.at(-1)?.next;
     const loadMore = async () => {
-        if (!next || !more) return;
+        if (!next || !more) {
+            return;
+        }
+
         setLoading(true);
 
         try {
             const page = await api<Page>(more(next));
+
             setPages((ps) => [...ps, page]);
         } catch (e) {
             setError(e as Error);
@@ -332,7 +354,9 @@ export function ItemList({
         }
     };
 
-    if (!items.length) return <p class="muted">{empty}</p>;
+    if (!items.length) {
+        return <p class="muted">{empty}</p>;
+    }
 
     return (
         <>

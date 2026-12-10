@@ -85,8 +85,12 @@ class SparseFile {
      * @return {void}
      */
     write(offset: number, data: Uint8Array): void {
-        if (offset >= this.size) return;
+        if (offset >= this.size) {
+            return;
+        }
+
         const bytes = offset + data.byteLength > this.size ? data.subarray(0, this.size - offset) : data;
+
         fs.writeSync(this.fd, bytes, 0, bytes.byteLength, offset);
         this.ranges.add(offset, offset + bytes.byteLength - 1);
 
@@ -117,6 +121,7 @@ class SparseFile {
      */
     read(start: number, end: number): Uint8Array {
         const buf = Buffer.allocUnsafe(end - start + 1);
+
         fs.readSync(this.fd, buf, 0, buf.length, start);
 
         return buf;
@@ -139,6 +144,7 @@ class SparseFile {
                 resolve();
             };
             const timer = setTimeout(done, ms);
+
             this.listeners.add(done);
             signal?.addEventListener('abort', done);
         });
@@ -153,6 +159,7 @@ class SparseFile {
         try {
             fs.closeSync(this.fd);
         } catch {}
+
         fs.rmSync(this.filePath, { force: true });
     }
 }
@@ -202,6 +209,7 @@ function hookSegmentHeaders(sabr: SabrStream, onHeader: (header: MediaHeader, le
     if (!buffer || typeof original !== 'function' || !(buffer.pendingSegments instanceof Map)) {
         throw new Error('googlevideo internals changed: cannot map SABR segments to byte offsets');
     }
+
     buffer.finalizeSegment = (headerId: number) => {
         const pending = buffer.pendingSegments.get(headerId);
 
@@ -260,7 +268,10 @@ async function sabrPlayerRequest(
         parse:                      true,
     };
 
-    if (reloadPlaybackContext) extra.playbackContext.reloadPlaybackContext = reloadPlaybackContext;
+    if (reloadPlaybackContext) {
+        extra.playbackContext.reloadPlaybackContext = reloadPlaybackContext;
+    }
+
     const pr: any = await new YTNodes.NavigationEndpoint({ watchEndpoint: { videoId } }).call(yt.actions, extra);
     const rawUrl: string | undefined = pr.streaming_data?.server_abr_streaming_url;
     const url = rawUrl ? await yt.session.player!.decipher(rawUrl) : undefined;
@@ -362,6 +373,7 @@ export class SabrVideo {
         if (status !== 'OK') {
             stats.sabr.failed++;
             const age = /\bage\b/i.test(reason) || status.startsWith('AGE_');
+
             throw new StreamError(
                 age
                     ? `age-restricted (${reason || status}); μTube never signs in, so it can't play this`
@@ -388,6 +400,7 @@ export class SabrVideo {
             stats.sabr.failed++;
             throw new StreamError('no usable MP4 formats in the SABR response', 502);
         }
+
         const sabrFormats: SabrFormat[] = raw.map(buildSabrFormat);
         const byKey = new Map<string, SabrFormat>();
 
@@ -420,6 +433,7 @@ export class SabrVideo {
                 clientVersion: yt.session.context.client.clientVersion,
             },
         };
+
         stats.sabr.resolved++;
         log.info('resolved', { videoId, formats: formats.length, generation });
         const dir = path.join(deps.cacheDir, `${videoId}-${Date.now().toString(36)}`);
@@ -442,9 +456,13 @@ export class SabrVideo {
     async serve(key: string, start: number, end: number, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
         const fmt = this.set.formats.find((f) => f.key === key);
 
-        if (!fmt) throw new StreamError(`unknown format ${key}`, 404);
+        if (!fmt) {
+            throw new StreamError(`unknown format ${key}`, 404);
+        }
+
         const file     = this.file(fmt);
         const firstEnd = Math.min(end, start + RESPONSE_SLICE - 1);
+
         await this.waitFor(fmt, file, start, firstEnd, signal);
 
         let pos = start;
@@ -452,10 +470,14 @@ export class SabrVideo {
         return new ReadableStream<Uint8Array>({
             pull: async (controller) => {
                 try {
-                    if (pos > end) return controller.close();
+                    if (pos > end) {
+                        return controller.close();
+                    }
+
                     await this.waitFor(fmt, file, pos, Math.min(end, pos + RESPONSE_SLICE - 1), signal);
                     const until = Math.min(end, file.ranges.coveredUntil(pos), pos + RESPONSE_SLICE - 1);
                     const chunk = file.read(pos, until);
+
                     stats.sabr.bytesServed += chunk.byteLength;
                     pos = until + 1;
                     controller.enqueue(chunk);
@@ -475,7 +497,9 @@ export class SabrVideo {
         this.closed = true;
 
         for (const f of Object.values(this.fetchers)) {
-            if (f) this.stopFetcher(f, 'closed');
+            if (f) {
+                this.stopFetcher(f, 'closed');
+            }
         }
 
         for (const file of this.files.values()) {
@@ -567,18 +591,28 @@ export class SabrVideo {
         for (;;) {
             this.lastUsed = Date.now();
 
-            if (file.has(start, end)) return;
+            if (file.has(start, end)) {
+                return;
+            }
 
-            if (this.closed) throw new StreamError('stream closed', 410);
+            if (this.closed) {
+                throw new StreamError('stream closed', 410);
+            }
 
-            if (signal?.aborted) throw new StreamError('client went away', 499);
+            if (signal?.aborted) {
+                throw new StreamError('client went away', 499);
+            }
 
-            if (this.failure) throw this.failure;
+            if (this.failure) {
+                throw this.failure;
+            }
+
             this.demand(fmt, start, end);
 
             if (Date.now() > deadline) {
                 throw new StreamError(`timed out waiting for ${fmt.key} bytes ${start}-${end}`, 504);
             }
+
             await file.changed(2_000, signal);
         }
     }
@@ -636,6 +670,7 @@ export class SabrVideo {
         if (f && f.key === fmt.key && f.requestedStartByte === startByte && startByte > 0) {
             startMs = Math.max(0, f.requestedStartMs - 2_000);
         }
+
         this.startFetcher(fmt, startMs, startByte, end + READ_AHEAD, f?.key === fmt.key ? f.restarts : 0);
     }
 
@@ -659,7 +694,10 @@ export class SabrVideo {
     ): void {
         const old = this.fetchers[fmt.kind];
 
-        if (old) this.stopFetcher(old, 'replaced');
+        if (old) {
+            this.stopFetcher(old, 'replaced');
+        }
+
         const f: Fetcher = {
             id:   ++nextFetcherId,
             kind: fmt.kind,
@@ -676,6 +714,7 @@ export class SabrVideo {
             done:     false,
             rejected: false,
         };
+
         this.fetchers[fmt.kind] = f;
         stats.sabr.fetchersStarted++;
         log.debug('fetcher start', {
@@ -698,7 +737,10 @@ export class SabrVideo {
      * @return {void}
      */
     private stopFetcher(f: Fetcher, why: string): void {
-        if (f.stopped) return;
+        if (f.stopped) {
+            return;
+        }
+
         f.stopped = true;
         f.wake?.();
         log.debug('fetcher stop', { videoId: this.set.videoId, kind: f.kind, key: f.key, why });
@@ -713,7 +755,10 @@ export class SabrVideo {
      * @return {Promise<void>}
      */
     private ensureBound(): Promise<void> {
-        if (this.deps.minters.isUsable(this.generation)) return Promise.resolve();
+        if (this.deps.minters.isUsable(this.generation)) {
+            return Promise.resolve();
+        }
+
         this.bindFlight ??= this.rebind().finally(() => {
             this.bindFlight = undefined;
         });
@@ -734,7 +779,10 @@ export class SabrVideo {
         const yt     = await this.deps.sessions.sabr(minter.generation, minter.visitorData);
         const r      = await sabrPlayerRequest(yt, this.deps.minters, minter.generation, this.set.videoId);
 
-        if (!r.url || !r.ustreamer) throw new StreamError('YouTube returned no SABR data when re-binding', 502);
+        if (!r.url || !r.ustreamer) {
+            throw new StreamError('YouTube returned no SABR data when re-binding', 502);
+        }
+
         // Compare with the same selection the manifest was built from: one itag can be listed
         // several times (dubs, volume-levelled "DRC" audio), each with its own lmt.
         const now = toStreamFormats(r.pr.streaming_data?.adaptive_formats ?? []);
@@ -771,7 +819,9 @@ export class SabrVideo {
             this.tokenGeneration = generation;
             this.token = this.deps.minters.mintFor(generation, this.set.videoId);
             this.token.catch(() => {
-                if (this.tokenGeneration === generation) this.token = undefined;
+                if (this.tokenGeneration === generation) {
+                    this.token = undefined;
+                }
             });
         }
 
@@ -791,19 +841,30 @@ export class SabrVideo {
      */
     private async runFetcher(f: Fetcher, fmt: StreamFormat, startMs: number): Promise<void> {
         const videoId = this.set.videoId;
+
         await this.ensureBound();
 
-        if (f.stopped) return;
+        if (f.stopped) {
+            return;
+        }
+
         // Mint before starting, so the very first SABR request carries a token. Without one YouTube
         // answers "attestation pending, back off 4 s" before sending anything.
         const generation = this.generation;
         const firstToken = await this.videoToken(generation);
+
         f.generation = generation;
 
-        if (f.stopped) return;
+        if (f.stopped) {
+            return;
+        }
+
         const sabrFormat = this.sabrFormatByKey.get(fmt.key);
 
-        if (!sabrFormat) throw new StreamError(`format ${fmt.key} not offered over SABR`, 404, true);
+        if (!sabrFormat) {
+            throw new StreamError(`format ${fmt.key} not offered over SABR`, 404, true);
+        }
+
         const lowestAudio = [...this.sabrFormatByKey.values()]
             .filter((s) => s.mimeType?.startsWith('audio'))
             .sort((a, b) => (a.bitrate ?? 0) - (b.bitrate ?? 0))[0];
@@ -823,7 +884,10 @@ export class SabrVideo {
                     log.info('YouTube asked for a fresh player response', { videoId });
                     const r = await sabrPlayerRequest(this.yt, this.deps.minters, generation, videoId, context);
 
-                    if (!r.url || !r.ustreamer) throw new Error('reloaded player response has no SABR data');
+                    if (!r.url || !r.ustreamer) {
+                        throw new Error('reloaded player response has no SABR data');
+                    }
+
                     this.streaming.url = r.url;
                     this.streaming.ustreamer = r.ustreamer;
 
@@ -831,11 +895,17 @@ export class SabrVideo {
                 },
             },
         });
+
         f.sabr = sabr;
 
-        if (f.stopped) return void sabr.abort().catch(() => {});
+        if (f.stopped) {
+            return void sabr.abort().catch(() => {});
+        }
+
         hookSegmentHeaders(sabr, (header, length) => {
-            if (header.itag === fmt.itag) headers.push({ header, length });
+            if (header.itag === fmt.itag) {
+                headers.push({ header, length });
+            }
         });
         sabr.on('streamProtectionStatusUpdate', (s) => {
             this.deps.minters.reportVerdict(f.generation, String(s.status));
@@ -867,8 +937,10 @@ export class SabrVideo {
                         this.stopFetcher(f, 'idle');
                         break;
                     }
+
                     await new Promise<void>((resolve) => {
                         const timer = setTimeout(resolve, 5_000);
+
                         f.wake = () => {
                             clearTimeout(timer);
                             resolve();
@@ -877,27 +949,39 @@ export class SabrVideo {
                     f.wake = undefined;
                 }
 
-                if (f.stopped) break;
+                if (f.stopped) {
+                    break;
+                }
 
                 const { value, done } = await reader.read();
 
                 if (done) {
-                    if (f.rejected) break; // aborted after a rejection, not the end of the video
+                    if (f.rejected) {
+                        break;
+                    } // aborted after a rejection, not the end of the video
+
                     f.done = true;
                     log.debug('fetcher reached the end', { videoId, key: f.key });
                     break;
                 }
+
                 this.place(f, fmt, file, value as Uint8Array, headers);
             }
         } catch (err) {
-            if (!f.rejected) throw err;
+            if (!f.rejected) {
+                throw err;
+            }
         } finally {
             reader.releaseLock();
 
-            if (f.stopped || f.done) void sabr.abort().catch(() => {});
+            if (f.stopped || f.done) {
+                void sabr.abort().catch(() => {});
+            }
         }
 
-        if (f.rejected && !f.stopped) throw new Error(`YouTube rejected minter ${f.generation}`);
+        if (f.rejected && !f.stopped) {
+            throw new Error(`YouTube rejected minter ${f.generation}`);
+        }
     }
 
     /**
@@ -929,6 +1013,7 @@ export class SabrVideo {
                 match = candidate;
                 break;
             }
+
             stats.sabr.unplacedSegments++;
         }
 
@@ -946,15 +1031,20 @@ export class SabrVideo {
 
             return;
         }
+
         file.write(offset, chunk);
         stats.sabr.segments++;
 
         // The init segment counts too: from byte 0 it is what the first media segment follows, and
         // skipping it made that segment look like "SABR began later than asked", restarting forever.
         if (offset >= f.startByte) {
-            if (f.frontier < f.startByte && offset > f.startByte) f.startByte = offset; // SABR began later than asked
+            if (f.frontier < f.startByte && offset > f.startByte) {
+                f.startByte = offset;
+            } // SABR began later than asked
 
-            if (offset <= f.frontier + 1) f.frontier = Math.max(f.frontier, offset + chunk.byteLength - 1);
+            if (offset <= f.frontier + 1) {
+                f.frontier = Math.max(f.frontier, offset + chunk.byteLength - 1);
+            }
         }
 
         if (!this.index.has(fmt.key) && file.has(fmt.indexRange.start, fmt.indexRange.end)) {
@@ -984,7 +1074,10 @@ export class SabrVideo {
      * @return {Promise<void>}
      */
     private async onFetcherError(f: Fetcher, fmt: StreamFormat, err: unknown): Promise<void> {
-        if (f.stopped || this.closed) return;
+        if (f.stopped || this.closed) {
+            return;
+        }
+
         f.stopped = true;
         const message = err instanceof Error ? err.message : String(err);
 
@@ -1004,6 +1097,7 @@ export class SabrVideo {
 
             return;
         }
+
         stats.sabr.fetcherRestarts++;
         log.warn('SABR fetcher failed; restarting where it stopped', {
             videoId:  this.set.videoId,
@@ -1020,8 +1114,12 @@ export class SabrVideo {
             return;
         }
 
-        if (this.closed || this.fetchers[f.kind] !== f) return;
+        if (this.closed || this.fetchers[f.kind] !== f) {
+            return;
+        }
+
         const entry = entryForByte(this.index.get(fmt.key) ?? [], f.frontier + 1);
+
         this.startFetcher(fmt, entry?.timeStartMs ?? 0, entry?.start ?? 0, f.allowUntil, f.restarts + 1);
     }
 }

@@ -16,7 +16,9 @@ import { useAsync }                             from '../util.ts';
 export function Home(): JSX.Element {
     const feed = isUser.value && setting('show.subscriptions');
 
-    if (feed) return <SubscriptionFeed title={null} />;
+    if (feed) {
+        return <SubscriptionFeed title={null} />;
+    }
 
     return (
         <div class="empty-home">
@@ -38,9 +40,13 @@ export function Home(): JSX.Element {
 export function SubscriptionFeed({ title = t('nav.subscriptions') }: { title?: string | null }): JSX.Element {
     const { data, error, loading, reload } = useAsync(() => api<Page>('/feed'), []);
 
-    if (error) return <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (loading && !data) return <Spinner />;
+    if (loading && !data) {
+        return <Spinner />;
+    }
 
     return (
         <>
@@ -92,6 +98,7 @@ export function Results(): JSX.Element {
         () => (text ? api<Page>(`/search?q=${q(text)}&type=${type}${filterQs}`) : Promise.resolve({ items: [] })),
         [text, type, filterQs],
     );
+
     document.title = text ? `${text} - μTube` : 'μTube';
 
     /** The results page with one filter changed (features toggle one by one; the rest pick one or none). */
@@ -103,10 +110,14 @@ export function Results(): JSX.Element {
 
             if (k === 'features') {
                 const set = new Set(f.features.split(',').filter(Boolean));
+
                 set.has(v) ? set.delete(v) : set.add(v);
                 f.features = [...set].join(',');
-            } else f[k] = f[k] === v ? '' : v;
+            } else {
+                f[k] = f[k] === v ? '' : v;
+            }
         }
+
         const rest = Object.entries(f)
             .filter(([, v]) => v)
             .map(([k, v]) => `&${k}=${q(v)}`)

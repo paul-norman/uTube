@@ -71,7 +71,9 @@ export async function setLanguage(locale: Locale): Promise<void> {
         try {
             const res = await fetch(`/i18n/${locale.lang}.json`);
 
-            if (res.ok) next = await res.json();
+            if (res.ok) {
+                next = await res.json();
+            }
         } catch {
             next = en;
         }
@@ -139,9 +141,14 @@ export function tj(key: MessageKey, parts: Record<string, ComponentChildren>): C
  * @return {string}
  */
 function pick(m: Message | undefined, params?: Params): string {
-    if (m === undefined) return '';
+    if (m === undefined) {
+        return '';
+    }
 
-    if (typeof m === 'string') return m;
+    if (typeof m === 'string') {
+        return m;
+    }
+
     const n = Number(params?.n ?? 0);
 
     return m[plurals.select(n)] ?? m.other ?? '';
@@ -156,7 +163,9 @@ function pick(m: Message | undefined, params?: Params): string {
  * @return {string}
  */
 function fill(text: string, params?: Params): string {
-    if (!params) return text;
+    if (!params) {
+        return text;
+    }
 
     return text.replace(/\{(\w+)\}/g, (all, name: string) => {
         const v = params[name];
@@ -211,7 +220,9 @@ export function fmtAgo(when: number): string {
     for (const [unit, length] of AGO_UNITS) {
         const n = Math.floor(secs / length);
 
-        if (n >= 1) return rtf.format(-n, unit);
+        if (n >= 1) {
+            return rtf.format(-n, unit);
+        }
     }
 
     return rtf.format(0, 'second');

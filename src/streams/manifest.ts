@@ -36,14 +36,21 @@ function representation(f: StreamFormat, baseUrl: string): string {
     const attrs = [`id="${esc(f.key)}"`, `bandwidth="${f.bitrate}"`, `codecs="${esc(f.codecs)}"`];
 
     if (f.kind === 'video') {
-        if (f.width) attrs.push(`width="${f.width}"`);
+        if (f.width) {
+            attrs.push(`width="${f.width}"`);
+        }
 
-        if (f.height) attrs.push(`height="${f.height}"`);
+        if (f.height) {
+            attrs.push(`height="${f.height}"`);
+        }
 
-        if (f.fps) attrs.push(`frameRate="${f.fps}"`);
+        if (f.fps) {
+            attrs.push(`frameRate="${f.fps}"`);
+        }
     } else if (f.audioSampleRate) {
         attrs.push(`audioSamplingRate="${f.audioSampleRate}"`);
     }
+
     const channels =
         f.kind === 'audio' && f.audioChannels
             ? `<AudioChannelConfiguration schemeIdUri="urn:mpeg:dash:23003:3:audio_channel_configuration:2011" ` +
@@ -77,7 +84,10 @@ export function buildMpd(
     for (const f of set.formats) {
         const key = adaptationKey(f);
 
-        if (!groups.has(key)) groups.set(key, []);
+        if (!groups.has(key)) {
+            groups.set(key, []);
+        }
+
         groups.get(key)!.push(f);
     }
 
@@ -105,6 +115,7 @@ export function buildMpd(
             );
         }
     }
+
     const duration = `PT${set.durationSec.toFixed(3)}S`;
 
     return (

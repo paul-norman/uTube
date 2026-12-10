@@ -128,6 +128,7 @@ function SaveMenu({ video }: { video: Video }): JSX.Element {
             </div>
         );
     }
+
     const [lists, saved] = data;
     const toggle = async (p: MyPlaylist, on: boolean) => {
         setBusy(p.id);
@@ -145,7 +146,10 @@ function SaveMenu({ video }: { video: Video }): JSX.Element {
     const create = async (e: Event) => {
         e.preventDefault();
 
-        if (!name.trim()) return;
+        if (!name.trim()) {
+            return;
+        }
+
         await api('/me/playlists', { method: 'POST', body: { name, videoId: video.id, ...aboutVideo(video) } });
         setName('');
         reload();
@@ -195,13 +199,21 @@ export function PlaylistsPage(): JSX.Element {
     const [name, setName]         = useState('');
     const [status, setStatus]     = useState('');
 
-    if (error) return <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (!data) return <Spinner />;
+    if (!data) {
+        return <Spinner />;
+    }
+
     const create = async (e: Event) => {
         e.preventDefault();
 
-        if (!name.trim()) return;
+        if (!name.trim()) {
+            return;
+        }
+
         await api('/me/playlists', { method: 'POST', body: { name } });
         setName('');
         reload();
@@ -218,6 +230,7 @@ export function PlaylistsPage(): JSX.Element {
                     method: 'POST',
                     body:   { name: f.name, data: await f.text() },
                 });
+
                 done.push(
                     r.found > r.added
                         ? t('library.importedFileAlready', {
@@ -301,11 +314,17 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
     const { route }               = useLocation();
     const { data, error, reload } = useAsync(() => api<MyPlaylist & Page<VideoItem>>(`/me/playlists/${id}`), [id]);
     const [items, setItems]       = useState<VideoItem[] | null>(null);
+
     useEffect(() => setItems(data ? data.items : null), [data]);
 
-    if (error) return <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (!data || !items) return <Spinner />;
+    if (!data || !items) {
+        return <Spinner />;
+    }
+
     document.title = `${playlistName(data)} - μTube`;
     const list = `my-${data.watchLater ? 'watch-later' : data.id}`;
 
@@ -314,23 +333,34 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
         await api(`/me/playlists/${data.id}/items/${videoId}`, { method: 'DELETE' });
     };
     const move = async (from: number, to: number) => {
-        if (to < 0 || to >= items.length) return;
+        if (to < 0 || to >= items.length) {
+            return;
+        }
+
         const next = [...items];
         const [it] = next.splice(from, 1);
+
         next.splice(to, 0, it!);
         setItems(next);
         const before = next[to + 1]?.id;
+
         await api(`/me/playlists/${data.id}/items/${it!.id}`, { method: 'PATCH', body: before ? { before } : {} });
     };
     const rename = async () => {
         const name = prompt(t('library.renamePrompt'), data.name);
 
-        if (!name?.trim()) return;
+        if (!name?.trim()) {
+            return;
+        }
+
         await api(`/me/playlists/${data.id}`, { method: 'PATCH', body: { name } });
         reload();
     };
     const del = async () => {
-        if (!confirm(t('library.deleteConfirm', { name: data.name }))) return;
+        if (!confirm(t('library.deleteConfirm', { name: data.name }))) {
+            return;
+        }
+
         await api(`/me/playlists/${data.id}`, { method: 'DELETE' });
         route('/feed/playlists');
     };

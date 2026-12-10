@@ -33,6 +33,7 @@ describe('live playlists', () => {
                 '#EXT-X-MEDIA:URI="https://manifest.googlevideo.com/a/itag/234",' +
                 'TYPE=AUDIO,GROUP-ID="234",NAME="Default"\n',
         );
+
         expect(audioOnlyMaster(text)).toBe('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=192000,CODECS="mp4a.40.5"\n0.m3u8\n');
         // Sound inside the video.
         expect(audioOnlyMaster('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\n0.m3u8\n')).toBeNull();
@@ -40,6 +41,7 @@ describe('live playlists', () => {
 
     test('the master links only to μTube; audio playlists are marked', () => {
         const r = rewriteMaster(MASTER);
+
         expect(r.text).not.toContain('googlevideo');
         expect(r.text).toContain('#EXT-X-MEDIA:URI="0.m3u8",TYPE=AUDIO');
         expect(r.text.split('\n').filter((l) => l && !l.startsWith('#'))).toEqual(['1.m3u8', '2.m3u8']);
@@ -53,6 +55,7 @@ describe('live playlists', () => {
 
     test('segments are named by sequence number', () => {
         const r = rewriteMedia(media(100, 3), 2);
+
         expect(r.firstSeq).toBe(100);
         expect(r.text.split('\n').filter((l) => l && !l.startsWith('#'))).toEqual(['2/100.ts', '2/101.ts', '2/102.ts']);
         expect(rewriteMedia(media(7, 1), 0, 'aac').text).toContain('0/7.aac');
@@ -62,6 +65,7 @@ describe('live playlists', () => {
 
 describe('the live service', () => {
     const realFetch = globalThis.fetch;
+
     afterEach(() => {
         globalThis.fetch = realFetch;
     });
@@ -69,15 +73,23 @@ describe('the live service', () => {
     test('viewers share playlist fetches; segments are found by number; old ones are gone', async () => {
         let first             = 100;
         const asked: string[] = [];
+
         globalThis.fetch = (async (input: RequestInfo | URL) => {
             const url = String(input);
+
             asked.push(url);
 
-            if (url.includes('/v/itag/229')) return new Response(media(first, 3));
+            if (url.includes('/v/itag/229')) {
+                return new Response(media(first, 3));
+            }
 
-            if (url.includes('manifest.googlevideo.com/master')) return new Response(MASTER);
+            if (url.includes('manifest.googlevideo.com/master')) {
+                return new Response(MASTER);
+            }
 
-            if (url.includes('/videoplayback/')) return new Response(`segment ${/sq\/(\d+)/.exec(url)![1]}`);
+            if (url.includes('/videoplayback/')) {
+                return new Response(`segment ${/sq\/(\d+)/.exec(url)![1]}`);
+            }
 
             return new Response('', { status: 404 });
         }) as typeof fetch;
@@ -92,6 +104,7 @@ describe('the live service', () => {
         try {
             expect(await live.master('abcdefghijk')).toContain('1.m3u8');
             const [a, b] = await Promise.all([live.playlist('abcdefghijk', 1), live.playlist('abcdefghijk', 1)]);
+
             expect(a).toBe(b);
             expect(asked.filter((u) => u.includes('itag/229'))).toHaveLength(1);
             expect(await (await live.segment('abcdefghijk', 1, 101)).text()).toBe('segment 101');

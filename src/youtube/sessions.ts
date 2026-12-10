@@ -54,7 +54,9 @@ export class YouTubeSessions {
      * @return {Promise<Innertube>}
      */
     plain(locale?: YouTubeLocale): Promise<Innertube> {
-        if (locale) return this.forLocale('plain', locale);
+        if (locale) {
+            return this.forLocale('plain', locale);
+        }
 
         if (!this.plainSession) {
             this.plainSession = this.create('plain', {});
@@ -77,7 +79,9 @@ export class YouTubeSessions {
      * @return {Promise<Innertube>}
      */
     restricted(locale?: YouTubeLocale): Promise<Innertube> {
-        if (locale) return this.forLocale('restricted', locale);
+        if (locale) {
+            return this.forLocale('restricted', locale);
+        }
 
         if (!this.restrictedSession) {
             this.restrictedSession = this.create('restricted-mode', { enable_safety_mode: true });
@@ -103,7 +107,9 @@ export class YouTubeSessions {
         const key   = `${kind}:${locale.hl}:${locale.gl}`;
         const found = this.localeSessions.get(key);
 
-        if (found) return found;
+        if (found) {
+            return found;
+        }
 
         if (this.localeSessions.size >= MAX_LOCALE_SESSIONS) {
             this.localeSessions.delete(this.localeSessions.keys().next().value!);
@@ -114,6 +120,7 @@ export class YouTubeSessions {
             location: locale.gl,
             ...(kind === 'restricted' ? { enable_safety_mode: true } : {}),
         });
+
         this.localeSessions.set(key, session);
         session.then(
             () => log.info('session ready', { session: key }),
@@ -143,6 +150,7 @@ export class YouTubeSessions {
             enable_session_cache:     false,
             ...options,
         });
+
         session.catch((err) => log.error('session failed', { session: name, error: err }));
 
         return session;
@@ -178,6 +186,7 @@ export class YouTubeSessions {
                 cache:                    this.cache,
                 enable_session_cache:     false,
             });
+
             session.then(
                 (yt) =>
                     log.info('SABR session ready', {
@@ -188,7 +197,9 @@ export class YouTubeSessions {
                 (err) => {
                     log.error('SABR session failed', { generation, error: err });
 
-                    if (this.sabrSession?.generation === generation) this.sabrSession = undefined;
+                    if (this.sabrSession?.generation === generation) {
+                        this.sabrSession = undefined;
+                    }
                 },
             );
             this.sabrSession = { generation, session };

@@ -43,7 +43,9 @@ export function Admin(): JSX.Element {
     const server    = useAsync(() => api<ServerState>('/admin/server').catch(() => null), []);
     const sections  = server.data ? [...SECTIONS, 'server' as const] : SECTIONS;
 
-    if (!isAdmin.value) return <p class="muted">{t('admin.only')}</p>;
+    if (!isAdmin.value) {
+        return <p class="muted">{t('admin.only')}</p>;
+    }
 
     return (
         <div class="narrow">
@@ -84,9 +86,14 @@ function Users({ schema }: { schema: SettingDef[] }): JSX.Element {
     const [msg, setMsg]           = useState('');
     const [open, setOpen]         = useState<number | null>(null);
 
-    if (error) return <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (!data) return <Spinner />;
+    if (!data) {
+        return <Spinner />;
+    }
+
     const act = async (fn: () => Promise<unknown>, done?: string) => {
         try {
             await fn();
@@ -101,6 +108,7 @@ function Users({ schema }: { schema: SettingDef[] }): JSX.Element {
         e.preventDefault();
         const form = e.target as HTMLFormElement;
         const f    = new FormData(form);
+
         void act(async () => {
             await api('/admin/users', {
                 method: 'POST',
@@ -165,6 +173,7 @@ function Users({ schema }: { schema: SettingDef[] }): JSX.Element {
                                     onSubmit={(e) => {
                                         e.preventDefault();
                                         const pw = new FormData(e.target as HTMLFormElement).get('password');
+
                                         void act(
                                             () =>
                                                 api(`/admin/users/${u.id}/password`, {
@@ -267,9 +276,14 @@ interface LockEditorProps {
 function LockEditor({ schema, path, note }: LockEditorProps): JSX.Element {
     const { data, error, reload } = useAsync(() => api<Record<string, SettingValue>>(path), [path]);
 
-    if (error) return <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (!data) return <Spinner />;
+    if (!data) {
+        return <Spinner />;
+    }
+
     const set = async (key: string, value: SettingValue | null) => {
         await api(path, { method: 'PATCH', body: { [key]: value } });
         reload();
@@ -309,9 +323,14 @@ function LockEditor({ schema, path, note }: LockEditorProps): JSX.Element {
 function Defaults({ schema }: { schema: SettingDef[] }): JSX.Element {
     const { data, error, reload } = useAsync(() => api<Record<string, SettingValue>>('/admin/defaults'), []);
 
-    if (error) return <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (!data) return <Spinner />;
+    if (!data) {
+        return <Spinner />;
+    }
+
     const set = async (key: string, value: SettingValue | null) => {
         await api('/admin/defaults', { method: 'PATCH', body: { [key]: value } });
         reload();
@@ -358,9 +377,14 @@ function Guests({ schema }: { schema: SettingDef[] }): JSX.Element {
         [],
     );
 
-    if (error) return <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (!data) return <Spinner />;
+    if (!data) {
+        return <Spinner />;
+    }
+
     const set = async (patch: Record<string, boolean>) => {
         await api('/admin/instance', { method: 'PATCH', body: patch });
         reload();
@@ -491,15 +515,21 @@ const named = (prefix: string, value: string): string => {
  */
 function Status(): JSX.Element {
     const { data, error, reload } = useAsync(() => api<StatusData>('/admin/status'), []);
+
     useEffect(() => {
         const timer = setInterval(() => document.visibilityState === 'visible' && reload(), REFRESH_MS);
 
         return () => clearInterval(timer);
     }, []);
 
-    if (error && !data) return <ErrorBox error={error} retry={reload} />;
+    if (error && !data) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (!data) return <Spinner />;
+    if (!data) {
+        return <Spinner />;
+    }
+
     const { playback: p, poTokens: pot, active: a } = data;
     const served      = p.plain + p.sabr;
     const share       = (n: number) => (served ? fmtNumber(n / served, { style: 'percent' }) : '–');
@@ -652,8 +682,8 @@ function Status(): JSX.Element {
                     {!data.logFile
                         ? t('status.logFileOff')
                         : data.logFile.full
-                          ? t('status.logFileFull', { path: data.logFile.path })
-                          : t('status.logFile', { path: data.logFile.path })}
+                            ? t('status.logFileFull', { path: data.logFile.path })
+                            : t('status.logFile', { path: data.logFile.path })}
                 </p>
                 {!data.problems.length ? (
                     <p class="muted">{t('status.noProblems')}</p>
@@ -713,9 +743,13 @@ function Server(): JSX.Element {
         }
     }, [data]);
 
-    if (error) return <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (!data) return <Spinner />;
+    if (!data) {
+        return <Spinner />;
+    }
 
     if (moving) {
         return (
@@ -725,6 +759,7 @@ function Server(): JSX.Element {
             </section>
         );
     }
+
     const portNumber = Number(port);
     const portValid  = Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535;
     const changed    = portNumber !== data.port || lan !== data.lan;
@@ -736,6 +771,7 @@ function Server(): JSX.Element {
         // Seen from another device, turning network access off leaves nothing to follow.
         const base = host || next.lan ? `http://${host ?? location.hostname}:${next.port}` : null;
         const url  = base ? `${base}/admin?section=server` : `http://localhost:${next.port}/`;
+
         setMoving({ url, lost: false });
         await new Promise((r) => setTimeout(r, 2000));
 
@@ -745,8 +781,10 @@ function Server(): JSX.Element {
 
                 return;
             }
+
             await new Promise((r) => setTimeout(r, 1000));
         }
+
         setMoving({ url, lost: true });
     };
 
@@ -758,8 +796,11 @@ function Server(): JSX.Element {
         try {
             const next = await api<ServerState>('/admin/server', { method: 'PATCH', body: patch });
 
-            if (next.restarting) await follow(next);
-            else reload();
+            if (next.restarting) {
+                await follow(next);
+            } else {
+                reload();
+            }
         } catch (err) {
             setFailure(err as Error);
         } finally {

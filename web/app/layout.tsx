@@ -146,28 +146,40 @@ function SearchBox(): JSX.Element {
     const [active, setActive]           = useState(-1);
     const timer                         = useRef<ReturnType<typeof setTimeout>>(undefined);
     const input                         = useRef<HTMLInputElement>(null);
+
     // "/" jumps to the search box, as on YouTube (not while typing elsewhere).
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
-            if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+            if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) {
+                return;
+            }
 
-            if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) return;
+            if (e.target instanceof Element && e.target.closest('input, textarea, select, [contenteditable]')) {
+                return;
+            }
+
             e.preventDefault();
             input.current?.focus();
             input.current?.select();
         };
+
         document.addEventListener('keydown', onKey);
 
         return () => document.removeEventListener('keydown', onKey);
     }, []);
     useEffect(() => {
-        if (path === '/results') setText(query.search_query ?? '');
+        if (path === '/results') {
+            setText(query.search_query ?? '');
+        }
     }, [path, query.search_query]);
 
     const go = (value: string) => {
         const v = value.trim();
 
-        if (!v) return;
+        if (!v) {
+            return;
+        }
+
         setText(v);
         showSuggestions([]);
         route(fromYouTubeUrl(v) ?? `/results?search_query=${q(v)}`);
@@ -179,15 +191,21 @@ function SearchBox(): JSX.Element {
     // Up and down move through the suggestions (round to "none" at either end), Enter or Tab searches for the one
     // picked, and Escape closes the list.
     const onKeyDown = (e: KeyboardEvent) => {
-        if (!suggestions.length) return;
+        if (!suggestions.length) {
+            return;
+        }
 
         if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
             e.preventDefault();
             const next = active + (e.key === 'ArrowDown' ? 1 : -1);
 
-            if (next >= suggestions.length) setActive(-1);
-            else if (next < -1) setActive(suggestions.length - 1);
-            else setActive(next);
+            if (next >= suggestions.length) {
+                setActive(-1);
+            } else if (next < -1) {
+                setActive(suggestions.length - 1);
+            } else {
+                setActive(next);
+            }
         } else if (e.key === 'Tab' && active >= 0) {
             e.preventDefault();
             go(suggestions[active]!);
@@ -198,7 +216,10 @@ function SearchBox(): JSX.Element {
     const onInput = (v: string) => {
         setText(v);
 
-        if (!setting('show.searchSuggestions')) return;
+        if (!setting('show.searchSuggestions')) {
+            return;
+        }
+
         clearTimeout(timer.current);
         timer.current = setTimeout(async () => {
             showSuggestions(
@@ -278,6 +299,7 @@ function AccountMenu(): JSX.Element {
             </div>
         );
     }
+
     const signOut = async () => {
         await api('/auth/logout', { method: 'POST' });
         await loadMe();
@@ -353,7 +375,9 @@ function GuideLink({ href, icon, children }: GuideLinkProps): JSX.Element {
 function SubscribedChannels(): JSX.Element | null {
     const { data } = useAsync(() => api<Array<{ id: string; name: string }>>('/subscriptions'), [me.value?.user?.id]);
 
-    if (!data?.length) return null;
+    if (!data?.length) {
+        return null;
+    }
 
     return (
         <>
@@ -395,7 +419,9 @@ function Guide(): JSX.Element {
 
     // On narrow screens the open guide lies over the page, so choosing anything in it closes it again.
     const onClick = (e: MouseEvent) => {
-        if (narrowScreen.value && e.target instanceof Element && e.target.closest('a')) guideOpen.value = false;
+        if (narrowScreen.value && e.target instanceof Element && e.target.closest('a')) {
+            guideOpen.value = false;
+        }
     };
 
     return (

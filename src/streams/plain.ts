@@ -79,8 +79,11 @@ export class PlainSource {
                     ? null
                     : this.toSet(videoId, hit.client, hit.info);
 
-            if (set && set.expiresAt - Date.now() > 30 * 60_000) return set;
+            if (set && set.expiresAt - Date.now() > 30 * 60_000) {
+                return set;
+            }
         }
+
         const refusals: string[] = [];
 
         for (let pass = 1; pass <= 2; pass++) {
@@ -96,6 +99,7 @@ export class PlainSource {
                     refusals.push(`${client}: ${err instanceof Error ? err.message : String(err)}`);
                     continue;
                 }
+
                 const status = info.playability_status?.status ?? 'UNKNOWN';
                 const reason = info.playability_status?.reason ?? '';
 
@@ -105,6 +109,7 @@ export class PlainSource {
                     if (info.basic_info.is_live || info.basic_info.is_upcoming) {
                         throw new StreamError('live and upcoming streams are not supported yet', 501, true);
                     }
+
                     const set = this.toSet(videoId, client, info);
 
                     if (set) {
@@ -118,6 +123,7 @@ export class PlainSource {
 
                         return set;
                     }
+
                     refusals.push(`${client}: no usable formats`);
                     continue;
                 }
@@ -140,6 +146,7 @@ export class PlainSource {
                         true,
                     );
                 }
+
                 refusals.push(`${client}: ${status}${reason ? ` (${reason})` : ''}`);
             }
 
@@ -148,6 +155,7 @@ export class PlainSource {
                 await this.sessions.rerollPlain();
                 continue;
             }
+
             break;
         }
 
@@ -176,18 +184,24 @@ export class PlainSource {
                 await this.resolve(videoId, { fresh: true });
             } catch (err) {
                 // A live video "fails" as on-demand (501) after its player response is kept.
-                if (!(err instanceof StreamError && err.status === 501)) throw err;
+                if (!(err instanceof StreamError && err.status === 501)) {
+                    throw err;
+                }
             }
+
             hit = this.recent.get(videoId);
         }
+
         const url = hlsOf(hit);
 
         if (!url) {
             if (hit?.info.basic_info.is_upcoming) {
                 throw new StreamError("this live stream hasn't started yet", 409, true);
             }
+
             throw new StreamError('this video is not live (any more): reload the page', 409, true);
         }
+
         const expire = Number(/\/expire\/(\d+)/.exec(url)?.[1]);
 
         return { url, expiresAt: expire ? expire * 1000 : Date.now() + 3600_000 };
@@ -206,7 +220,9 @@ export class PlainSource {
         const raw     = (info.streaming_data?.adaptive_formats ?? []).filter((f) => f.url);
         const formats = toStreamFormats(raw);
 
-        if (!formats.some((f) => f.kind === 'video') || !formats.some((f) => f.kind === 'audio')) return null;
+        if (!formats.some((f) => f.kind === 'video') || !formats.some((f) => f.kind === 'audio')) {
+            return null;
+        }
 
         const urls    = pickUrls(raw);
         let expiresAt = Date.now() + 5 * 3600_000;
@@ -214,7 +230,9 @@ export class PlainSource {
         for (const url of urls.values()) {
             const expire = Number(new URL(url).searchParams.get('expire'));
 
-            if (expire) expiresAt = Math.min(expiresAt, expire * 1000);
+            if (expire) {
+                expiresAt = Math.min(expiresAt, expire * 1000);
+            }
         }
 
         return {
@@ -244,10 +262,15 @@ export function pickUrls(raw: Array<Parameters<typeof toStreamFormat>[0]>): Map<
     const urls = new Map<string, string>();
 
     for (const f of raw) {
-        if (!f.url) continue;
+        if (!f.url) {
+            continue;
+        }
+
         const sf = toStreamFormat(f);
 
-        if (sf && !urls.has(sf.key)) urls.set(sf.key, f.url);
+        if (sf && !urls.has(sf.key)) {
+            urls.set(sf.key, f.url);
+        }
     }
 
     return urls;

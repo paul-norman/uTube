@@ -11,7 +11,10 @@ export class RangeSet {
      * @return {void}
      */
     add(start: number, end: number): void {
-        if (end < start) return;
+        if (end < start) {
+            return;
+        }
+
         const merged: Array<[number, number]> = [];
         let s      = start;
         let e      = end;
@@ -25,6 +28,7 @@ export class RangeSet {
                     merged.push([s, e]);
                     placed = true;
                 }
+
                 merged.push([a, b]);
             } else {
                 s = Math.min(s, a);
@@ -32,7 +36,10 @@ export class RangeSet {
             }
         }
 
-        if (!placed) merged.push([s, e]);
+        if (!placed) {
+            merged.push([s, e]);
+        }
+
         this.ranges = merged;
     }
 
@@ -45,9 +52,13 @@ export class RangeSet {
      */
     coveredUntil(start: number): number {
         for (const [a, b] of this.ranges) {
-            if (a > start) break;
+            if (a > start) {
+                break;
+            }
 
-            if (start <= b) return b;
+            if (start <= b) {
+                return b;
+            }
         }
 
         return start - 1;

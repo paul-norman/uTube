@@ -19,16 +19,23 @@ export interface IndexEntry {
  * @return {IndexEntry[] | null} The segments, or null if the bytes aren't a sidx box
  */
 export function parseSidx(box: Uint8Array, indexRangeEnd: number): IndexEntry[] | null {
-    if (box.byteLength < 32) return null;
+    if (box.byteLength < 32) {
+        return null;
+    }
+
     const view = new DataView(box.buffer, box.byteOffset, box.byteLength);
     const type = String.fromCharCode(box[4]!, box[5]!, box[6]!, box[7]!);
 
-    if (type !== 'sidx') return null;
+    if (type !== 'sidx') {
+        return null;
+    }
 
     const version = view.getUint8(8);
     let p         = 12; // after size, type, version, flags
+
     p += 4; // reference_ID
     const timescale = view.getUint32(p);
+
     p += 4;
     let earliest: number;
     let firstOffset: number;
@@ -42,11 +49,15 @@ export function parseSidx(box: Uint8Array, indexRangeEnd: number): IndexEntry[] 
         firstOffset = Number(view.getBigUint64(p + 8));
         p += 16;
     }
+
     p += 2; // reserved
     const count = view.getUint16(p);
+
     p += 2;
 
-    if (!timescale || p + count * 12 > box.byteLength) return null;
+    if (!timescale || p + count * 12 > box.byteLength) {
+        return null;
+    }
 
     const entries: IndexEntry[] = [];
     // Offsets count from the first byte after the sidx box, which ends the index range.
@@ -56,6 +67,7 @@ export function parseSidx(box: Uint8Array, indexRangeEnd: number): IndexEntry[] 
     for (let i = 0; i < count; i++, p += 12) {
         const size     = view.getUint32(p) & 0x7fffffff;
         const duration = view.getUint32(p + 4);
+
         entries.push({
             start:       offset,
             end:         offset + size - 1,
@@ -85,9 +97,13 @@ export function entryForByte(entries: IndexEntry[], byte: number): IndexEntry | 
         const mid = (lo + hi) >> 1;
         const e   = entries[mid]!;
 
-        if (byte < e.start) hi = mid - 1;
-        else if (byte > e.end) lo = mid + 1;
-        else return e;
+        if (byte < e.start) {
+            hi = mid - 1;
+        } else if (byte > e.end) {
+            lo = mid + 1;
+        } else {
+            return e;
+        }
     }
 
     return null;

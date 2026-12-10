@@ -77,6 +77,7 @@ export function registerAutostart(command: string | null): boolean {
 
         return result === 0 || result === 2; // ERROR_FILE_NOT_FOUND
     }
+
     const data = wide(command);
 
     return reg().RegSetKeyValueW(HKEY_CURRENT_USER, ptr(key), ptr(name), REG_SZ, ptr(data), data.byteLength) === 0;

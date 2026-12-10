@@ -114,7 +114,9 @@ export class ApiError extends Error {
 function errorMessage(data: any, status: number): string {
     const key = `error.${data?.code}`;
 
-    if (data?.code && hasMessage(key)) return t(key, data.params);
+    if (data?.code && hasMessage(key)) {
+        return t(key, data.params);
+    }
 
     return typeof data?.error === 'string' ? data.error : t('error.http', { status: String(status) });
 }
@@ -146,9 +148,13 @@ export async function api<T = unknown>(
             signal:  init.signal,
         });
     } catch (err) {
-        if (init.signal?.aborted) throw err;
+        if (init.signal?.aborted) {
+            throw err;
+        }
+
         throw new ApiError(t('error.network'), 0);
     }
+
     const text    = await res.text();
     let data: any = null;
 
@@ -158,7 +164,9 @@ export async function api<T = unknown>(
         data = null;
     }
 
-    if (!res.ok) throw new ApiError(errorMessage(data, res.status), res.status, data?.code);
+    if (!res.ok) {
+        throw new ApiError(errorMessage(data, res.status), res.status, data?.code);
+    }
 
     return data as T;
 }

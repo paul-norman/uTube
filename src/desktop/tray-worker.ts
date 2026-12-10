@@ -101,14 +101,20 @@ function wide(s: string): Buffer {
 function darkMenus(hwnd: unknown): void {
     const uxtheme = kernel32.symbols.LoadLibraryW(ptr(wide('uxtheme.dll')));
 
-    if (!uxtheme) return;
+    if (!uxtheme) {
+        return;
+    }
+
     const at      = (n: bigint): unknown => kernel32.symbols.GetProcAddress(uxtheme, n);
     const setMode = at(135n);
     const allow   = at(133n);
     const refresh = at(104n);
     const flush   = at(136n);
 
-    if (!setMode || !allow || !refresh || !flush) return;
+    if (!setMode || !allow || !refresh || !flush) {
+        return;
+    }
+
     CFunction({ ptr: setMode as never, args: ['i32'], returns: 'i32' })(1);
     CFunction({ ptr: allow as never, args: ['ptr', 'bool'], returns: 'bool' })(hwnd as never, true);
     CFunction({ ptr: refresh as never, args: [], returns: 'void' })();
@@ -161,6 +167,7 @@ function run(init: TrayInit): void {
     /** NOTIFYICONDATAW for the icon, with the given fields set. */
     const iconData = (flags: number): Buffer => {
         const d = Buffer.alloc(NOTIFYICONDATA_SIZE);
+
         d.writeUInt32LE(NOTIFYICONDATA_SIZE, 0);
         d.writeBigUInt64LE(BigInt(hwnd as number), 8);
         d.writeUInt32LE(1, 16); // uID
@@ -175,6 +182,7 @@ function run(init: TrayInit): void {
     /** Opens a page of μTube in the default browser, bringing it to the front where Windows allows. */
     const openBrowser = (url: string): void => {
         const code = shellOpen(url);
+
         self.postMessage({ type: 'opened', ok: code > 32, code });
     };
 
@@ -190,6 +198,7 @@ function run(init: TrayInit): void {
     const toggleAutostart = (): void => {
         const on = registeredAutostart() === null;
         const ok = registerAutostart(on ? init.autostart! : null);
+
         self.postMessage({ type: 'autostart', on, ok });
     };
 
@@ -197,16 +206,21 @@ function run(init: TrayInit): void {
     const menu = (): number => {
         const m  = U.CreatePopupMenu();
         const pt = new Int32Array(2);
+
         U.AppendMenuW(m, MF_STRING, ID_OPEN, ptr(labels.open));
         U.AppendMenuW(m, MF_STRING, ID_SETTINGS, ptr(labels.settings));
         U.AppendMenuW(m, MF_SEPARATOR, 0, null);
 
         if (init.autostart) {
             const checked = registeredAutostart() !== null ? MF_CHECKED : 0;
+
             U.AppendMenuW(m, MF_STRING | checked, ID_AUTOSTART, ptr(labels.startWithWindows));
         }
 
-        if (init.logDir) U.AppendMenuW(m, MF_STRING, ID_LOGS, ptr(labels.openLogs));
+        if (init.logDir) {
+            U.AppendMenuW(m, MF_STRING, ID_LOGS, ptr(labels.openLogs));
+        }
+
         U.AppendMenuW(m, MF_SEPARATOR, 0, null);
         U.AppendMenuW(m, MF_STRING, ID_QUIT, ptr(labels.quit));
         U.GetCursorPos(ptr(pt));
@@ -222,6 +236,7 @@ function run(init: TrayInit): void {
             hwnd as never,
             null,
         );
+
         U.PostMessageW(hwnd as never, WM_NULL, 0, 0);
         U.DestroyMenu(m);
 
@@ -240,11 +255,17 @@ function run(init: TrayInit): void {
                 } else if (event === WM_RBUTTONUP) {
                     const chosen = menu();
 
-                    if (chosen === ID_OPEN) openBrowser(init.url);
-                    else if (chosen === ID_SETTINGS) openBrowser(init.settingsUrl);
-                    else if (chosen === ID_AUTOSTART) toggleAutostart();
-                    else if (chosen === ID_LOGS) shellOpen(init.logDir!);
-                    else if (chosen === ID_QUIT) self.postMessage({ type: 'quit' });
+                    if (chosen === ID_OPEN) {
+                        openBrowser(init.url);
+                    } else if (chosen === ID_SETTINGS) {
+                        openBrowser(init.settingsUrl);
+                    } else if (chosen === ID_AUTOSTART) {
+                        toggleAutostart();
+                    } else if (chosen === ID_LOGS) {
+                        shellOpen(init.logDir!);
+                    } else if (chosen === ID_QUIT) {
+                        self.postMessage({ type: 'quit' });
+                    }
                 }
 
                 return 0n;
@@ -284,6 +305,7 @@ function run(init: TrayInit): void {
     const className = wide(TRAY_CLASS);
     const title     = wide(init.tooltip);
     const wc        = Buffer.alloc(80); // WNDCLASSEXW
+
     wc.writeUInt32LE(80, 0);
     wc.writeBigUInt64LE(BigInt(wndProc.ptr as number), 8);
     wc.writeBigUInt64LE(BigInt(hInstance as number), 24);
@@ -294,6 +316,7 @@ function run(init: TrayInit): void {
 
         return;
     }
+
     hwnd = U.CreateWindowExW(0, ptr(className), ptr(title), 0, 0, 0, 0, 0, null, null, hInstance, null);
 
     if (!hwnd) {
@@ -301,25 +324,33 @@ function run(init: TrayInit): void {
 
         return;
     }
+
     darkMenus(hwnd);
 
     // μTube has moved since "Start with Windows" was ticked: start this copy instead.
     const registered = init.autostart ? registeredAutostart() : null;
 
-    if (registered !== null && registered !== init.autostart) registerAutostart(init.autostart!);
+    if (registered !== null && registered !== init.autostart) {
+        registerAutostart(init.autostart!);
+    }
 
     if (!shell32.symbols.Shell_NotifyIconW(NIM_ADD, ptr(iconData(NIF_MESSAGE | NIF_ICON | NIF_TIP)))) {
         self.postMessage({ type: 'error', step: 'Shell_NotifyIconW', code: kernel32.symbols.GetLastError() });
     }
+
     self.postMessage({ type: 'ready', hwnd: Number(hwnd) });
 
-    if (init.openAtStart) openBrowser(init.openAtStart);
+    if (init.openAtStart) {
+        openBrowser(init.openAtStart);
+    }
+
     const msg = Buffer.alloc(48); // MSG
 
     while (U.GetMessageW(ptr(msg), null, 0, 0) > 0) {
         U.TranslateMessage(ptr(msg));
         U.DispatchMessageW(ptr(msg));
     }
+
     wndProc.close();
     self.postMessage({ type: 'removed' });
 }

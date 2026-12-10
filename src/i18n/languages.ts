@@ -89,7 +89,9 @@ const TRADITIONAL = /^zh-(hant|tw|hk|mo)\b/i;
 export function languageOfTag(tag: string): Language | undefined {
     const t = tag.trim();
 
-    if (/^zh\b/i.test(t)) return LANGUAGES_BY_CODE.get(TRADITIONAL.test(t) ? 'zh-Hant' : 'zh-Hans');
+    if (/^zh\b/i.test(t)) {
+        return LANGUAGES_BY_CODE.get(TRADITIONAL.test(t) ? 'zh-Hant' : 'zh-Hans');
+    }
 
     return LANGUAGES_BY_CODE.get(t.split('-')[0]!.toLowerCase());
 }

@@ -43,7 +43,9 @@ if (DESKTOP) {
     setConsoleOutput(false);
 
     // Double-clicked again: the copy already running opens the browser, and this one leaves.
-    if (signalRunningCopy()) process.exit(0);
+    if (signalRunningCopy()) {
+        process.exit(0);
+    }
 }
 
 /**
@@ -56,9 +58,14 @@ if (DESKTOP) {
  * @return {never}
  */
 function fail(message: string, code: number, logged: boolean = false): never {
-    if (!logged && !DESKTOP) console.error(`${APP_NAME}: ${message}`);
+    if (!logged && !DESKTOP) {
+        console.error(`${APP_NAME}: ${message}`);
+    }
 
-    if (DESKTOP) showError(message);
+    if (DESKTOP) {
+        showError(message);
+    }
+
     process.exit(code);
 }
 
@@ -94,9 +101,11 @@ try {
 
 if (config.command) {
     const { doctor, healthcheck } = await import('./doctor.ts');
+
     setYouTubeProxy(config.proxy);
     process.exit(config.command === 'doctor' ? await doctor(config) : await healthcheck(config));
 }
+
 setLogLevel(config.logLevel);
 
 if (config.logFile) {
@@ -106,6 +115,7 @@ if (config.logFile) {
         fail(`can't write the log file: ${err instanceof Error ? err.message : err}`, 2);
     }
 }
+
 // googlevideo (SABR) logs to the console itself: everything at debug, otherwise warnings and errors.
 GvLogger.getInstance().setLogLevels(
     ...(config.logLevel === 'debug' ? [GvLogLevel.ALL] : [GvLogLevel.WARN, GvLogLevel.ERROR]),
@@ -117,8 +127,12 @@ fs.mkdirSync(config.dataDir, { recursive: true });
 
 // Desktop mode may start from a network path (a download folder on a NAS, say), which some programs it starts
 // can't use as their working folder.
-if (DESKTOP) process.chdir(config.dataDir);
+if (DESKTOP) {
+    process.chdir(config.dataDir);
+}
+
 const cacheDir = path.join(config.dataDir, 'cache', 'sabr');
+
 fs.rmSync(cacheDir, { recursive: true, force: true }); // stream cache doesn't survive a restart
 fs.mkdirSync(cacheDir, { recursive: true });
 
@@ -137,8 +151,10 @@ try {
     // SQLite can't lock its files on a network share (\\server\share), so it reports them as locked.
     const shared = /locked|busy/i.test(String(err)) && /^(\\\\|\/\/)/.test(config.dataDir);
     const hint   = shared ? `\n\nThe data folder is on a network share (${config.dataDir}): use a local folder.` : '';
+
     fail(`could not open the database: ${err instanceof Error ? err.message : err}${hint}`, 1, true);
 }
+
 keepProblemsIn(problemStore(db));
 const store = new AccountStore(db);
 const setup = { code: null as string | null };
@@ -146,16 +162,21 @@ const setup = { code: null as string | null };
 if (store.userCount() === 0) {
     // Whoever has the log can create the first admin; someone who merely reaches the port can't.
     const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
     setup.code = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => alphabet[b % alphabet.length]).join('');
 }
+
 const pruneTimer = setInterval(() => store.pruneExpiredSessions(), 3600_000);
+
 pruneTimer.unref();
 const content         = new ContentService(sessions, service);
 const images          = new ImageProxy(path.join(config.dataDir, 'cache', 'img'));
 const imagePruneTimer = setInterval(() => images.prune(), 3600_000);
+
 imagePruneTimer.unref();
 const community = new CommunityService();
 const subs      = new SubscriptionService(db);
+
 subs.dropOrphans();
 subs.start();
 const history = new HistoryStore(db);
@@ -166,6 +187,7 @@ const titleFiller = new TitleFiller(library, async (id) => {
 
     return { title: v.title, channelId: v.channel?.id, channelName: v.channel?.name, duration: v.duration };
 });
+
 titleFiller.start();
 const APP_PATHS = [
     '/',
@@ -213,10 +235,10 @@ const SERVICE_WORKER = (await Bun.file(serviceWorkerFile as string).text()).repl
  */
 const png =
     (file: string): (() => Response) =>
-    () =>
-        new Response(Bun.file(file), {
-            headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' },
-        });
+        () =>
+            new Response(Bun.file(file), {
+                headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' },
+            });
 /** Only an exe can be restarted, or started with Windows: Bun running the source would need its arguments too. */
 const IS_EXE = !/^bun(\.exe)?$/i.test(path.win32.basename(process.execPath));
 let server: ReturnType<typeof Bun.serve>;
@@ -292,7 +314,9 @@ for (let port = config.port; ; port++) {
         const inUse = (err as { code?: string }).code === 'EADDRINUSE';
 
         // Two quick double-clicks: the other copy won the port, and has its icon up by now.
-        if (inUse && DESKTOP && port === config.port && signalRunningCopy()) process.exit(0);
+        if (inUse && DESKTOP && port === config.port && signalRunningCopy()) {
+            process.exit(0);
+        }
 
         // Desktop mode has no command line to choose another port with: it takes the next free one (and says so on
         // the admin page).
@@ -300,9 +324,11 @@ for (let port = config.port; ; port++) {
             log.warn(`port ${port} is in use by another program; trying ${port + 1}`);
             continue;
         }
+
         const message = inUse
             ? `port ${port} on ${config.host} is already in use (is another copy running?)`
             : 'could not start the HTTP server';
+
         log.error(message, { error: err });
         fail(inUse ? message : `${message}: ${err instanceof Error ? err.message : err}`, 1, true);
     }
@@ -316,7 +342,9 @@ log.info(`${APP_NAME} ${VERSION} listening`, {
     poTokens: config.potokenService ? `browser service at ${config.potokenService}` : 'jsdom (built in)',
 });
 
-if (setup.code) log.info(`no accounts yet: create the first admin with setup code ${setup.code}`);
+if (setup.code) {
+    log.info(`no accounts yet: create the first admin with setup code ${setup.code}`);
+}
 
 /**
  * The language for the tray's menu: the first admin's choice of language for μTube, or else Windows' own.
@@ -336,6 +364,7 @@ if (DESKTOP) {
     const home = `http://localhost:${server.port}/`;
     // Started by Windows at sign-in: just the icon, without opening the browser (unless there's setup to do).
     const quiet = process.argv.includes(AUTOSTART_FLAG) && !setup.code;
+
     tray = new Tray(
         {
             tooltip:     `μTube ${VERSION}`,
@@ -370,7 +399,10 @@ async function shutdown(signal: string, again: boolean = false): Promise<void> {
     await server.stop(true);
     db.close();
 
-    if (again && !relaunch()) log.error('could not start μTube again');
+    if (again && !relaunch()) {
+        log.error('could not start μTube again');
+    }
+
     process.exit(0);
 }
 process.on('SIGINT', () => void shutdown('SIGINT'));

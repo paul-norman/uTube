@@ -110,6 +110,7 @@ export function downloadOptions(set: StreamSet): DownloadOption[] {
             const av1  = v.codecs.startsWith('av01');
             const fps  = (v.fps ?? 0) > 30 ? String(v.fps) : '';
             const size = v.contentLength + aac.contentLength;
+
             out.push({
                 id:     `${v.key}+${aac.key}`,
                 kind:   'video',
@@ -125,7 +126,10 @@ export function downloadOptions(set: StreamSet): DownloadOption[] {
 
         const compatible = out.find((o) => o.detail.includes('H.264') && Number.parseInt(o.label) <= 1080);
 
-        if (compatible) compatible.recommended = true;
+        if (compatible) {
+            compatible.recommended = true;
+        }
+
         out.push({
             id:     aac.key,
             kind:   'audio',
@@ -214,12 +218,15 @@ export class Downloads {
         this.running++;
         let released = false;
         const release = () => {
-            if (!released) ((released = true), this.running--);
+            if (!released) {
+                ((released = true), this.running--);
+            }
         };
 
         try {
             const fmts = id.split('+').map((key) => set.formats.find((f) => f.key === key)!);
             const open = (f: StreamFormat) => this.service.open(videoId, set.source, f, 0, f.contentLength - 1, signal);
+
             log.info('download', { videoId, option: id, source: set.source, mb: Math.round(option.size / 1e6) });
 
             if (option.ext === 'webm') {
@@ -230,6 +237,7 @@ export class Downloads {
                     mimeType: 'audio/webm',
                 };
             }
+
             const bodies: ReadableStream<Uint8Array>[] = [];
 
             try {
@@ -240,6 +248,7 @@ export class Downloads {
                 await Promise.all(bodies.map((b) => b.cancel().catch(() => {})));
                 throw err;
             }
+
             const joined = await joinMp4(
                 fmts.map((fmt, i) => ({ fmt, body: bodies[i]! })),
                 { audioOnly: option.kind === 'audio' },
@@ -287,7 +296,9 @@ function counted(body: ReadableStream<Uint8Array>, done: () => void): { body: Re
                     if (end) {
                         done();
                         controller.close();
-                    } else controller.enqueue(value);
+                    } else {
+                        controller.enqueue(value);
+                    }
                 } catch (err) {
                     done();
                     controller.error(err);

@@ -38,7 +38,10 @@ async function serverCodes(): Promise<Set<string>> {
 
     for await (const file of new Glob('src/**/*.ts').scan('.')) {
         // The language list's "code" fields are language codes, not error codes. (Windows gives backslashes.)
-        if (file.replaceAll('\\', '/').startsWith('src/i18n/')) continue;
+        if (file.replaceAll('\\', '/').startsWith('src/i18n/')) {
+            continue;
+        }
+
         const src = await Bun.file(file).text();
 
         for (const m of src.matchAll(/\b(?:reasonCode|code):\s*'([a-zA-Z]+)'/g)) {
@@ -50,7 +53,9 @@ async function serverCodes(): Promise<Set<string>> {
             const args = topLevelArgs(src, m.index! + m[0].length);
             const code = args[m[1] === 'StreamError' ? 3 : 2]?.trim();
 
-            if (code && /^'[a-zA-Z]+'$/.test(code)) codes.add(code.slice(1, -1));
+            if (code && /^'[a-zA-Z]+'$/.test(code)) {
+                codes.add(code.slice(1, -1));
+            }
         }
     }
 
@@ -80,19 +85,25 @@ function topLevelArgs(src: string, start: number): string[] {
                 continue;
             }
 
-            if (ch === quote) quote = '';
+            if (ch === quote) {
+                quote = '';
+            }
         } else if (ch === "'" || ch === '"' || ch === '`') {
             quote = ch;
         } else if ('([{'.includes(ch)) {
             depth++;
         } else if (')]}'.includes(ch)) {
-            if (depth === 0) break;
+            if (depth === 0) {
+                break;
+            }
+
             depth--;
         } else if (ch === ',' && depth === 0) {
             args.push(current);
             current = '';
             continue;
         }
+
         current += ch;
     }
 
@@ -117,10 +128,14 @@ describe('translations', () => {
             for (const [key, source] of Object.entries(english)) {
                 const m = messages[key]!;
 
-                if (placeholders(m).join() !== placeholders(source).join()) problems.push(`${key}: placeholders`);
+                if (placeholders(m).join() !== placeholders(source).join()) {
+                    problems.push(`${key}: placeholders`);
+                }
 
                 // A plural message may be a plain string where the language doesn't change words for numbers.
-                if (typeof source === 'string' && typeof m !== 'string') problems.push(`${key}: not a string`);
+                if (typeof source === 'string' && typeof m !== 'string') {
+                    problems.push(`${key}: not a string`);
+                }
 
                 if (typeof m === 'object' && Object.keys(m).sort().join() !== categories.join()) {
                     const forms = Object.keys(m).sort().join();
@@ -147,14 +162,22 @@ describe('translations', () => {
         for (const def of SETTINGS) {
             const group = def.key.split('.')[0];
 
-            if (!(`setting.${def.key}` in english)) missing.push(`setting.${def.key}`);
+            if (!(`setting.${def.key}` in english)) {
+                missing.push(`setting.${def.key}`);
+            }
 
-            if (!(`settings.group.${group}` in english)) missing.push(`settings.group.${group}`);
+            if (!(`settings.group.${group}` in english)) {
+                missing.push(`settings.group.${group}`);
+            }
 
-            if (def.type !== 'enum' || NAMED_ELSEWHERE.has(def.key)) continue;
+            if (def.type !== 'enum' || NAMED_ELSEWHERE.has(def.key)) {
+                continue;
+            }
 
             for (const o of def.options) {
-                if (!/^\d+$/.test(o) && !(`option.${o}` in english)) missing.push(`option.${o}`);
+                if (!/^\d+$/.test(o) && !(`option.${o}` in english)) {
+                    missing.push(`option.${o}`);
+                }
             }
         }
 
@@ -201,6 +224,7 @@ describe('resolveLocale', () => {
             'appearance.youtubeLanguage': 'vi',
             'appearance.youtubeRegion':   'auto',
         };
+
         expect(viewerLocale(values, 'en-GB')).toEqual({ lang: 'en', dir: 'ltr', hl: 'vi', gl: 'GB' });
         expect(viewerLocale({}, 'en-GB')).toEqual({ lang: 'en', dir: 'ltr', hl: 'en', gl: 'GB' });
     });

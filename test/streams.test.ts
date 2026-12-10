@@ -7,6 +7,7 @@ import type { StreamFormat }       from '../src/streams/types.ts';
 describe('RangeSet', () => {
     test('merges overlapping and adjacent ranges', () => {
         const r = new RangeSet();
+
         r.add(10, 19);
         r.add(30, 39);
         r.add(20, 29); // adjacent on both sides
@@ -20,6 +21,7 @@ describe('RangeSet', () => {
     });
     test('coveredUntil and has', () => {
         const r = new RangeSet();
+
         r.add(100, 199);
         expect(r.coveredUntil(150)).toBe(199);
         expect(r.coveredUntil(99)).toBe(98);
@@ -42,6 +44,7 @@ function sidxBox(timescale: number, earliest: number, firstOffset: number, refs:
     const len = 32 + refs.length * 12;
     const b   = new Uint8Array(len);
     const v   = new DataView(b.buffer);
+
     v.setUint32(0, len);
     b.set([0x73, 0x69, 0x64, 0x78], 4); // 'sidx'
     v.setUint32(8, 0); // version 0, flags
@@ -69,6 +72,7 @@ describe('parseSidx', () => {
         ]),
         indexEnd,
     )!;
+
     test('maps segments to absolute byte ranges and times', () => {
         expect(entries).toHaveLength(3);
         expect(entries[0]).toEqual({ start: 1000, end: 1499, timeStartMs: 0, timeEndMs: 5000 });
@@ -82,6 +86,7 @@ describe('parseSidx', () => {
     });
     test('rejects other boxes', () => {
         const notSidx = sidxBox(1000, 0, 0, [[1, 1]]);
+
         notSidx.set([0x6d, 0x6f, 0x6f, 0x76], 4); // 'moov'
         expect(parseSidx(notSidx, 10)).toBeNull();
     });
@@ -135,6 +140,7 @@ describe('buildMpd', () => {
         { videoId: 'abcdefghijk', source: 'plain', client: 'X', durationSec: 12.5, formats },
         (f) => `../stream/x/${f.key}`,
     );
+
     test('groups formats into adaptation sets with byte-range segment bases', () => {
         expect(mpd.match(/<AdaptationSet /g)).toHaveLength(2);
         expect(mpd).toContain('mediaPresentationDuration="PT12.500S"');
@@ -160,9 +166,11 @@ describe('pickUrls (plain source)', () => {
         audio_track:      { audio_is_default: isDefault, display_name: lang, id: `${lang}.x` },
         url:              `https://rr1---sn-x.googlevideo.com/videoplayback?itag=140&lang=${lang}&expire=9999999999`,
     });
+
     test('takes the URL of the default (original) audio track, not the first listed', async () => {
         const { pickUrls } = await import('../src/streams/plain.ts');
         const urls         = pickUrls([audio('de-DE', false), audio('es-US', false), audio('en-US', true)] as never);
+
         expect(urls.get('140')).toContain('lang=en-US');
     });
 });
@@ -189,6 +197,7 @@ describe('StreamService.playerInfo', () => {
                 urls:        new Map(),
                 expiresAt:   Date.now() + 3600_000,
             };
+
             (svc as any).plainSets.set('J6DHc9VoWig', set);
             // The 2-minute cache is empty (as after a page reload a few minutes later); YouTube isn't asked.
             (svc as any).plain.resolve = () => Promise.reject(new Error('should not ask YouTube again'));
@@ -213,6 +222,7 @@ describe('captions', () => {
             },
             true,
         );
+
         expect(vtt).toBe(
             'WEBVTT\n\n00:00:00.400 --> 00:00:03.200\nThis is my old level\n\n00:00:03.200 --> 00:00:06.400\nThis is ' +
             'my old level\nwhich is &lt;getting&gt; on\n',
@@ -225,6 +235,7 @@ describe('captions', () => {
             { events: [{ tStartMs: 3_723_004, dDurationMs: 2000, segs: [{ utf8: 'Hello\nthere' }] }] },
             false,
         );
+
         expect(vtt).toBe('WEBVTT\n\n01:02:03.004 --> 01:02:05.004\nHello\nthere\n');
     });
 
@@ -242,6 +253,7 @@ describe('captions', () => {
                 ],
             },
         });
+
         expect(parsed).toEqual([
             {
                 id:    0,
@@ -264,6 +276,7 @@ describe('captions', () => {
                 },
             },
         });
+
         expect(raw).toEqual([
             { id: 0, lang: 'de', label: 'Deutsch', auto: false, url: 'https://www.youtube.com/api/timedtext?v=y' },
         ]);
@@ -284,6 +297,7 @@ describe('captions', () => {
             () => '',
             (id) => `../captions/J6DHc9VoWig/${id}.vtt`,
         );
+
         expect(mpd).toContain(
             '<AdaptationSet id="0" contentType="text" mimeType="text/vtt" lang="en"><Label>English &amp; ' +
             'more</Label><Role schemeIdUri="urn:mpeg:dash:role:2011" value="caption"/>',

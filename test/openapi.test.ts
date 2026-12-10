@@ -26,11 +26,15 @@ test('every /api/v1 route is in the OpenAPI description, and nothing else is', (
     const actual = new Set<string>();
 
     for (const r of app.routes) {
-        if (!r.path.startsWith('/api/v1/') || r.method === 'ALL' || r.path === '/api/v1/openapi.json') continue;
+        if (!r.path.startsWith('/api/v1/') || r.method === 'ALL' || r.path === '/api/v1/openapi.json') {
+            continue;
+        }
+
         const path = r.path
             .slice('/api/v1'.length)
             .replace(/:host\{[^}]+\}\/\*/, '{host}/{path}')
             .replace(/:(\w+)(\{[^}]*\})?/g, '{$1}');
+
         actual.add(`${r.method} ${path}`);
     }
 

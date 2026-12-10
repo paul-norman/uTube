@@ -45,7 +45,10 @@ export function createSubscriptionRoutes(
 
     /** A UC… id or @handle → the channel id, checked against the viewer's content filter. */
     const resolveChannel = async (idOrHandle: string, aud: Audience) => {
-        if (/^UC[\w-]{22}$/.test(idOrHandle) && aud.filter === 'off') return { id: idOrHandle, name: undefined };
+        if (/^UC[\w-]{22}$/.test(idOrHandle) && aud.filter === 'off') {
+            return { id: idOrHandle, name: undefined };
+        }
+
         const ch = await content.channel(idOrHandle, aud); // refuses channels the filter doesn't allow
 
         return { id: ch.id, name: ch.name };
@@ -71,6 +74,7 @@ export function createSubscriptionRoutes(
         if (!['opml', 'newpipe', 'csv'].includes(format)) {
             throw new StreamError('format must be opml, newpipe or csv', 400);
         }
+
         const out = exportSubscriptions(subs.list(userId), format);
 
         return c.body(out.body, 200, {
@@ -93,9 +97,13 @@ export function createSubscriptionRoutes(
                     'importFiltered',
                 );
             }
+
             const body = await c.req.json().catch(() => null);
 
-            if (typeof body?.data !== 'string') throw new StreamError('expected {"data": "<file contents>"}', 400);
+            if (typeof body?.data !== 'string') {
+                throw new StreamError('expected {"data": "<file contents>"}', 400);
+            }
+
             const parsed = parseImport(body.data);
 
             if (!parsed.channels.length) {

@@ -124,7 +124,9 @@ export function Setup(): JSX.Element {
         route('/admin');
     });
 
-    if (instance.value && !instance.value.setupRequired) return <p class="muted">{t('setup.done')}</p>;
+    if (instance.value && !instance.value.setupRequired) {
+        return <p class="muted">{t('setup.done')}</p>;
+    }
 
     return (
         <form class="box" onSubmit={onSubmit}>
@@ -185,6 +187,7 @@ export function Account(): JSX.Element {
     });
     const device = useForm(async (f) => {
         const r = await api<{ token: string }>('/me/devices', { method: 'POST', body: { name: f.get('name') } });
+
         setToken(r.token);
         sessions.reload();
     });
@@ -194,7 +197,9 @@ export function Account(): JSX.Element {
     };
     const user = me.value?.user;
 
-    if (!user) return <p class="muted">{t('account.signInFirst')}</p>;
+    if (!user) {
+        return <p class="muted">{t('account.signInFirst')}</p>;
+    }
 
     return (
         <div class="narrow">

@@ -176,11 +176,15 @@ export class MinterManager {
     async mintFor(generation: number, videoId: string): Promise<MintedToken> {
         const m = this.current;
 
-        if (!m || !this.isUsable(generation)) throw new StreamError(`minter ${generation} is no longer usable`, 503);
+        if (!m || !this.isUsable(generation)) {
+            throw new StreamError(`minter ${generation} is no longer usable`, 503);
+        }
+
         await m.ready;
 
         try {
             const token = await within(m.handle!.mint(videoId), MINT_TIMEOUT_MS, 'PO token mint');
+
             stats.potoken.tokensMinted++;
 
             return { generation, ...token };
@@ -190,6 +194,7 @@ export class MinterManager {
                 m.state = 'failed';
                 log.warn('minter gone; it will be replaced', { generation, error: err.message });
             }
+
             throw new StreamError(`could not mint a PO token: ${(err as Error).message}`, 503);
         }
     }
@@ -205,11 +210,17 @@ export class MinterManager {
     reportVerdict(generation: number, status: string): void {
         const m = this.current;
 
-        if (!m || m.generation !== generation) return;
+        if (!m || m.generation !== generation) {
+            return;
+        }
 
-        if (m.verdicts.length < 20) m.verdicts.push(status);
+        if (m.verdicts.length < 20) {
+            m.verdicts.push(status);
+        }
 
-        if (status === '2') return; // attestation pending: YouTube hasn't decided yet
+        if (status === '2') {
+            return;
+        } // attestation pending: YouTube hasn't decided yet
 
         if (m.state === 'unverified') {
             if (status === '1') {
@@ -227,7 +238,9 @@ export class MinterManager {
         if (m.state === 'good') {
             m.badStreak = status === '1' ? 0 : m.badStreak + 1;
 
-            if (m.badStreak >= BAD_STREAK_LIMIT) this.markBad(m, `${m.badStreak} bad verdicts in a row`);
+            if (m.badStreak >= BAD_STREAK_LIMIT) {
+                this.markBad(m, `${m.badStreak} bad verdicts in a row`);
+            }
         }
     }
 
@@ -278,6 +291,7 @@ export class MinterManager {
      */
     private recentCreations(): number {
         const cutoff = Date.now() - CREATION_WINDOW_MS;
+
         this.creations = this.creations.filter((t) => t > cutoff);
 
         return this.creations.length;
@@ -292,7 +306,10 @@ export class MinterManager {
      * @return {void}
      */
     private markBad(m: Minter, reason: string): void {
-        if (this.noteRejection(m, reason)) return;
+        if (this.noteRejection(m, reason)) {
+            return;
+        }
+
         log.warn('minter rejected by YouTube; replacing it', {
             generation: m.generation,
             reason,
@@ -316,7 +333,10 @@ export class MinterManager {
         const cooldown =
             REJECTION_COOLDOWNS_MS[Math.min(this.consecutiveRejections - 1, REJECTION_COOLDOWNS_MS.length - 1)]!;
 
-        if (cooldown <= 0) return false;
+        if (cooldown <= 0) {
+            return false;
+        }
+
         this.cooldownUntil = Date.now() + cooldown;
         log.warn('repeated minter rejections; pausing SABR', {
             rejectionsInARow: this.consecutiveRejections,
@@ -340,7 +360,9 @@ export class MinterManager {
     private replace(reason: string): Promise<MinterInfo> {
         const old = this.current;
 
-        if (old && old.state === 'starting') return old.ready;
+        if (old && old.state === 'starting') {
+            return old.ready;
+        }
 
         if (Date.now() < this.cooldownUntil) {
             const minutes = Math.ceil((this.cooldownUntil - Date.now()) / 60_000);
@@ -362,9 +384,11 @@ export class MinterManager {
                 ),
             );
         }
+
         this.creations.push(Date.now());
         const generation = ++this.generation;
         const fresh      = old?.state === 'bad'; // rejected: a new visitor identity, if the backend can
+
         log.info('starting BotGuard minter', { generation, reason, backend: this.backend.name });
         stats.potoken.mintersCreated++;
 
@@ -379,12 +403,14 @@ export class MinterManager {
             itLength:  0,
         };
         const opening = this.backend.open({ fresh });
+
         m.ready = within(opening, this.backend.openTimeoutMs, 'BotGuard attestation').then(
             (opened) => {
                 if (this.stopped || m.state !== 'starting') {
                     opened.close();
                     throw new StreamError('the PO token minter was stopped', 503);
                 }
+
                 m.handle = opened;
                 m.itLength = opened.itLength;
 
@@ -403,6 +429,7 @@ export class MinterManager {
                         503,
                     );
                 }
+
                 m.state = 'unverified';
                 m.visitorData = opened.visitorData;
                 m.expiresAt = Date.now() + opened.ttlSecs * 1000;
@@ -431,6 +458,7 @@ export class MinterManager {
                         error:   err,
                     });
                 }
+
                 throw new StreamError(`could not create a PO token minter: ${err.message}`, 503);
             },
         );
@@ -438,7 +466,9 @@ export class MinterManager {
 
         this.current = m;
 
-        if (old) setTimeout(() => old.handle?.close(), 30_000); // let in-flight mints finish
+        if (old) {
+            setTimeout(() => old.handle?.close(), 30_000);
+        } // let in-flight mints finish
 
         return m.ready;
     }
@@ -458,15 +488,21 @@ export function selfTestMinterWorker(timeoutMs = 30_000): Promise<string> {
             clearTimeout(timer);
             worker.terminate();
 
-            if (err) reject(err);
-            else resolve(detail);
+            if (err) {
+                reject(err);
+            } else {
+                resolve(detail);
+            }
         };
         const timer = setTimeout(() => done(new Error('the worker did not answer')), timeoutMs);
+
         worker.onerror = (event) => done(new Error(event.message || 'the worker failed to start'));
         worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
             const msg = event.data;
 
-            if (msg.type === 'selftest-result') done(msg.ok ? null : new Error(msg.detail), msg.detail);
+            if (msg.type === 'selftest-result') {
+                done(msg.ok ? null : new Error(msg.detail), msg.detail);
+            }
         };
         worker.postMessage({ type: 'selftest' } satisfies WorkerRequest);
     });

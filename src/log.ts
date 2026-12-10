@@ -32,9 +32,13 @@ export function setLogLevel(level: LogLevel): void {
  * @return {string}
  */
 function formatValue(value: unknown): string {
-    if (value instanceof Error) return JSON.stringify(value.message);
+    if (value instanceof Error) {
+        return JSON.stringify(value.message);
+    }
 
-    if (typeof value === 'string') return /^[^\s"=]+$/.test(value) ? value : JSON.stringify(value);
+    if (typeof value === 'string') {
+        return /^[^\s"=]+$/.test(value) ? value : JSON.stringify(value);
+    }
 
     return JSON.stringify(value);
 }
@@ -84,7 +88,10 @@ export function setLogFile(target: string, full: boolean, maxBytes = FILE_MAX_BY
     fs.mkdirSync(path.dirname(target), { recursive: true });
     const fd = fs.openSync(target, 'a', 0o600);
 
-    if (file) fs.closeSync(file.fd);
+    if (file) {
+        fs.closeSync(file.fd);
+    }
+
     file = { path: target, fd, size: fs.fstatSync(fd).size, full, max: maxBytes };
 }
 
@@ -94,7 +101,10 @@ export function setLogFile(target: string, full: boolean, maxBytes = FILE_MAX_BY
  * @return {void}
  */
 export function closeLogFile(): void {
-    if (file) fs.closeSync(file.fd);
+    if (file) {
+        fs.closeSync(file.fd);
+    }
+
     file = undefined;
 }
 
@@ -116,7 +126,10 @@ export function logFile(): { path: string; full: boolean } | null {
  * @return {void}
  */
 function writeToFile(line: string): void {
-    if (!file) return;
+    if (!file) {
+        return;
+    }
+
     const bytes = Buffer.from(`${line}\n`);
 
     try {
@@ -126,10 +139,14 @@ function writeToFile(line: string): void {
             file.fd   = fs.openSync(file.path, 'a', 0o600);
             file.size = 0;
         }
+
         fs.writeSync(file.fd, bytes);
         file.size += bytes.length;
     } catch (err) {
-        if (toConsole) process.stdout.write(`log file stopped: ${err instanceof Error ? err.message : err}\n`);
+        if (toConsole) {
+            process.stdout.write(`log file stopped: ${err instanceof Error ? err.message : err}\n`);
+        }
+
         file = undefined;
     }
 }
@@ -210,6 +227,7 @@ export function keepProblemsIn(s: ProblemStore): void {
     } catch {
         // The database refused: they stay in memory only.
     }
+
     problems.push(...early);
     problems.splice(0, Math.max(0, problems.length - PROBLEMS_KEPT));
     store = s;
@@ -239,9 +257,12 @@ function write(level: LogLevel, scope: string, message: string, fields?: Fields)
 
     if (level === 'warn' || level === 'error') {
         const problem: Problem = { at, level, scope, message: scrub(message), details: privateDetails(fields) };
+
         problems.push(problem);
 
-        if (problems.length > PROBLEMS_KEPT) problems.shift();
+        if (problems.length > PROBLEMS_KEPT) {
+            problems.shift();
+        }
 
         try {
             store?.add(problem, PROBLEMS_KEPT);
@@ -250,19 +271,28 @@ function write(level: LogLevel, scope: string, message: string, fields?: Fields)
         }
     }
 
-    if (RANK[level] < threshold) return;
+    if (RANK[level] < threshold) {
+        return;
+    }
+
     const head = `${at} ${level.toUpperCase().padEnd(5)} [${scope}]`;
     let line   = `${head} ${message}`;
 
     if (fields) {
         for (const [key, value] of Object.entries(fields)) {
-            if (value !== undefined) line += ` ${key}=${formatValue(value)}`;
+            if (value !== undefined) {
+                line += ` ${key}=${formatValue(value)}`;
+            }
         }
     }
-    if (toConsole) process.stdout.write(`${line}\n`);
+
+    if (toConsole) {
+        process.stdout.write(`${line}\n`);
+    }
 
     if (file) {
         const details = privateDetails(fields);
+
         writeToFile(file.full ? line : `${head} ${scrub(message)}${details ? ` ${details}` : ''}`);
     }
 }

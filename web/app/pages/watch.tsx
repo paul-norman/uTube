@@ -54,6 +54,7 @@ function usePlayer(
     const el       = useRef<HTMLVideoElement>(null);
     const shakaRef = useRef<{ player: shaka.Player; ready: Promise<void> } | null>(null);
     const endedRef = useRef(onEnded);
+
     endedRef.current = onEnded;
     const [error, setError] = useState<string>();
     const loadedId          = useRef('');
@@ -63,6 +64,7 @@ function usePlayer(
         const videoEl = el.current!;
         const player  = new shaka.Player();
         const ui      = new shaka.ui.Overlay(player, box.current!, videoEl);
+
         ui.configure({
             overflowMenuButtons:   ['quality', 'playback_rate', 'captions', 'language'],
             // Chapter boundaries show as dark gaps in the bar, as on YouTube.
@@ -90,12 +92,17 @@ function usePlayer(
         const onRate = () => {
             const rate = Math.round(player.getPlaybackRate() * 100) / 100;
 
-            if (!(rate >= 0.25 && rate <= 4)) return; // 0 while buffering or seeking
+            if (!(rate >= 0.25 && rate <= 4)) {
+                return;
+            } // 0 while buffering or seeking
+
             clearTimeout(saveTimer);
             saveTimer = setTimeout(() => void rememberSetting('playback.speed', rate).catch(() => {}), 800);
         };
+
         player.addEventListener('ratechange', onRate);
         const ended = () => endedRef.current();
+
         videoEl.addEventListener('ended', ended);
 
         return () => {
@@ -110,14 +117,19 @@ function usePlayer(
     useEffect(() => {
         const s = shakaRef.current;
 
-        if (!s) return;
+        if (!s) {
+            return;
+        }
+
         const { player } = s;
         const videoEl    = el.current!;
         // Switching sound-only on or off reloads the same video: carry on where it was.
         const switching  = loadedId.current === video.id;
         const carryOn    = switching ? { at: videoEl.currentTime, playing: !videoEl.paused } : undefined;
+
         loadedId.current = video.id;
         const autoStart = startNextAutomatically || !!carryOn?.playing;
+
         startNextAutomatically = false;
         setError(undefined);
         const cleanups: Array<() => void> = [];
@@ -131,6 +143,7 @@ function usePlayer(
 
                 return;
             }
+
             // Where to start: the link's ?t=, else where this account stopped last time. It's given to
             // load() itself: shaka sets its own start position, overriding a seek made just after.
             // Live: HLS through μTube, starting at the live edge (rewind is up to an hour).
@@ -142,7 +155,9 @@ function usePlayer(
                     () => ({}) as { position?: number },
                 );
 
-                if (cancelled) return;
+                if (cancelled) {
+                    return;
+                }
 
                 if (r.position) {
                     at = r.position;
@@ -165,20 +180,29 @@ function usePlayer(
                 return;
             }
 
-            if (cancelled) return;
+            if (cancelled) {
+                return;
+            }
+
             const fail = (msg: string) => setError(t('watch.playbackFailed', { error: msg }));
+
             cleanups.push(selfHeal(player, videoEl, src, live, fail));
             cleanups.push(mediaSession(videoEl, video));
 
             if (live) {
                 applyQuality(player);
 
-                if (isUser.value && setting('privacy.history')) cleanups.push(reportLive(videoEl, video));
+                if (isUser.value && setting('privacy.history')) {
+                    cleanups.push(reportLive(videoEl, video));
+                }
 
-                if (autoStart || setting('playback.autoplay')) await videoEl.play().catch(() => {});
+                if (autoStart || setting('playback.autoplay')) {
+                    await videoEl.play().catch(() => {});
+                }
 
                 return;
             }
+
             cleanups.push(sponsorBlock(videoEl, video.segments ?? [], onNote));
             cleanups.push(markSegments(box.current!, video.segments ?? [], videoEl.duration || video.duration || 0));
 
@@ -193,9 +217,13 @@ function usePlayer(
                     )
                     .catch(() => {});
             }
+
             const speed = setting<number>('playback.speed') ?? 1;
 
-            if (speed !== 1) player.trickPlay(speed, false);
+            if (speed !== 1) {
+                player.trickPlay(speed, false);
+            }
+
             applyQuality(player);
 
             if (setting('playback.captions')) {
@@ -207,14 +235,18 @@ function usePlayer(
                 const mine   = tracks.filter((tr) => tr.language.toLowerCase().startsWith(lang));
                 const track  = mine.find((tr) => !isAuto(tr)) ?? mine[0] ?? tracks.find((tr) => !isAuto(tr));
 
-                if (track) player.selectTextTrack(track);
+                if (track) {
+                    player.selectTextTrack(track);
+                }
             }
 
             if (isUser.value && (setting('privacy.history') || setting('privacy.resume'))) {
                 cleanups.push(reportProgress(videoEl, video));
             }
 
-            if (autoStart || setting('playback.autoplay')) await videoEl.play().catch(() => {});
+            if (autoStart || setting('playback.autoplay')) {
+                await videoEl.play().catch(() => {});
+            }
         })();
 
         return () => {
@@ -224,7 +256,10 @@ function usePlayer(
     }, [video.id, audioOnly]);
 
     const seek: Seek = (secs) => {
-        if (!el.current) return;
+        if (!el.current) {
+            return;
+        }
+
         el.current.currentTime = secs;
         void el.current.play().catch(() => {});
         window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -262,7 +297,10 @@ function selfHeal(
     let stuckTimer: ReturnType<typeof setTimeout> | undefined;
 
     const heal = async (why: string): Promise<void> => {
-        if (healing || stopped) return;
+        if (healing || stopped) {
+            return;
+        }
+
         const now = Date.now();
 
         while (recent.length && now - recent[0]! > 60_000) {
@@ -274,6 +312,7 @@ function selfHeal(
 
             return;
         }
+
         recent.push(now);
         healing     = true;
         const at    = videoEl.currentTime;
@@ -283,14 +322,23 @@ function selfHeal(
         try {
             await player.load(src, live ? undefined : at || undefined);
 
-            if (stopped) return;
+            if (stopped) {
+                return;
+            }
 
-            if (rate !== 1 && rate > 0) player.trickPlay(rate, false);
+            if (rate !== 1 && rate > 0) {
+                player.trickPlay(rate, false);
+            }
+
             applyQuality(player);
 
-            if (again) await videoEl.play().catch(() => {});
+            if (again) {
+                await videoEl.play().catch(() => {});
+            }
         } catch (e: any) {
-            if (!stopped) fail(String(e?.data?.[1] ?? e?.message ?? e?.code ?? e));
+            if (!stopped) {
+                fail(String(e?.data?.[1] ?? e?.message ?? e?.code ?? e));
+            }
         } finally {
             healing = false;
         }
@@ -299,7 +347,9 @@ function selfHeal(
     const onPlayerError = (e: Event) => {
         const err = (e as CustomEvent<shaka.util.Error>).detail;
 
-        if (err?.severity === shaka.util.Error.Severity.CRITICAL) void heal(String(err.data?.[1] ?? err.code));
+        if (err?.severity === shaka.util.Error.Severity.CRITICAL) {
+            void heal(String(err.data?.[1] ?? err.code));
+        }
     };
     const onMediaError = () => void heal(videoEl.error?.message || `media error ${videoEl.error?.code ?? '?'}`);
     const onPlay       = () => (wanted = true);
@@ -309,14 +359,18 @@ function selfHeal(
     const onVisible = () => {
         clearTimeout(stuckTimer);
 
-        if (document.visibilityState !== 'visible') return;
+        if (document.visibilityState !== 'visible') {
+            return;
+        }
 
         if (videoEl.error) {
             onMediaError();
 
             return;
         }
+
         const from = videoEl.currentTime;
+
         stuckTimer = setTimeout(() => {
             if (wanted && !videoEl.paused && videoEl.currentTime === from && navigator.onLine) {
                 void heal('playback stopped after returning to the app');
@@ -350,8 +404,12 @@ function selfHeal(
  * @return {() => void} A cleanup that removes the handlers
  */
 function mediaSession(videoEl: HTMLVideoElement, v: Video): () => void {
-    if (!('mediaSession' in navigator)) return () => {};
+    if (!('mediaSession' in navigator)) {
+        return () => {};
+    }
+
     const ms = navigator.mediaSession;
+
     ms.metadata = new MediaMetadata({
         title:  v.title,
         artist: v.channel?.name ?? '',
@@ -377,7 +435,9 @@ function mediaSession(videoEl: HTMLVideoElement, v: Video): () => void {
         [
             'seekto',
             (d) => {
-                if (d.seekTime !== undefined) videoEl.currentTime = d.seekTime;
+                if (d.seekTime !== undefined) {
+                    videoEl.currentTime = d.seekTime;
+                }
             },
         ],
     ];
@@ -419,7 +479,10 @@ function sponsorBlock(videoEl: HTMLVideoElement, segs: Segment[], note: (s: stri
             x.end > x.start,
     );
 
-    if (!ranges.length) return () => {};
+    if (!ranges.length) {
+        return () => {};
+    }
+
     let mutedByUs = false;
     const onTime = () => {
         const now    = videoEl.currentTime;
@@ -429,6 +492,7 @@ function sponsorBlock(videoEl: HTMLVideoElement, segs: Segment[], note: (s: stri
             videoEl.muted = inMute;
             mutedByUs = inMute;
         }
+
         const skip = ranges.find((r) => r.action === 'skip' && now >= r.start! && now < r.end! - 0.5);
 
         if (skip) {
@@ -442,6 +506,7 @@ function sponsorBlock(videoEl: HTMLVideoElement, segs: Segment[], note: (s: stri
             );
         }
     };
+
     videoEl.addEventListener('timeupdate', onTime);
 
     return () => videoEl.removeEventListener('timeupdate', onTime);
@@ -491,6 +556,7 @@ function useShortcuts(
     const [flash, setFlash] = useState<{ text: string; n: number } | null>(null);
     const navRef            = useRef(nav);
     const activeRef         = useRef(active);
+
     navRef.current    = nav;
     activeRef.current = active;
     useEffect(() => {
@@ -504,13 +570,21 @@ function useShortcuts(
         const onKey = (e: KeyboardEvent) => {
             const v = el.current;
 
-            if (!v || !activeRef.current || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) return;
+            if (!v || !activeRef.current || e.ctrlKey || e.metaKey || e.altKey || e.defaultPrevented) {
+                return;
+            }
+
             const target = e.target instanceof Element ? e.target : null;
 
-            if (target?.closest('input, textarea, select, [contenteditable]')) return;
+            if (target?.closest('input, textarea, select, [contenteditable]')) {
+                return;
+            }
 
             // Space and Enter keep their meaning on buttons and links.
-            if ((e.key === ' ' || e.key === 'Enter') && target?.closest('button, a')) return;
+            if ((e.key === ' ' || e.key === 'Enter') && target?.closest('button, a')) {
+                return;
+            }
+
             const seekBy = (secs: number) => {
                 v.currentTime = Math.max(0, Math.min(v.duration || Infinity, v.currentTime + secs));
                 show(`${secs > 0 ? '+' : '−'}${t('watch.seconds', { n: Math.abs(secs) })}`);
@@ -521,8 +595,12 @@ function useShortcuts(
                 case ' ':
                 case 'k':
                 case 'K':
-                    if (v.paused) void v.play().catch(() => {});
-                    else v.pause();
+                    if (v.paused) {
+                        void v.play().catch(() => {});
+                    } else {
+                        v.pause();
+                    }
+
                     break;
                 case 'j':
                 case 'J':
@@ -554,23 +632,33 @@ function useShortcuts(
                     break;
                 case 'f':
                 case 'F':
-                    if (document.fullscreenElement) void document.exitFullscreen();
-                    else void box.current?.requestFullscreen().catch(() => {});
+                    if (document.fullscreenElement) {
+                        void document.exitFullscreen();
+                    } else {
+                        void box.current?.requestFullscreen().catch(() => {});
+                    }
+
                     break;
                 case 'c':
                 case 'C': {
-                    if (!shaka) return;
+                    if (!shaka) {
+                        return;
+                    }
+
                     // Shaka 5: a selected text track is shown; selecting none hides captions.
                     const tracks = shaka.getTextTracks();
                     const on     = tracks.some((x) => x.active);
 
-                    if (on) shaka.selectTextTrack(null);
-                    else if (tracks.length) {
+                    if (on) {
+                        shaka.selectTextTrack(null);
+                    } else if (tracks.length) {
                         const lang = captionLanguage();
+
                         shaka.selectTextTrack(
                             tracks.find((x) => x.language.toLowerCase().startsWith(lang)) ?? tracks[0]!,
                         );
                     }
+
                     show(on ? t('watch.captionsOff') : tracks.length ? t('watch.captionsOn') : t('watch.noCaptions'));
                     break;
                 }
@@ -578,11 +666,17 @@ function useShortcuts(
                     v.currentTime = 0;
                     break;
                 case 'End':
-                    if (Number.isFinite(v.duration)) v.currentTime = v.duration;
+                    if (Number.isFinite(v.duration)) {
+                        v.currentTime = v.duration;
+                    }
+
                     break;
                 case ',':
                 case '.':
-                    if (!v.paused) return;
+                    if (!v.paused) {
+                        return;
+                    }
+
                     v.currentTime = Math.max(0, v.currentTime + (e.key === '.' ? 1 : -1) / 30);
                     break;
                 case '<':
@@ -593,17 +687,27 @@ function useShortcuts(
                             ? (SPEEDS.find((r) => r > now + 0.01) ?? 4)
                             : ([...SPEEDS].reverse().find((r) => r < now - 0.01) ?? 0.25);
 
-                    if (shaka) shaka.trickPlay(rate, false);
-                    else v.playbackRate = rate;
+                    if (shaka) {
+                        shaka.trickPlay(rate, false);
+                    } else {
+                        v.playbackRate = rate;
+                    }
+
                     show(`${fmtNumber(rate)}×`);
                     break;
                 }
                 case 'N':
-                    if (!e.shiftKey) return;
+                    if (!e.shiftKey) {
+                        return;
+                    }
+
                     navRef.current.next();
                     break;
                 case 'P':
-                    if (!e.shiftKey) return;
+                    if (!e.shiftKey) {
+                        return;
+                    }
+
                     navRef.current.prev();
                     break;
                 default:
@@ -614,8 +718,10 @@ function useShortcuts(
 
                     return;
             }
+
             e.preventDefault();
         };
+
         document.addEventListener('keydown', onKey);
 
         return () => {
@@ -636,16 +742,22 @@ function useShortcuts(
  */
 function applyQuality(player: shaka.Player): void {
     const quality = setting<string>('playback.quality');
+
     player.configure({ abr: { enabled: !quality || quality === 'auto' } });
 
-    if (!quality || quality === 'auto') return;
+    if (!quality || quality === 'auto') {
+        return;
+    }
+
     const want = Number(quality);
     const best = player
         .getVariantTracks()
         .filter((t) => (t.height ?? 0) <= want)
         .sort((a, b) => (b.height ?? 0) - (a.height ?? 0) || b.bandwidth - a.bandwidth)[0];
 
-    if (best) player.selectVariantTrack(best, true);
+    if (best) {
+        player.selectVariantTrack(best, true);
+    }
 }
 
 /**
@@ -659,6 +771,7 @@ function applyQuality(player: shaka.Player): void {
  */
 function markSegments(box: HTMLElement, segs: Segment[], duration: number): () => void {
     const bar = box.querySelector('.shaka-seek-bar')?.parentElement;
+
     bar?.querySelector('.utube-sb-markers')?.remove();
     const shown = segs.filter(
         (x) =>
@@ -666,14 +779,19 @@ function markSegments(box: HTMLElement, segs: Segment[], duration: number): () =
             (x.action === 'highlight' || (['skip', 'mute', 'show'].includes(x.action) && x.end !== undefined)),
     );
 
-    if (!bar || !duration || !shown.length) return () => {};
+    if (!bar || !duration || !shown.length) {
+        return () => {};
+    }
+
     const layer = document.createElement('div');
+
     layer.className = 'utube-sb-markers';
 
     for (const x of shown) {
         const el    = document.createElement('span');
         const left  = (x.start! / duration) * 100;
         const width = x.action === 'highlight' ? 0.6 : ((x.end! - x.start!) / duration) * 100;
+
         el.style.left = `${Math.max(0, left)}%`;
         el.style.width = `${Math.max(0.3, Math.min(width, 100 - left))}%`;
         el.style.background = SB_COLOURS[x.category] ?? '#aaa';
@@ -720,11 +838,17 @@ function reportLive(videoEl: HTMLVideoElement, v: Video): () => void {
     let last   = videoEl.currentTime;
     const tick = () => {
         const step = videoEl.currentTime - last;
+
         last = videoEl.currentTime;
 
-        if (step > 0 && step < 5) played += step; // seeking doesn't count
+        if (step > 0 && step < 5) {
+            played += step;
+        } // seeking doesn't count
 
-        if (played < 30) return;
+        if (played < 30) {
+            return;
+        }
+
         videoEl.removeEventListener('timeupdate', tick);
         void fetch(`/api/v1/history/${v.id}`, {
             method:  'POST',
@@ -737,6 +861,7 @@ function reportLive(videoEl: HTMLVideoElement, v: Video): () => void {
             }),
         }).catch(() => {});
     };
+
     videoEl.addEventListener('timeupdate', tick);
 
     return () => videoEl.removeEventListener('timeupdate', tick);
@@ -752,7 +877,10 @@ function reportLive(videoEl: HTMLVideoElement, v: Video): () => void {
  */
 function reportProgress(videoEl: HTMLVideoElement, v: Video): () => void {
     const send = () => {
-        if (!videoEl.currentTime) return;
+        if (!videoEl.currentTime) {
+            return;
+        }
+
         void fetch(`/api/v1/history/${v.id}`, {
             method:    'POST',
             keepalive: true,
@@ -767,6 +895,7 @@ function reportProgress(videoEl: HTMLVideoElement, v: Video): () => void {
         }).catch(() => {});
     };
     const timer = setInterval(() => !videoEl.paused && send(), 15_000);
+
     videoEl.addEventListener('pause', send);
     window.addEventListener('pagehide', send);
 
@@ -816,28 +945,42 @@ export function WatchHost(): JSX.Element | null {
 
     // On the watch page, its address says what plays.
     useEffect(() => {
-        if (onWatch) setCurrent({ id: query.v ?? '', start: parseStartTime(query.t), list: query.list });
+        if (onWatch) {
+            setCurrent({ id: query.v ?? '', start: parseStartTime(query.t), list: query.list });
+        }
     }, [onWatch, query.v, query.t, query.list]);
     // Leaving it: a video that's playing carries on in the small player (or after its button); otherwise it closes.
     useEffect(() => {
         const left = wasOnWatch.current && !onWatch;
+
         wasOnWatch.current = onWatch;
 
-        if (!onWatch) lastPage.current = url;
+        if (!onWatch) {
+            lastPage.current = url;
+        }
 
-        if (!left) return;
+        if (!left) {
+            return;
+        }
+
         const playing = !!shownVideo && !shownVideo.paused && !shownVideo.ended;
         const keep    = popOut.current || (playing && !!setting('playback.miniPlayer'));
+
         popOut.current = false;
 
-        if (!keep) setCurrent(null);
+        if (!keep) {
+            setCurrent(null);
+        }
     }, [onWatch, url]);
 
     useEffect(() => {
         playerOpen.value = !!current;
     }, [!!current]);
 
-    if (!current) return null;
+    if (!current) {
+        return null;
+    }
+
     const expand = () => route(`/watch?v=${current.id}${current.list ? `&list=${q(current.list)}` : ''}`);
     const shrink = () => {
         popOut.current = true;
@@ -888,13 +1031,21 @@ function Watch({ current: c, mini, onSwitch, onExpand, onShrink, onClose }: Watc
     const { route } = useLocation();
     const id        = c.id;
     const { data: video, error, reload } = useAsync(() => api<Video>(`/videos/${id}`), [id]);
+
     useEffect(() => {
-        if (!mini && !/^[\w-]{11}$/.test(id)) route('/', true);
+        if (!mini && !/^[\w-]{11}$/.test(id)) {
+            route('/', true);
+        }
     }, [id]);
 
-    if (error) return mini ? <></> : <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return mini ? <></> : <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (!video) return mini ? <></> : <Spinner />;
+    if (!video) {
+        return mini ? <></> : <Spinner />;
+    }
+
     // While the next video's details load, the current page (and its player) stays in place.
     const isCurrent = video.id === id;
 
@@ -987,7 +1138,9 @@ function WatchView(props: WatchViewProps): JSX.Element {
     } else if (mode === 'always' && relatedNext) {
         next = { href: `/watch?v=${relatedNext.id}`, title: relatedNext.title, thumbnail: relatedNext.thumbnail };
     }
+
     const nextRef = useRef(next);
+
     nextRef.current = next;
 
     const [audioOnly, setAudioOnly] = useState(() => !!setting('playback.audioOnly'));
@@ -1001,30 +1154,41 @@ function WatchView(props: WatchViewProps): JSX.Element {
     );
     const toggleSound = () => {
         const on = !audioOnly;
+
         setAudioOnly(on);
         setNote(on ? t('watch.soundOnlyOn') : t('watch.pictureBack'));
         void rememberSetting('playback.audioOnly', on).catch(() => {});
     };
 
-    if (!mini) document.title = `${video.title} - μTube`;
+    if (!mini) {
+        document.title = `${video.title} - μTube`;
+    }
 
     // The next video: its own page, or in the small player without leaving the page you're on.
     const go = (href: string) => {
         startNextAutomatically = true;
         setUpNext(null);
 
-        if (!mini) return route(href);
+        if (!mini) {
+            return route(href);
+        }
+
         const u = new URL(href, location.origin);
+
         onSwitch({ id: u.searchParams.get('v') ?? '', list: u.searchParams.get('list') ?? undefined });
     };
     const flash = useShortcuts(el, box, {
         next: () => {
             const n = nextRef.current ?? (relatedNext && { href: `/watch?v=${relatedNext.id}` });
 
-            if (n) go(n.href);
+            if (n) {
+                go(n.href);
+            }
         },
         prev: () => {
-            if (list && playlist.prev) go(`/watch?v=${playlist.prev.id}&list=${list}`);
+            if (list && playlist.prev) {
+                go(`/watch?v=${playlist.prev.id}&list=${list}`);
+            }
         },
     }, !mini);
 
@@ -1036,16 +1200,23 @@ function WatchView(props: WatchViewProps): JSX.Element {
         setNote('');
         setUpNext(null);
 
-        if (!mini) window.scrollTo(0, 0);
+        if (!mini) {
+            window.scrollTo(0, 0);
+        }
     }, [video.id]);
     // The picture's shape (width / height): YouTube's, then the video's own once it loads (live streams only have that).
     const [shape, setShape] = useState(video.aspect);
+
     useEffect(() => setShape(video.aspect), [video.id]);
     useEffect(() => {
         const v = el.current;
 
-        if (!v) return;
+        if (!v) {
+            return;
+        }
+
         const measure = () => v.videoWidth > 0 && v.videoHeight > 0 && setShape(v.videoWidth / v.videoHeight);
+
         v.addEventListener('loadedmetadata', measure);
         v.addEventListener('resize', measure);
 
@@ -1056,13 +1227,19 @@ function WatchView(props: WatchViewProps): JSX.Element {
     }, []);
     // In a playlist, skip past videos that can't be played (after the same countdown).
     useEffect(() => {
-        if (!video.playable && list && next && !loadingNext) setUpNext(next);
+        if (!video.playable && list && next && !loadingNext) {
+            setUpNext(next);
+        }
     }, [video.id, !!next, loadingNext]);
     useEffect(() => {
         const v = el.current;
 
-        if (!v) return;
+        if (!v) {
+            return;
+        }
+
         const on = () => setStarted(true);
+
         v.addEventListener('playing', on);
         v.addEventListener('seeked', on);
         shownVideo = v;
@@ -1071,7 +1248,9 @@ function WatchView(props: WatchViewProps): JSX.Element {
             v.removeEventListener('playing', on);
             v.removeEventListener('seeked', on);
 
-            if (shownVideo === v) shownVideo = null;
+            if (shownVideo === v) {
+                shownVideo = null;
+            }
         };
     }, []);
 
@@ -1233,11 +1412,16 @@ interface MiniControlsProps {
  */
 function MiniControls({ el, onExpand, onClose }: MiniControlsProps): JSX.Element {
     const [paused, setPaused] = useState(() => el.current?.paused ?? true);
+
     useEffect(() => {
         const v = el.current;
 
-        if (!v) return;
+        if (!v) {
+            return;
+        }
+
         const on = () => setPaused(v.paused);
+
         v.addEventListener('play', on);
         v.addEventListener('pause', on);
         on();
@@ -1247,8 +1431,11 @@ function MiniControls({ el, onExpand, onClose }: MiniControlsProps): JSX.Element
     const toggle = () => {
         const v = el.current;
 
-        if (v?.paused) void v.play().catch(() => {});
-        else v?.pause();
+        if (v?.paused) {
+            void v.play().catch(() => {});
+        } else {
+            v?.pause();
+        }
     };
 
     return (
@@ -1292,12 +1479,14 @@ interface CountdownProps {
  */
 function Countdown({ next, onGo, onCancel }: CountdownProps): JSX.Element {
     const [left, setLeft] = useState(COUNTDOWN);
+
     useEffect(() => {
         if (left <= 0) {
             onGo();
 
             return;
         }
+
         const timer = setTimeout(() => setLeft(left - 1), 1000);
 
         return () => clearTimeout(timer);
@@ -1357,9 +1546,14 @@ interface PlaylistState {
 function usePlaylist(list: string | undefined, videoId: string): PlaylistState {
     const [data, setData]   = useState<PlaylistData | undefined>(list ? playlists.get(list) : undefined);
     const [error, setError] = useState<Error>();
+
     useEffect(() => {
-        if (!list) return setData(undefined);
+        if (!list) {
+            return setData(undefined);
+        }
+
         let stop = false;
+
         (async () => {
             try {
                 const mine = myPlaylistId(list);
@@ -1371,6 +1565,7 @@ function usePlaylist(list: string | undefined, videoId: string): PlaylistState {
                     const r = await api<PlaylistData & Page & { name?: string; count?: number; watchLater?: boolean }>(
                         pageUrl(),
                     );
+
                     pl = {
                         title:      r.watchLater ? t('nav.watchLater') : (r.name ?? r.title),
                         channel:    r.channel,
@@ -1380,27 +1575,39 @@ function usePlaylist(list: string | undefined, videoId: string): PlaylistState {
                         mine:       !!mine,
                     };
 
-                    if (!mine) playlists.set(list, pl);
+                    if (!mine) {
+                        playlists.set(list, pl);
+                    }
                 }
 
                 // Load more while the video isn't found, or is among the last few loaded (at most 10 pages).
                 for (let n = 0; n < 10 && pl.next; n++) {
                     const i = pl.items.findIndex((it) => it.id === videoId);
 
-                    if (i >= 0 && i < pl.items.length - 3) break;
+                    if (i >= 0 && i < pl.items.length - 3) {
+                        break;
+                    }
+
                     const more: Page = await api<Page>(pageUrl(pl.next));
+
                     pl = {
                         ...pl,
                         items: [...pl.items, ...more.items.filter((x: Item): x is VideoItem => x.type === 'video')],
                         next:  more.next,
                     };
 
-                    if (!mine) playlists.set(list, pl);
+                    if (!mine) {
+                        playlists.set(list, pl);
+                    }
                 }
 
-                if (!stop) setData(pl);
+                if (!stop) {
+                    setData(pl);
+                }
             } catch (e) {
-                if (!stop) setError(e as Error);
+                if (!stop) {
+                    setError(e as Error);
+                }
             }
         })();
 
@@ -1428,15 +1635,21 @@ function usePlaylist(list: string | undefined, videoId: string): PlaylistState {
  */
 function PlaylistPanel({ list, state }: { list: string; state: PlaylistState }): JSX.Element | null {
     const box = useRef<HTMLDivElement>(null);
+
     useEffect(() => {
         // Keep the current video in view inside the panel (without scrolling the page).
         const b   = box.current;
         const cur = b?.querySelector<HTMLElement>('.pl-item.on');
 
-        if (b && cur) b.scrollTop = cur.offsetTop - b.offsetTop - 8;
+        if (b && cur) {
+            b.scrollTop = cur.offsetTop - b.offsetTop - 8;
+        }
     }, [state.index, !!state.data]);
 
-    if (state.error) return null; // e.g. a mix, which can't be listed: just play the video
+    if (state.error) {
+        return null;
+    } // e.g. a mix, which can't be listed: just play the video
+
     const pl = state.data;
 
     return (
@@ -1545,6 +1758,7 @@ function ShareButton({ id }: { id: string }): JSX.Element {
         } catch {
             // Plain http on the LAN: the older way still works.
             const area = document.createElement('textarea');
+
             area.value = link;
             area.style.position = 'fixed';
             area.style.opacity = '0';
@@ -1553,6 +1767,7 @@ function ShareButton({ id }: { id: string }): JSX.Element {
             document.execCommand('copy');
             area.remove();
         }
+
         setDone(true);
         setTimeout(() => setDone(false), 2000);
     };
@@ -1592,7 +1807,9 @@ function Labels({ segments, seek, note }: LabelsProps): JSX.Element | null {
     const labels    = segments.filter((s) => s.action === 'label');
     const highlight = segments.find((s) => s.action === 'highlight');
 
-    if (!labels.length && !highlight && !note) return null;
+    if (!labels.length && !highlight && !note) {
+        return null;
+    }
 
     return (
         <div class="labels">
@@ -1638,9 +1855,13 @@ function Description({ video, seek, open }: DescriptionProps): JSX.Element | nul
         .join(' • ');
     const text = mode === 'expanded' || (mode === 'collapsed' && open) ? video.description : undefined;
 
-    if (!top && !text) return null;
+    if (!top && !text) {
+        return null;
+    }
 
-    if (!text) return <div class="video-meta muted">{top}</div>;
+    if (!text) {
+        return <div class="video-meta muted">{top}</div>;
+    }
 
     return (
         <div class="description">
@@ -1685,6 +1906,7 @@ function Chapters({ chapters, seek }: { chapters: NonNullable<Video['chapters']>
 export function SubscribeButton({ channelId }: { channelId: string }): JSX.Element {
     const [state, setState] = useState<boolean | null>(null);
     const [busy, setBusy]   = useState(false);
+
     useEffect(() => {
         api<{ subscribed: boolean }>(`/subscriptions/${channelId}`).then(
             (r) => setState(r.subscribed),
@@ -1827,6 +2049,7 @@ function CommentList({ first, more, seek }: CommentListProps): JSX.Element {
 
         try {
             const p = await api<Page<Comment>>(more(next!));
+
             setPages((ps) => [...ps, p]);
         } finally {
             setBusy(false);
@@ -1863,7 +2086,10 @@ function CommentView({ c, seek }: { c: Comment; seek: Seek }): JSX.Element {
     const [replies, setReplies] = useState<Page<Comment> | null>(null);
     const [open, setOpen]       = useState(false);
     const toggle = async () => {
-        if (!replies) setReplies(await api<Page<Comment>>(`/comments/replies?next=${q(c.replies!)}`));
+        if (!replies) {
+            setReplies(await api<Page<Comment>>(`/comments/replies?next=${q(c.replies!)}`));
+        }
+
         setOpen(!open);
     };
 

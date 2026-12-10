@@ -67,8 +67,10 @@ describe('normalize', () => {
             searchVideo,
             { type: 'SomethingNew', contents: [lockup] },
         ]);
+
         expect(items.map((i) => i.id)).toEqual(['ebeNeQFUMa0', 'aaaaaaaaaaa', 'k_1DDTpDe0I']);
         const [v, s, l] = items as any[];
+
         expect(v).toMatchObject({
             title:     'Extraordinary Octopus Takes To Land',
             duration:  235,
@@ -102,6 +104,7 @@ describe('normalize', () => {
             { type: 'OfficialCardView', contents: [song('SwYN7mTi6HM', ['Van Halen', '335M', '17y ago'])] },
             song('qtwBFz6lfrY', ['Van Halen', '63M']),
         ]) as any[];
+
         expect(a).toMatchObject({ views: '335M', published: '17y ago', channel: { name: 'Van Halen' } });
         expect(b).toMatchObject({ views: '63M', channel: { name: 'Van Halen' } });
         expect(b.published).toBeUndefined();
@@ -123,6 +126,7 @@ describe('projection by settings', () => {
 
     test('built-in defaults: titles and thumbnails only; no Shorts, no live', () => {
         const out = projectItems(items, builtInDefaults()) as any[];
+
         expect(out.map((i) => i.id)).toEqual(['ebeNeQFUMa0']);
         expect(out[0].thumbnail).toBeDefined();
         expect(out[0].channel).toEqual({
@@ -144,6 +148,7 @@ describe('projection by settings', () => {
             'show.duration':    true,
         };
         const out = projectItems(items, s) as any[];
+
         expect(out.map((i) => i.id)).toEqual(['ebeNeQFUMa0', 'aaaaaaaaaaa', 'bbbbbbbbbbb']);
         expect(out[0]).toMatchObject({ views: '28M', duration: 235, channel: { name: 'BBC Earth' } });
     });

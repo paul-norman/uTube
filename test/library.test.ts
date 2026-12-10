@@ -34,6 +34,7 @@ describe('saved videos', () => {
     test('Watch later is made once; playlists are per account', async () => {
         const { lib, a, b } = await setup();
         const wl            = lib.watchLater(a);
+
         expect(lib.watchLater(a)).toBe(wl);
         lib.add(a, wl, {
             videoId:     'ebeNeQFUMa0',
@@ -97,11 +98,14 @@ describe('saved videos', () => {
     test('imported videos get their titles filled in, or are marked unavailable', async () => {
         const { lib, a } = await setup();
         const p          = lib.create(a, 'Imported').id;
+
         expect(lib.addMany(p, [{ videoId: 'ebeNeQFUMa0' }, { videoId: 'deletedvid1' }, { videoId: 'not an id' }])).toBe(
             2,
         );
         const filler = new TitleFiller(lib, async (id) => {
-            if (id === 'deletedvid1') throw new Error('This video is unavailable');
+            if (id === 'deletedvid1') {
+                throw new Error('This video is unavailable');
+            }
 
             return { title: 'Octopus', channelId: 'UCwmZiChSryoWQCZMIQezgTg', channelName: 'BBC Earth', duration: 235 };
         });

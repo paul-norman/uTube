@@ -73,6 +73,7 @@ export class StreamService {
     async streamSet(videoId: string, choice: SourceChoice): Promise<StreamSet> {
         try {
             const set = await this.pickSet(videoId, choice);
+
             stats.manifests[set.source]++;
 
             return set;
@@ -94,15 +95,22 @@ export class StreamService {
      * @throws {StreamError} When no source can play the video
      */
     private async pickSet(videoId: string, choice: SourceChoice): Promise<StreamSet> {
-        if (choice === 'plain') return this.getPlain(videoId);
+        if (choice === 'plain') {
+            return this.getPlain(videoId);
+        }
 
-        if (choice === 'sabr') return (await this.getSabr(videoId)).set;
+        if (choice === 'sabr') {
+            return (await this.getSabr(videoId)).set;
+        }
 
         if (this.deps.sourceOrder === 'sabr-first') {
             try {
                 return (await this.getSabr(videoId)).set;
             } catch (err) {
-                if (err instanceof StreamError && err.fatal) throw err;
+                if (err instanceof StreamError && err.fatal) {
+                    throw err;
+                }
+
                 log.info('SABR failed; falling back to the plain clients', { videoId, error: err });
                 stats.manifests.fallbacks++;
             }
@@ -114,7 +122,10 @@ export class StreamService {
             try {
                 return await this.getPlain(videoId);
             } catch (err) {
-                if (err instanceof StreamError && err.fatal) throw err;
+                if (err instanceof StreamError && err.fatal) {
+                    throw err;
+                }
+
                 log.info('plain clients failed; falling back to SABR', { videoId, error: err });
                 stats.manifests.fallbacks++;
             }
@@ -150,7 +161,9 @@ export class StreamService {
         const set = source === 'plain' ? await this.getPlain(videoId) : (await this.getSabr(videoId)).set;
         const fmt = set.formats.find((f) => f.key === key);
 
-        if (!fmt) throw new StreamError(`unknown format ${key} for ${videoId}`, 404);
+        if (!fmt) {
+            throw new StreamError(`unknown format ${key} for ${videoId}`, 404);
+        }
 
         return fmt;
     }
@@ -175,7 +188,9 @@ export class StreamService {
         end: number,
         signal?: AbortSignal,
     ): Promise<ReadableStream<Uint8Array>> {
-        if (source === 'sabr') return (await this.getSabr(videoId)).serve(fmt.key, start, end, signal);
+        if (source === 'sabr') {
+            return (await this.getSabr(videoId)).serve(fmt.key, start, end, signal);
+        }
 
         return this.openPlain(videoId, fmt, start, end, signal);
     }
@@ -242,19 +257,27 @@ export class StreamService {
     async playerInfo(videoId: string): Promise<PlayerInfo> {
         const hit = this.plain.recentInfo(videoId) ?? this.cachedPlain(videoId)?.player;
 
-        if (hit) return hit;
+        if (hit) {
+            return hit;
+        }
 
         try {
             await this.getPlain(videoId);
         } catch (err) {
             const late = this.plain.recentInfo(videoId);
 
-            if (late) return late;
+            if (late) {
+                return late;
+            }
+
             throw err;
         }
+
         const info = this.plain.recentInfo(videoId) ?? this.cachedPlain(videoId)?.player;
 
-        if (!info) throw new StreamError('YouTube returned no details for this video', 502);
+        if (!info) {
+            throw new StreamError('YouTube returned no details for this video', 502);
+        }
 
         return info;
     }
@@ -283,10 +306,13 @@ export class StreamService {
     private getPlain(videoId: string, force = false): Promise<PlainSet> {
         const cached = this.plainSets.get(videoId);
 
-        if (!force && cached && cached.expiresAt - Date.now() > PLAIN_MIN_REMAINING_MS) return Promise.resolve(cached);
+        if (!force && cached && cached.expiresAt - Date.now() > PLAIN_MIN_REMAINING_MS) {
+            return Promise.resolve(cached);
+        }
 
         return this.plainFlight.run(videoId, async () => {
             const set = await this.plain.resolve(videoId, { fresh: force });
+
             this.plainSets.set(videoId, set);
 
             return set;
@@ -303,10 +329,13 @@ export class StreamService {
     private getSabr(videoId: string): Promise<SabrVideo> {
         const existing = this.sabrVideos.get(videoId);
 
-        if (existing) return Promise.resolve(existing);
+        if (existing) {
+            return Promise.resolve(existing);
+        }
 
         return this.sabrFlight.run(videoId, async () => {
             const video = await SabrVideo.create(this.deps, videoId);
+
             this.sabrVideos.set(videoId, video);
 
             return video;
@@ -336,6 +365,7 @@ export class StreamService {
         const firstEnd = Math.min(end, start + PLAIN_CHUNK - 1);
         const first    = await this.fetchPlainChunk(videoId, fmt, start, firstEnd, signal);
         const self     = this;
+
         async function* parts(): AsyncGenerator<Uint8Array> {
             for (let s = start; s <= end; s += PLAIN_CHUNK) {
                 const res =
@@ -356,8 +386,11 @@ export class StreamService {
                 try {
                     const { value, done } = await it.next();
 
-                    if (done) controller.close();
-                    else controller.enqueue(value);
+                    if (done) {
+                        controller.close();
+                    } else {
+                        controller.enqueue(value);
+                    }
                 } catch (err) {
                     controller.error(err);
                 }
@@ -398,9 +431,13 @@ export class StreamService {
                 this.markPlainBroken(videoId, 'format changed upstream');
                 throw new StreamError('the format changed upstream; reload the manifest', 409);
             }
+
             const res = await fetchUpstreamRange(url, start, end, signal);
 
-            if (res.ok) return res;
+            if (res.ok) {
+                return res;
+            }
+
             await res.body?.cancel().catch(() => {});
 
             if ((res.status === 403 || res.status === 410) && attempt === 1) {
@@ -414,6 +451,7 @@ export class StreamService {
                 });
                 continue;
             }
+
             this.markPlainBroken(videoId, `googlevideo HTTP ${res.status}`);
             throw new StreamError(`googlevideo answered HTTP ${res.status}; reload to switch to SABR`, 502);
         }
@@ -452,11 +490,15 @@ export class StreamService {
         }
 
         for (const [id, s] of this.plainSets) {
-            if (s.expiresAt < now) this.plainSets.delete(id);
+            if (s.expiresAt < now) {
+                this.plainSets.delete(id);
+            }
         }
 
         for (const [id, until] of this.plainBroken) {
-            if (until < now) this.plainBroken.delete(id);
+            if (until < now) {
+                this.plainBroken.delete(id);
+            }
         }
     }
 }

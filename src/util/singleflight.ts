@@ -13,8 +13,12 @@ export class SingleFlight<K, V> {
     run(key: K, fn: () => Promise<V>): Promise<V> {
         const existing = this.inflight.get(key);
 
-        if (existing) return existing;
+        if (existing) {
+            return existing;
+        }
+
         const promise = fn().finally(() => this.inflight.delete(key));
+
         this.inflight.set(key, promise);
 
         return promise;

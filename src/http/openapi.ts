@@ -534,6 +534,7 @@ export function openApiDocument(): unknown {
 
         for (const [method, op] of Object.entries(methods) as Array<[Method, Op]>) {
             const status = String(op.status ?? 200);
+
             ops[method] = {
                 summary:     op.summary,
                 description: AUTH_NOTE[op.auth ?? 'viewer'],

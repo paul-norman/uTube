@@ -55,12 +55,18 @@ class Reader {
                 const { value, done } = await this.it.next();
 
                 if (done) {
-                    if (got === 0) return null;
+                    if (got === 0) {
+                        return null;
+                    }
+
                     throw new StreamError('the stream from YouTube ended early', 502);
                 }
+
                 this.buf = value;
             }
+
             const take = Math.min(n - got, this.buf.length);
+
             parts.push(this.buf.subarray(0, take));
             this.buf = this.buf.subarray(take);
             got += take;
@@ -81,7 +87,9 @@ class Reader {
      * @throws {StreamError} When the stream ends first
      */
     async skip(n: number): Promise<void> {
-        if (n > 0 && !(await this.read(n))) throw new StreamError('the stream from YouTube ended early', 502);
+        if (n > 0 && !(await this.read(n))) {
+            throw new StreamError('the stream from YouTube ended early', 502);
+        }
     }
 
     /**
@@ -162,9 +170,14 @@ function boxes(b: Uint8Array, from = 0, to = b.length): Box[] {
         if (size === 1) {
             size = Number(dv.getBigUint64(o + 8));
             header = 16;
-        } else if (size === 0) size = to - o;
+        } else if (size === 0) {
+            size = to - o;
+        }
 
-        if (size < header || o + size > to) throw new StreamError('unexpected MP4 layout from YouTube', 502);
+        if (size < header || o + size > to) {
+            throw new StreamError('unexpected MP4 layout from YouTube', 502);
+        }
+
         out.push({ type: type(b, o), start: o, header, size });
         o += size;
     }
@@ -205,6 +218,7 @@ const bytesOf = (b: Uint8Array, x: Box): Uint8Array<ArrayBufferLike> => b.subarr
 function box(t: string, ...payload: Uint8Array[]): Uint8Array {
     const body = concat(payload);
     const out  = new Uint8Array(8 + body.length);
+
     view(out).setUint32(0, out.length);
 
     for (let i = 0; i < 4; i++) {
@@ -240,8 +254,11 @@ function getVar(dv: DataView, o: number, wide: boolean): number {
  * @return {void}
  */
 function setVar(dv: DataView, o: number, wide: boolean, v: number): void {
-    if (wide) dv.setBigUint64(o, BigInt(Math.round(v)));
-    else dv.setUint32(o, Math.min(0xffffffff, Math.round(v)));
+    if (wide) {
+        dv.setBigUint64(o, BigInt(Math.round(v)));
+    } else {
+        dv.setUint32(o, Math.min(0xffffffff, Math.round(v)));
+    }
 }
 
 // ---- one input's header ----------------------------------------------------------------------
@@ -271,13 +288,18 @@ function readTrack(init: Uint8Array, trackId: number): Track {
     const top  = boxes(init);
     const moov = top.find((x) => x.type === 'moov');
 
-    if (!moov) throw new StreamError('no moov box in the stream from YouTube', 502);
+    if (!moov) {
+        throw new StreamError('no moov box in the stream from YouTube', 502);
+    }
+
     const mvhdBox = child(init, moov, 'mvhd');
     const trakBox = child(init, moov, 'trak');
     const mvex    = child(init, moov, 'mvex');
     const trexBox = mvex && child(init, mvex, 'trex');
 
-    if (!mvhdBox || !trakBox || !trexBox) throw new StreamError('unexpected MP4 layout from YouTube', 502);
+    if (!mvhdBox || !trakBox || !trexBox) {
+        throw new StreamError('unexpected MP4 layout from YouTube', 502);
+    }
 
     const mvhd       = bytesOf(init, mvhdBox).slice();
     const mdv        = view(mvhd);
@@ -289,13 +311,18 @@ function readTrack(init: Uint8Array, trackId: number): Track {
     const t    = boxes(trak, 8);
     const tkhd = t.find((x) => x.type === 'tkhd');
 
-    if (!tkhd) throw new StreamError('unexpected MP4 layout from YouTube', 502);
+    if (!tkhd) {
+        throw new StreamError('unexpected MP4 layout from YouTube', 502);
+    }
+
     const tdv   = view(trak);
     const tWide = trak[tkhd.start + 8] === 1;
     const idAt  = tkhd.start + 12 + (tWide ? 16 : 8);
+
     tdv.setUint32(idAt, trackId);
     const durAt         = idAt + 8;
     const trackDuration = rescale(getVar(tdv, durAt, tWide));
+
     setVar(tdv, durAt, tWide, trackDuration);
 
     // Edit lists count in the movie timescale too.
@@ -314,10 +341,14 @@ function readTrack(init: Uint8Array, trackId: number): Track {
     const mdia = t.find((x) => x.type === 'mdia');
     const mdhd = mdia && child(trak, mdia, 'mdhd');
 
-    if (!mdhd) throw new StreamError('unexpected MP4 layout from YouTube', 502);
+    if (!mdhd) {
+        throw new StreamError('unexpected MP4 layout from YouTube', 502);
+    }
+
     const timescale = tdv.getUint32(mdhd.start + 12 + (trak[mdhd.start + 8] === 1 ? 16 : 8));
 
     const trex = bytesOf(init, trexBox).slice();
+
     view(trex).setUint32(12, trackId);
     const mvhdDuration = rescale(getVar(mdv, 8 + 4 + (mWide ? 16 : 8) + 4, mWide));
 
@@ -353,12 +384,14 @@ function header(tracks: Track[], audioOnly: boolean): Uint8Array {
     const dv       = view(mvhd);
     const wide     = mvhd[8] === 1;
     const scaleAt  = 12 + (wide ? 16 : 8);
+
     dv.setUint32(scaleAt, MOVIE_TIMESCALE);
     setVar(dv, scaleAt + 4, wide, duration);
     dv.setUint32(mvhd.length - 4, tracks.length + 1); // next_track_ID
 
     // mehd: the whole length, for players that don't add up the fragments.
     const mehd = new Uint8Array(12);
+
     mehd[0] = 1;
     view(mehd).setBigUint64(4, BigInt(Math.round(duration)));
     const mvex = box('mvex', box('mehd', mehd), ...tracks.map((t) => t.trex));
@@ -395,24 +428,35 @@ async function* fragments(r: Reader, trackId: number, timescale: number): AsyncG
     for (;;) {
         const head = await r.read(8);
 
-        if (!head) break;
+        if (!head) {
+            break;
+        }
+
         let size = view(head).getUint32(0);
         let hdr  = head;
 
         if (size === 1) {
             const ext = (await r.read(8))!;
+
             size = Number(view(ext).getBigUint64(0));
             hdr = concat([head, ext]);
         }
 
-        if (size < hdr.length) throw new StreamError('unexpected MP4 layout from YouTube', 502);
+        if (size < hdr.length) {
+            throw new StreamError('unexpected MP4 layout from YouTube', 502);
+        }
+
         const rest = size > hdr.length ? await r.read(size - hdr.length) : new Uint8Array(0);
 
-        if (!rest) throw new StreamError('the stream from YouTube ended early', 502);
+        if (!rest) {
+            throw new StreamError('the stream from YouTube ended early', 502);
+        }
+
         const t = type(head, 0);
 
         if (t === 'moof') {
             const moof = concat([hdr, rest]);
+
             time = patchMoof(moof, trackId) / timescale;
             moofAt = pendingLength();
             pending.push(moof);
@@ -427,7 +471,9 @@ async function* fragments(r: Reader, trackId: number, timescale: number): AsyncG
         }
     }
 
-    if (pending.length) yield { time: Infinity, bytes: concat(pending), moofAt };
+    if (pending.length) {
+        yield { time: Infinity, bytes: concat(pending), moofAt };
+    }
 }
 
 /**
@@ -451,6 +497,7 @@ function patchMoof(moof: Uint8Array, trackId: number): number {
                 if (flags & 0x1) {
                     throw new StreamError('this video uses an MP4 layout μTube cannot join yet', 502, true);
                 }
+
                 dv.setUint32(x.start + 12, trackId);
             } else if (x.type === 'tfdt') {
                 decodeTime = getVar(dv, x.start + 12, moof[x.start + 8] === 1);
@@ -474,7 +521,9 @@ function renumber(b: Uint8Array, moofAt: number, n: number): void {
     const moofSize = view(b).getUint32(moofAt);
     const mfhd     = boxes(b, moofAt + 8, moofAt + moofSize).find((x) => x.type === 'mfhd');
 
-    if (mfhd) view(b).setUint32(mfhd.start + 12, n);
+    if (mfhd) {
+        view(b).setUint32(mfhd.start + 12, n);
+    }
 }
 
 // ---- joining ------------------------------------------------------------------------------------
@@ -500,6 +549,7 @@ export async function joinMp4(inputs: JoinInput[], { audioOnly = false } = {}): 
         for (const [n, { fmt }] of inputs.entries()) {
             const r    = readers[n]!;
             const init = (await r.read(fmt.initRange.end + 1))!;
+
             tracks.push(readTrack(init, n + 1));
             await r.skip(fmt.indexRange.end + 1 - r.pos); // the sidx: an index for this file alone
         }
@@ -509,6 +559,7 @@ export async function joinMp4(inputs: JoinInput[], { audioOnly = false } = {}): 
             head.length + inputs.reduce((sum, { fmt }) => sum + fmt.contentLength - (fmt.indexRange.end + 1), 0);
 
         const iters = readers.map((r, n) => fragments(r, n + 1, tracks[n]!.timescale));
+
         async function* all(): AsyncGenerator<Uint8Array> {
             yield head;
             let sequence = 0;
@@ -521,13 +572,21 @@ export async function joinMp4(inputs: JoinInput[], { audioOnly = false } = {}): 
                 for (let i = 0; i < next.length; i++) {
                     const n = next[i]!;
 
-                    if (!n.done && (pick < 0 || n.value.time < (next[pick]!.value as Fragment).time)) pick = i;
+                    if (!n.done && (pick < 0 || n.value.time < (next[pick]!.value as Fragment).time)) {
+                        pick = i;
+                    }
                 }
 
-                if (pick < 0) return;
+                if (pick < 0) {
+                    return;
+                }
+
                 const f = next[pick]!.value as Fragment;
 
-                if (f.moofAt >= 0) renumber(f.bytes, f.moofAt, ++sequence);
+                if (f.moofAt >= 0) {
+                    renumber(f.bytes, f.moofAt, ++sequence);
+                }
+
                 yield f.bytes;
                 next[pick] = await iters[pick]!.next();
             }
@@ -538,8 +597,11 @@ export async function joinMp4(inputs: JoinInput[], { audioOnly = false } = {}): 
                 try {
                     const { value, done } = await it.next();
 
-                    if (done) controller.close();
-                    else controller.enqueue(value);
+                    if (done) {
+                        controller.close();
+                    } else {
+                        controller.enqueue(value);
+                    }
                 } catch (err) {
                     controller.error(err);
                     await closeAll();

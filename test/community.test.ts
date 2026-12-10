@@ -51,6 +51,7 @@ describe('SponsorBlock segments', () => {
             exclusive_access: 'show',
             poi_highlight:    'show',
         });
+
         expect(out.map((s) => `${s.category}:${s.action}`)).toEqual([
             'exclusive_access:label',
             'sponsor:show',

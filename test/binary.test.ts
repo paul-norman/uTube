@@ -27,6 +27,7 @@ test('the compiled binary starts both workers, and needs nothing from the build 
     const modules = path.join(process.cwd(), 'node_modules');
     const binary  = Buffer.from(await Bun.file(out).arrayBuffer()).toString('latin1');
     const baked   = new Set(binary.split(modules).slice(1).map((rest) => rest.match(/^[^"'`\s)]*/)![0]));
+
     baked.delete(`${path.sep}youtubei.js${path.sep}dist${path.sep}src${path.sep}platform`);
     expect([...baked]).toEqual([]);
 
@@ -38,6 +39,7 @@ test('the compiled binary starts both workers, and needs nothing from the build 
         stderr: 'pipe',
     });
     const text = run.stdout.toString();
+
     expect(text).toContain('ok    the player-script worker runs');
     expect(text).toContain('ok    the PO token worker loads');
     expect(run.exitCode).toBe(0);
@@ -61,13 +63,16 @@ test.skipIf(!windows)(
                     .then((r) => r.ok)
                     .catch(() => false);
             }
+
             expect(answered).toBe(true);
             const log = path.join(appData, 'uTube', 'logs', 'utube.log');
+
             expect(fs.readFileSync(log, 'utf8')).toContain(`listening url=http://127.0.0.1:${port}/`);
 
             // A second start finds the first by its tray window, asks it to open the browser, and leaves at once.
             const second = Bun.spawn([out], { cwd: dir, env, stdout: 'ignore', stderr: 'ignore' });
             const code   = await Promise.race([second.exited, Bun.sleep(20_000).then(() => 'still running')]);
+
             expect(code).toBe(0);
             expect(fs.readFileSync(log, 'utf8').match(/ listening /g)?.length).toBe(1);
         } finally {

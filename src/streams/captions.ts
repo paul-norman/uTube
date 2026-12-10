@@ -21,7 +21,7 @@ export interface CaptionTrack {
 }
 
 /** A youtubei.js object, or raw JSON: loosely typed on purpose. */
-type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Any = any;
 
 /**
  * The tracks in a player response, parsed by youtubei.js or raw JSON (SABR).
@@ -40,7 +40,10 @@ export function captionTracks(info: Any): CaptionTrack[] {
             const url  = t.base_url ?? t.baseUrl;
             const lang = t.language_code ?? t.languageCode;
 
-            if (typeof url !== 'string' || typeof lang !== 'string') return null;
+            if (typeof url !== 'string' || typeof lang !== 'string') {
+                return null;
+            }
+
             const name =
                 t.name?.text ??
                 t.name?.simpleText ??
@@ -116,12 +119,15 @@ export function json3ToVtt(data: Json3, auto: boolean): string {
             cues.push(`${vttTime(l.start)} --> ${vttTime(l.end)}\n${vttText(l.text)}`);
             continue;
         }
+
         const next = lines[i + 1];
         const end  = next && next.start < l.end ? next.start : l.end;
         const prev = lines[i - 1];
         const text = prev && prev.end > l.start ? `${prev.text}\n${l.text}` : l.text;
 
-        if (end > l.start) cues.push(`${vttTime(l.start)} --> ${vttTime(end)}\n${vttText(text)}`);
+        if (end > l.start) {
+            cues.push(`${vttTime(l.start)} --> ${vttTime(end)}\n${vttText(text)}`);
+        }
     }
 
     return `WEBVTT\n\n${cues.join('\n\n')}\n`;
@@ -146,20 +152,32 @@ export class CaptionService {
         const key = `${videoId}:${track.id}:${track.lang}`;
         const hit = this.cache.get(key);
 
-        if (hit) return hit;
+        if (hit) {
+            return hit;
+        }
 
         return this.flight.run(key, async () => {
             const url = new URL(track.url);
 
-            if (!/(^|\.)youtube\.com$/.test(url.hostname)) throw new StreamError('unexpected caption host', 502);
+            if (!/(^|\.)youtube\.com$/.test(url.hostname)) {
+                throw new StreamError('unexpected caption host', 502);
+            }
+
             url.searchParams.set('fmt', 'json3');
             const res = await ytFetch(url.toString(), { signal: AbortSignal.timeout(15_000) });
 
-            if (!res.ok) throw new StreamError(`YouTube refused the captions (${res.status})`, 502);
+            if (!res.ok) {
+                throw new StreamError(`YouTube refused the captions (${res.status})`, 502);
+            }
+
             const text = await res.text();
 
-            if (!text.trim()) throw new StreamError('YouTube sent empty captions', 502);
+            if (!text.trim()) {
+                throw new StreamError('YouTube sent empty captions', 502);
+            }
+
             const vtt = json3ToVtt(JSON.parse(text) as Json3, track.auto);
+
             this.cache.set(key, vtt);
 
             return vtt;

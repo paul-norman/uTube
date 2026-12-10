@@ -19,7 +19,10 @@ export class Limiter {
      * @return {Promise<T>}
      */
     async run<T>(fn: () => Promise<T>): Promise<T> {
-        if (this.active >= this.concurrency) await new Promise<void>((resolve) => this.queue.push(resolve));
+        if (this.active >= this.concurrency) {
+            await new Promise<void>((resolve) => this.queue.push(resolve));
+        }
+
         this.active++;
 
         try {

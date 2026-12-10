@@ -36,7 +36,10 @@ export type AppContext = Context<AppEnv>;
 function parseV4(ip: string): number[] | null {
     const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
 
-    if (!m) return null;
+    if (!m) {
+        return null;
+    }
+
     const parts = m.slice(1).map(Number);
 
     return parts.every((p) => p <= 255) ? parts : null;
@@ -87,6 +90,7 @@ export function isLocalNetwork(ip: string): boolean {
             (a === 169 && b === 254)
         );
     }
+
     const v6 = ip.toLowerCase();
 
     return v6 === '::1' || /^f[cd][0-9a-f]{2}:/.test(v6) || /^fe[89ab][0-9a-f]:/.test(v6);
@@ -119,12 +123,18 @@ export function setTrustedProxies(list: string[]): void {
 function inRange(ip: string, range: string): boolean {
     const [base, bitsText] = range.split('/');
 
-    if (bitsText === undefined) return ip.replace(/^::ffff:/i, '').toLowerCase() === base!.toLowerCase();
+    if (bitsText === undefined) {
+        return ip.replace(/^::ffff:/i, '').toLowerCase() === base!.toLowerCase();
+    }
+
     const a    = v4of(ip);
     const b    = parseV4(base!);
     const bits = Number(bitsText);
 
-    if (!a || !b || !(bits >= 0 && bits <= 32)) return false;
+    if (!a || !b || !(bits >= 0 && bits <= 32)) {
+        return false;
+    }
+
     const toInt = (p: number[]) => ((p[0]! << 24) | (p[1]! << 16) | (p[2]! << 8) | p[3]!) >>> 0;
     const mask  = bits === 0 ? 0 : (~0 << (32 - bits)) >>> 0;
 
@@ -157,7 +167,9 @@ export function clientIp(c: Context<AppEnv>): string {
         const xff  = c.req.header('x-forwarded-for');
         const last = xff?.split(',').pop()?.trim();
 
-        if (last) return last;
+        if (last) {
+            return last;
+        }
     }
 
     return peer;
@@ -202,6 +214,7 @@ export function isHttps(c: AppContext): boolean {
 export function viewerMiddleware(store: AccountStore): MiddlewareHandler<AppEnv> {
     return async (c, next) => {
         const ip = clientIp(c);
+
         c.set('clientIp', ip);
 
         const bearer = /^Bearer\s+(\S+)$/i.exec(c.req.header('authorization') ?? '')?.[1];
@@ -209,7 +222,10 @@ export function viewerMiddleware(store: AccountStore): MiddlewareHandler<AppEnv>
         if (bearer) {
             const r = store.resolveToken(bearer);
 
-            if (!r) return c.json({ error: 'invalid or revoked token' }, 401);
+            if (!r) {
+                return c.json({ error: 'invalid or revoked token' }, 401);
+            }
+
             c.set('viewer', { kind: 'user', user: r.user, sessionId: r.sessionId, via: 'token' });
 
             return next();
@@ -225,23 +241,29 @@ export function viewerMiddleware(store: AccountStore): MiddlewareHandler<AppEnv>
 
                 // The session was extended, so the cookie is too: otherwise the browser drops it 30 days after
                 // signing in, however often μTube is used.
-                if (r.renewed) setSessionCookie(c, cookie);
+                if (r.renewed) {
+                    setSessionCookie(c, cookie);
+                }
 
                 return next();
             }
+
             deleteCookie(c, SESSION_COOKIE, { path: '/' });
         }
 
         const inst = store.instance();
 
-        if (!inst.guestsEnabled) c.set('viewer', { kind: 'none', reason: 'sign in to use μTube', code: 'signIn' });
-        else if (inst.guestsLanOnly && !isLocalNetwork(ip)) {
+        if (!inst.guestsEnabled) {
+            c.set('viewer', { kind: 'none', reason: 'sign in to use μTube', code: 'signIn' });
+        } else if (inst.guestsLanOnly && !isLocalNetwork(ip)) {
             c.set('viewer', {
                 kind:   'none',
                 reason: 'guest access is only allowed from the local network; sign in',
                 code:   'guestsLanOnly',
             });
-        } else c.set('viewer', { kind: 'guest' });
+        } else {
+            c.set('viewer', { kind: 'guest' });
+        }
 
         return next();
     };
@@ -258,12 +280,16 @@ const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
  */
 export function csrfMiddleware(): MiddlewareHandler<AppEnv> {
     return async (c, next) => {
-        if (!UNSAFE.has(c.req.method) || /^Bearer\s/i.test(c.req.header('authorization') ?? '')) return next();
+        if (!UNSAFE.has(c.req.method) || /^Bearer\s/i.test(c.req.header('authorization') ?? '')) {
+            return next();
+        }
+
         const site = c.req.header('sec-fetch-site');
 
         if (site && site !== 'same-origin' && site !== 'none') {
             return c.json({ error: 'cross-site request refused' }, 403);
         }
+
         const origin = c.req.header('origin');
 
         if (origin && origin !== 'null') {
@@ -274,8 +300,11 @@ export function csrfMiddleware(): MiddlewareHandler<AppEnv> {
                 originHost = new URL(origin).host;
             } catch {}
 
-            if (!host || originHost !== host) return c.json({ error: 'cross-site request refused' }, 403);
+            if (!host || originHost !== host) {
+                return c.json({ error: 'cross-site request refused' }, 403);
+            }
         }
+
         const type    = c.req.header('content-type') ?? '';
         const hasBody = c.req.raw.body !== null && c.req.header('content-length') !== '0';
 
@@ -301,7 +330,9 @@ export function csrfMiddleware(): MiddlewareHandler<AppEnv> {
 export function requireViewer(c: AppContext): Viewer & { kind: 'user' | 'guest' } {
     const v = c.get('viewer');
 
-    if (v.kind === 'none') throw new AccountError(v.reason, 401, v.code);
+    if (v.kind === 'none') {
+        throw new AccountError(v.reason, 401, v.code);
+    }
 
     return v;
 }
@@ -339,7 +370,9 @@ export function requireUser(c: AppContext): Viewer & { kind: 'user' } {
 export function requireAdmin(c: AppContext): Viewer & { kind: 'user' } {
     const v = requireUser(c);
 
-    if (v.user.role !== 'admin') throw new AccountError('admins only', 403, 'adminsOnly');
+    if (v.user.role !== 'admin') {
+        throw new AccountError('admins only', 403, 'adminsOnly');
+    }
 
     return v;
 }
@@ -393,7 +426,9 @@ export class FailureLimiter {
         for (const k of keys) {
             const list = this.recent(k, now);
 
-            if (list.length >= this.max) wait = Math.max(wait, Math.ceil((list[0]! + this.windowMs - now) / 1000));
+            if (list.length >= this.max) {
+                wait = Math.max(wait, Math.ceil((list[0]! + this.windowMs - now) / 1000));
+            }
         }
 
         return wait;
@@ -436,8 +471,11 @@ export class FailureLimiter {
     private recent(key: string, now: number): number[] {
         const list = (this.failures.get(key) ?? []).filter((t) => now - t < this.windowMs);
 
-        if (list.length) this.failures.set(key, list);
-        else this.failures.delete(key);
+        if (list.length) {
+            this.failures.set(key, list);
+        } else {
+            this.failures.delete(key);
+        }
 
         return list;
     }

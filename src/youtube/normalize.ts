@@ -69,9 +69,14 @@ const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
  * @return {string | undefined}
  */
 export function text(t: Node): string | undefined {
-    if (t == null) return undefined;
+    if (t == null) {
+        return undefined;
+    }
 
-    if (typeof t === 'string') return t || undefined;
+    if (typeof t === 'string') {
+        return t || undefined;
+    }
+
     const s = typeof t.text === 'string' ? t.text : typeof t.toString === 'function' ? t.toString() : undefined;
 
     return s && s !== '[object Object]' && s !== 'N/A' ? s : undefined;
@@ -85,7 +90,9 @@ export function text(t: Node): string | undefined {
  * @return {number | undefined}
  */
 export function parseDuration(s: string | undefined): number | undefined {
-    if (!s || !/^\d+(:\d{1,2}){0,2}$/.test(s.trim())) return undefined;
+    if (!s || !/^\d+(:\d{1,2}){0,2}$/.test(s.trim())) {
+        return undefined;
+    }
 
     return s
         .trim()
@@ -105,7 +112,10 @@ const IMG_PREFIX = '/api/v1/img';
  * @return {string | undefined}
  */
 export function proxyImage(url: string | undefined): string | undefined {
-    if (!url) return undefined;
+    if (!url) {
+        return undefined;
+    }
+
     let u: URL;
 
     try {
@@ -114,7 +124,9 @@ export function proxyImage(url: string | undefined): string | undefined {
         return undefined;
     }
 
-    if (/^i\d?\.ytimg\.com$/.test(u.hostname)) return `${IMG_PREFIX}/ytimg${u.pathname}${u.search}`;
+    if (/^i\d?\.ytimg\.com$/.test(u.hostname)) {
+        return `${IMG_PREFIX}/ytimg${u.pathname}${u.search}`;
+    }
 
     if (u.hostname === 'yt3.ggpht.com' || u.hostname === 'yt3.googleusercontent.com') {
         return `${IMG_PREFIX}/yt3${u.pathname}${u.search}`;
@@ -143,7 +155,10 @@ export const videoThumb = (id: string): string => `${IMG_PREFIX}/ytimg/vi/${id}/
 function pickThumb(list: Node, width = 320): string | undefined {
     const arr = (Array.isArray(list) ? list : []).filter((t: Node) => t?.url);
 
-    if (!arr.length) return undefined;
+    if (!arr.length) {
+        return undefined;
+    }
+
     const sorted = [...arr].sort((a, b) => (a.width ?? 0) - (b.width ?? 0));
 
     return (sorted.find((t) => (t.width ?? 0) >= width) ?? sorted.at(-1)).url;
@@ -168,11 +183,16 @@ export const avatarOf = (thumbs: Node): string | undefined => proxyImage(pickThu
  * @return {ChannelRef | undefined}
  */
 function channelFromAuthor(a: Node): ChannelRef | undefined {
-    if (!a) return undefined;
+    if (!a) {
+        return undefined;
+    }
+
     const id   = a.id && a.id !== 'N/A' ? String(a.id) : undefined;
     const name = text(a.name);
 
-    if (!id && !name) return undefined;
+    if (!id && !name) {
+        return undefined;
+    }
 
     return { id: id ?? '', name, avatar: avatarOf(a.thumbnails) };
 }
@@ -222,7 +242,10 @@ function badgeLabels(n: Node): string[] {
 function fromVideo(n: Node): VideoItem | null {
     const id = n.video_id ?? n.id;
 
-    if (!VIDEO_ID.test(id ?? '')) return null;
+    if (!VIDEO_ID.test(id ?? '')) {
+        return null;
+    }
+
     const durationText = text(n.length_text) ?? text(n.duration?.text) ?? undefined;
     const labels       = badgeLabels(n);
     const live         = !!n.is_live || labels.some((l) => l.includes('LIVE'));
@@ -264,10 +287,14 @@ function fromLockup(n: Node): Item | null {
 
     for (const o of n.content_image?.overlays ?? []) {
         for (const b of o?.badges ?? []) {
-            if (text(b?.text)) overlayBadges.push(text(b.text)!);
+            if (text(b?.text)) {
+                overlayBadges.push(text(b.text)!);
+            }
 
             // "THUMBNAIL_OVERLAY_BADGE_STYLE_LIVE" whatever the language; the text is "LIVE" only in English.
-            if (/_LIVE$/.test(String(b?.badge_style ?? ''))) liveBadge = true;
+            if (/_LIVE$/.test(String(b?.badge_style ?? ''))) {
+                liveBadge = true;
+            }
         }
     }
 
@@ -285,7 +312,10 @@ function fromLockup(n: Node): Item | null {
             : undefined;
 
     if (kind === 'VIDEO' || (kind === '' && VIDEO_ID.test(id))) {
-        if (!VIDEO_ID.test(id)) return null;
+        if (!VIDEO_ID.test(id)) {
+            return null;
+        }
+
         const badge = overlayBadges.find((b) => /^\d+(:\d+)+$/.test(b)) ?? overlayBadges[0];
         const live  = liveBadge || overlayBadges.some((b) => /LIVE/i.test(b));
 
@@ -303,7 +333,10 @@ function fromLockup(n: Node): Item | null {
     }
 
     if (kind === 'PLAYLIST' || kind === 'PODCAST') {
-        if (!id) return null;
+        if (!id) {
+            return null;
+        }
+
         const count = overlayBadges.find((b) => /\d/.test(b));
         const image = n.content_image?.primary_thumbnail?.image ?? n.content_image?.image;
 
@@ -323,7 +356,9 @@ function fromLockup(n: Node): Item | null {
 function fromShortsLockup(n: Node): VideoItem | null {
     const id = n.on_tap_endpoint?.payload?.videoId ?? String(n.entity_id ?? '').replace(/^shorts-shelf-item-/, '');
 
-    if (!VIDEO_ID.test(id ?? '')) return null;
+    if (!VIDEO_ID.test(id ?? '')) {
+        return null;
+    }
 
     return {
         type: 'video',
@@ -345,7 +380,9 @@ function fromShortsLockup(n: Node): VideoItem | null {
 function fromReelItem(n: Node): VideoItem | null {
     const id = n.id ?? n.video_id;
 
-    if (!VIDEO_ID.test(id ?? '')) return null;
+    if (!VIDEO_ID.test(id ?? '')) {
+        return null;
+    }
 
     return {
         type: 'video',
@@ -367,7 +404,10 @@ function fromReelItem(n: Node): VideoItem | null {
 function fromChannel(n: Node): ChannelItem | null {
     const id = n.id ?? n.author?.id;
 
-    if (!id || id === 'N/A') return null;
+    if (!id || id === 'N/A') {
+        return null;
+    }
+
     // YouTube's channel cards put the handle where the subscriber count used to be, and the
     // subscriber count where the video count used to be. Sort the texts by what they look like: the handle starts with
     // an @, and the subscriber count is the first other text with a digit in it, whatever the language.
@@ -393,7 +433,9 @@ function fromChannel(n: Node): ChannelItem | null {
 function fromPlaylist(n: Node): PlaylistItem | null {
     const id = n.id ?? n.playlist_id;
 
-    if (!id) return null;
+    if (!id) {
+        return null;
+    }
 
     return {
         type: 'playlist',
@@ -426,17 +468,29 @@ const CONTAINER_KEYS = ['contents', 'items', 'content', 'videos', 'shelf'] as co
 export function toItem(n: Node): Item | null {
     const t = n?.type;
 
-    if (VIDEO_TYPES.has(t)) return fromVideo(n);
+    if (VIDEO_TYPES.has(t)) {
+        return fromVideo(n);
+    }
 
-    if (t === 'LockupView') return fromLockup(n);
+    if (t === 'LockupView') {
+        return fromLockup(n);
+    }
 
-    if (t === 'ShortsLockupView') return fromShortsLockup(n);
+    if (t === 'ShortsLockupView') {
+        return fromShortsLockup(n);
+    }
 
-    if (t === 'ReelItem') return fromReelItem(n);
+    if (t === 'ReelItem') {
+        return fromReelItem(n);
+    }
 
-    if (t === 'Channel' || t === 'GridChannel') return fromChannel(n);
+    if (t === 'Channel' || t === 'GridChannel') {
+        return fromChannel(n);
+    }
 
-    if (t === 'Playlist' || t === 'GridPlaylist') return fromPlaylist(n);
+    if (t === 'Playlist' || t === 'GridPlaylist') {
+        return fromPlaylist(n);
+    }
 
     return null;
 }
@@ -454,7 +508,9 @@ export function collectItems(nodes: Node, limitDepth = 6): Item[] {
     const out: Item[] = [];
     const seen        = new Set<string>();
     const visit = (n: Node, depth: number) => {
-        if (!n || depth > limitDepth) return;
+        if (!n || depth > limitDepth) {
+            return;
+        }
 
         if (Array.isArray(n)) {
             for (const x of n) {
@@ -464,7 +520,10 @@ export function collectItems(nodes: Node, limitDepth = 6): Item[] {
             return;
         }
 
-        if (typeof n !== 'object') return;
+        if (typeof n !== 'object') {
+            return;
+        }
+
         const item = toItem(n);
 
         if (item) {
@@ -479,9 +538,12 @@ export function collectItems(nodes: Node, limitDepth = 6): Item[] {
         }
 
         for (const k of CONTAINER_KEYS) {
-            if (n[k]) visit(n[k], depth + 1);
+            if (n[k]) {
+                visit(n[k], depth + 1);
+            }
         }
     };
+
     visit(nodes, 0);
 
     return out;

@@ -222,9 +222,13 @@ export class AccountStore {
                 'badUsername',
             );
         }
+
         checkPassword(input.password);
 
-        if (!ROLES.includes(input.role)) throw new AccountError('role must be admin, member or child');
+        if (!ROLES.includes(input.role)) {
+            throw new AccountError('role must be admin, member or child');
+        }
+
         const displayName = (input.displayName ?? username).trim().slice(0, 64) || username;
         const hash        = await Bun.password.hash(input.password, { algorithm: 'argon2id' });
         const now         = Date.now();
@@ -245,7 +249,10 @@ export class AccountStore {
 
             return toUser(r);
         } catch (e) {
-            if (String(e).includes('UNIQUE')) throw new AccountError('that username is taken', 409, 'usernameTaken');
+            if (String(e).includes('UNIQUE')) {
+                throw new AccountError('that username is taken', 409, 'usernameTaken');
+            }
+
             throw e;
         }
     }
@@ -261,7 +268,10 @@ export class AccountStore {
      * @throws {AccountError} When setup has already been done
      */
     async createFirstAdmin(input: { username: string; password: string; displayName?: string }): Promise<User> {
-        if (this.userCount() > 0) throw new AccountError('setup is already done', 409, 'setupDone');
+        if (this.userCount() > 0) {
+            throw new AccountError('setup is already done', 409, 'setupDone');
+        }
+
         const user  = await this.createUser({ ...input, role: 'admin' });
         // Two simultaneous setup requests: both may have passed the check above. Keep the first.
         const first = this.db.query('SELECT min(id) AS id FROM users').get() as { id: number };
@@ -287,15 +297,22 @@ export class AccountStore {
     updateUser(id: number, patch: { displayName?: string; role?: Role; disabled?: boolean }): User {
         const user = this.getUser(id);
 
-        if (!user) throw new AccountError('no such user', 404);
+        if (!user) {
+            throw new AccountError('no such user', 404);
+        }
+
         const losesAdmin = user.role === 'admin' && ((patch.role && patch.role !== 'admin') || patch.disabled === true);
 
         if (losesAdmin && this.activeAdminCount() <= 1) {
             throw new AccountError('there must always be at least one active admin', 409, 'lastAdmin');
         }
 
-        if (patch.role && !ROLES.includes(patch.role)) throw new AccountError('role must be admin, member or child');
+        if (patch.role && !ROLES.includes(patch.role)) {
+            throw new AccountError('role must be admin, member or child');
+        }
+
         const displayName = patch.displayName?.trim().slice(0, 64);
+
         this.db.run(
             `UPDATE users
                 SET display_name = coalesce(?, display_name), role = coalesce(?, role),
@@ -316,7 +333,9 @@ export class AccountStore {
             }
         }
 
-        if (patch.disabled) this.revokeAllSessions(id);
+        if (patch.disabled) {
+            this.revokeAllSessions(id);
+        }
 
         return this.getUser(id)!;
     }
@@ -333,11 +352,14 @@ export class AccountStore {
     deleteUser(id: number): void {
         const user = this.getUser(id);
 
-        if (!user) throw new AccountError('no such user', 404);
+        if (!user) {
+            throw new AccountError('no such user', 404);
+        }
 
         if (user.role === 'admin' && !user.disabled && this.activeAdminCount() <= 1) {
             throw new AccountError('there must always be at least one active admin', 409, 'lastAdmin');
         }
+
         this.db.run('DELETE FROM users WHERE id = ?', [id]);
     }
 
@@ -367,6 +389,7 @@ export class AccountStore {
     async setPassword(id: number, password: string): Promise<void> {
         checkPassword(password);
         const hash = await Bun.password.hash(password, { algorithm: 'argon2id' });
+
         this.db.run('UPDATE users SET password_hash = ?, updated_at = ? WHERE id = ?', [hash, Date.now(), id]);
     }
 
@@ -388,6 +411,7 @@ export class AccountStore {
 
             return null;
         }
+
         const ok = await Bun.password.verify(password.slice(0, MAX_PASSWORD), r.password_hash).catch(() => false);
 
         return ok && !r.disabled ? toUser(r) : null;
@@ -443,7 +467,10 @@ export class AccountStore {
      * @return {ResolvedToken | null}
      */
     resolveToken(token: string): ResolvedToken | null {
-        if (!token || token.length > 100) return null;
+        if (!token || token.length > 100) {
+            return null;
+        }
+
         const r = this.db
             .query(
                 `SELECT s.id AS sid, s.kind, s.last_used_at, s.expires_at, u.*
@@ -452,7 +479,10 @@ export class AccountStore {
             .get(sha256(token)) as
             (UserRow & { sid: number; kind: 'web' | 'device'; last_used_at: number; expires_at: number | null }) | null;
 
-        if (!r || r.disabled) return null;
+        if (!r || r.disabled) {
+            return null;
+        }
+
         const now = Date.now();
 
         if (r.expires_at !== null && r.expires_at < now) {
@@ -465,6 +495,7 @@ export class AccountStore {
 
         if (renewed) {
             const expires = r.kind === 'web' ? now + WEB_SESSION_DAYS * DAY : null;
+
             this.db.run('UPDATE sessions SET last_used_at = ?, expires_at = ? WHERE id = ?', [now, expires, r.sid]);
         }
 
@@ -562,7 +593,9 @@ export class AccountStore {
      */
     updateInstance(patch: Partial<InstanceConfig>): InstanceConfig {
         for (const [k, v] of Object.entries(patch)) {
-            if (!(k in INSTANCE_DEFAULTS)) throw new AccountError(`unknown instance setting: ${k}`);
+            if (!(k in INSTANCE_DEFAULTS)) {
+                throw new AccountError(`unknown instance setting: ${k}`);
+            }
 
             if (typeof v !== typeof INSTANCE_DEFAULTS[k as keyof InstanceConfig]) {
                 throw new AccountError(`${k} has the wrong type`);
@@ -602,8 +635,9 @@ export class AccountStore {
         validatePatch(patch, () => null);
         this.db.transaction(() => {
             for (const [k, v] of Object.entries(patch)) {
-                if (v === null) this.db.run('DELETE FROM default_settings WHERE key = ?', [k]);
-                else {
+                if (v === null) {
+                    this.db.run('DELETE FROM default_settings WHERE key = ?', [k]);
+                } else {
                     this.db.run('INSERT OR REPLACE INTO default_settings (key, value) VALUES (?, ?)', [
                         k,
                         JSON.stringify(v),
@@ -634,8 +668,11 @@ export class AccountStore {
             }>;
 
             for (const r of defaultRows) {
-                if (same(r.value, builtIn[r.key])) this.db.run('DELETE FROM default_settings WHERE key = ?', [r.key]);
+                if (same(r.value, builtIn[r.key])) {
+                    this.db.run('DELETE FROM default_settings WHERE key = ?', [r.key]);
+                }
             }
+
             const defaults = { ...builtIn, ...this.readMap('SELECT key, value FROM default_settings') };
             const ownRows  = this.db.query('SELECT user_id, key, value FROM user_settings').all() as Array<{
                 user_id: number;
@@ -677,15 +714,24 @@ export class AccountStore {
             let src: EffectiveSettings['sources'][string] = 'builtin';
             const guestBlocked = subject.kind === 'guest' && def.accountOnly;
 
-            if (!guestBlocked && k in defaults) [v, src] = [defaults[k]!, 'default'];
+            if (!guestBlocked && k in defaults) {
+                [v, src] = [defaults[k]!, 'default'];
+            }
 
-            if (!def.adminOnly && k in own) [v, src] = [own[k]!, 'user'];
+            if (!def.adminOnly && k in own) {
+                [v, src] = [own[k]!, 'user'];
+            }
 
-            if (!guestBlocked && k in locks) [v, src] = [locks[k]!, 'locked'];
+            if (!guestBlocked && k in locks) {
+                [v, src] = [locks[k]!, 'locked'];
+            }
+
             values[k] = v;
             sources[k] = src;
 
-            if (src === 'locked' || def.adminOnly || guestBlocked) locked.push(k);
+            if (src === 'locked' || def.adminOnly || guestBlocked) {
+                locked.push(k);
+            }
         }
 
         return { values, locked, sources };
@@ -703,17 +749,23 @@ export class AccountStore {
      */
     updateOwnSettings(userId: number, patch: Record<string, unknown>): EffectiveSettings {
         const locks = this.locks({ kind: 'user', userId });
-        validatePatch(patch, (key) => {
-            if (SETTINGS_BY_KEY.get(key)?.adminOnly) return `${key} can only be changed by an admin`;
 
-            if (key in locks) return `${key} is locked by an admin`;
+        validatePatch(patch, (key) => {
+            if (SETTINGS_BY_KEY.get(key)?.adminOnly) {
+                return `${key} can only be changed by an admin`;
+            }
+
+            if (key in locks) {
+                return `${key} is locked by an admin`;
+            }
 
             return null;
         });
         this.db.transaction(() => {
             for (const [k, v] of Object.entries(patch)) {
-                if (v === null) this.db.run('DELETE FROM user_settings WHERE user_id = ? AND key = ?', [userId, k]);
-                else {
+                if (v === null) {
+                    this.db.run('DELETE FROM user_settings WHERE user_id = ? AND key = ?', [userId, k]);
+                } else {
                     this.db.run('INSERT OR REPLACE INTO user_settings (user_id, key, value) VALUES (?, ?, ?)', [
                         userId,
                         k,
@@ -749,13 +801,18 @@ export class AccountStore {
      * @throws {AccountError} When there is no such account, or a setting is unknown or invalid
      */
     updateLocks(subject: Subject, patch: Record<string, unknown>): Record<string, SettingValue> {
-        if (subject.kind === 'user' && !this.getUser(subject.userId)) throw new AccountError('no such user', 404);
+        if (subject.kind === 'user' && !this.getUser(subject.userId)) {
+            throw new AccountError('no such user', 404);
+        }
+
         validatePatch(patch, () => null);
         this.db.transaction(() => {
             for (const [k, v] of Object.entries(patch)) {
                 if (v === null) {
                     this.db.run('DELETE FROM setting_locks WHERE subject = ? AND key = ?', [subjectKey(subject), k]);
-                } else this.setLock(subject, k, v as SettingValue);
+                } else {
+                    this.setLock(subject, k, v as SettingValue);
+                }
             }
         })();
 
@@ -795,7 +852,9 @@ export class AccountStore {
             // A setting removed from the schema, or a stored value that no longer validates: ignore it.
             const v = JSON.parse(r.value);
 
-            if (validateSetting(r.key, v) === null) out[r.key] = v;
+            if (validateSetting(r.key, v) === null) {
+                out[r.key] = v;
+            }
         }
 
         return out;
@@ -818,7 +877,9 @@ function checkPassword(password: string): void {
         });
     }
 
-    if (password.length > MAX_PASSWORD) throw new AccountError('that password is too long', 400, 'passwordLong');
+    if (password.length > MAX_PASSWORD) {
+        throw new AccountError('that password is too long', 400, 'passwordLong');
+    }
 }
 
 /**
@@ -835,6 +896,7 @@ function validatePatch(patch: Record<string, unknown>, extra: (key: string) => s
     if (!patch || typeof patch !== 'object' || Array.isArray(patch)) {
         throw new AccountError('expected an object of settings');
     }
+
     const errors: string[] = [];
 
     for (const [k, v] of Object.entries(patch)) {
@@ -842,7 +904,9 @@ function validatePatch(patch: Record<string, unknown>, extra: (key: string) => s
             (v === null ? (SETTINGS_BY_KEY.has(k) ? null : `unknown setting: ${k}`) : validateSetting(k, v)) ??
             extra(k);
 
-        if (err) errors.push(err);
+        if (err) {
+            errors.push(err);
+        }
     }
 
     if (errors.length) {

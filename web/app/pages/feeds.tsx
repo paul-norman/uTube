@@ -41,13 +41,21 @@ export function ChannelsPage(): JSX.Element {
     const { data, error, reload } = useAsync(() => api<Sub[]>('/subscriptions'), []);
     const [status, setStatus]     = useState('');
 
-    if (error) return <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (!data) return <Spinner />;
+    if (!data) {
+        return <Spinner />;
+    }
+
     const onFile = async (e: Event) => {
         const f = (e.target as HTMLInputElement).files?.[0];
 
-        if (!f) return;
+        if (!f) {
+            return;
+        }
+
         setStatus(t('subs.importing'));
 
         try {
@@ -55,6 +63,7 @@ export function ChannelsPage(): JSX.Element {
                 '/subscriptions/import',
                 { method: 'POST', body: { data: await f.text() } },
             );
+
             setStatus(
                 t('subs.imported', { found: r.found, format: r.format, added: r.added, already: r.alreadySubscribed }),
             );
@@ -110,11 +119,19 @@ export function HistoryPage(): JSX.Element {
     const { data, error, reload } = useAsync(() => api<Page<HistoryItem>>('/history'), []);
     const [removed, setRemoved]   = useState<Set<string>>(new Set());
 
-    if (error) return <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (!data) return <Spinner />;
+    if (!data) {
+        return <Spinner />;
+    }
+
     const clear = async () => {
-        if (!confirm(t('history.clearConfirm'))) return;
+        if (!confirm(t('history.clearConfirm'))) {
+            return;
+        }
+
         await api('/history?what=history', { method: 'DELETE' });
         reload();
     };

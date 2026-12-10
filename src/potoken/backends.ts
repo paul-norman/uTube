@@ -58,7 +58,10 @@ export class WorkerBackend implements MinterBackend {
         let nextId = 0;
         let closed = false;
         const close = () => {
-            if (closed) return;
+            if (closed) {
+                return;
+            }
+
             closed = true;
             worker.terminate();
 
@@ -85,8 +88,12 @@ export class WorkerBackend implements MinterBackend {
                         close,
                         mint: (videoId) =>
                             new Promise((resolveMint, rejectMint) => {
-                                if (closed) return rejectMint(new MinterGoneError('the minter was closed'));
+                                if (closed) {
+                                    return rejectMint(new MinterGoneError('the minter was closed'));
+                                }
+
                                 const id = ++nextId;
+
                                 pending.set(id, { resolve: resolveMint, reject: rejectMint });
                                 worker.postMessage({ type: 'mint', id, videoId } satisfies WorkerRequest);
                             }),
@@ -97,11 +104,17 @@ export class WorkerBackend implements MinterBackend {
                 } else if (msg.type === 'minted' || msg.type === 'mint-error') {
                     const job = pending.get(msg.id);
 
-                    if (!job) return;
+                    if (!job) {
+                        return;
+                    }
+
                     pending.delete(msg.id);
 
-                    if (msg.type === 'minted') job.resolve({ bytes: msg.token, websafe: msg.websafe });
-                    else job.reject(new Error(msg.message));
+                    if (msg.type === 'minted') {
+                        job.resolve({ bytes: msg.token, websafe: msg.websafe });
+                    } else {
+                        job.reject(new Error(msg.message));
+                    }
                 }
             };
             worker.postMessage({ type: 'init', proxy: getYouTubeProxy() } satisfies WorkerRequest);
@@ -170,7 +183,10 @@ export class ServiceBackend implements MinterBackend {
             integrityTokenLength?: number;
         };
 
-        if (!r.id || !r.visitorData) throw new Error('the browser service sent an unexpected answer');
+        if (!r.id || !r.visitorData) {
+            throw new Error('the browser service sent an unexpected answer');
+        }
+
         const id   = encodeURIComponent(r.id);
         let closed = false;
 
@@ -179,7 +195,10 @@ export class ServiceBackend implements MinterBackend {
             ttlSecs:     Number(r.ttlSecs) || 43_200,
             itLength:    Number(r.integrityTokenLength) || 0,
             mint: async (videoId) => {
-                if (closed) throw new MinterGoneError('the minter was closed');
+                if (closed) {
+                    throw new MinterGoneError('the minter was closed');
+                }
+
                 const m = (await this.call(
                     'POST',
                     `/youtube/minters/${id}/mint`,
@@ -187,12 +206,17 @@ export class ServiceBackend implements MinterBackend {
                     SERVICE_CALL_TIMEOUT_MS,
                 )) as { poToken?: string };
 
-                if (!m.poToken) throw new Error('the browser service sent no token');
+                if (!m.poToken) {
+                    throw new Error('the browser service sent no token');
+                }
 
                 return { bytes: fromWebsafe(m.poToken), websafe: m.poToken };
             },
             close: () => {
-                if (closed) return;
+                if (closed) {
+                    return;
+                }
+
                 closed = true;
                 this.call('DELETE', `/youtube/minters/${id}`, undefined, SERVICE_CALL_TIMEOUT_MS).catch(() => {});
             },
@@ -215,9 +239,14 @@ export class ServiceBackend implements MinterBackend {
     private async call(method: string, path: string, body: unknown, timeoutMs: number): Promise<unknown> {
         const headers: Record<string, string> = {};
 
-        if (this.token) headers.authorization = `Bearer ${this.token}`;
+        if (this.token) {
+            headers.authorization = `Bearer ${this.token}`;
+        }
 
-        if (body !== undefined) headers['content-type'] = 'application/json';
+        if (body !== undefined) {
+            headers['content-type'] = 'application/json';
+        }
+
         let res: Response;
 
         try {
@@ -235,13 +264,16 @@ export class ServiceBackend implements MinterBackend {
         if (res.status === 404 && path !== '/youtube/minters') {
             throw new MinterGoneError('the browser service no longer has this minter');
         }
+
         const text = await res.text();
 
         if (res.status === 401) {
             throw new Error('the browser service refused the token (check UTUBE_POTOKEN_SERVICE_TOKEN)');
         }
 
-        if (!res.ok) throw new Error(`the browser service answered HTTP ${res.status}: ${text.trim().slice(0, 200)}`);
+        if (!res.ok) {
+            throw new Error(`the browser service answered HTTP ${res.status}: ${text.trim().slice(0, 200)}`);
+        }
 
         return text ? JSON.parse(text) : {};
     }

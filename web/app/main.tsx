@@ -23,6 +23,7 @@ import { fromYouTubeUrl } from './util.ts';
  */
 function ShortsRedirect(): null {
     const { path, route } = useLocation();
+
     useEffect(() => route(`/watch?v=${path.split('/')[2] ?? ''}`, true), [path]);
 
     return null;
@@ -38,8 +39,11 @@ function Share(): JSX.Element | null {
     const shared           = [query.url, query.text, query.title].filter(Boolean).join(' ');
     const link             = /https?:\/\/\S+/.exec(shared)?.[0] ?? shared.trim();
     const target           = fromYouTubeUrl(link);
+
     useEffect(() => {
-        if (target) route(target, true);
+        if (target) {
+            route(target, true);
+        }
     }, [target]);
 
     return target ? null : <p class="muted">{t('share.notYouTube')}</p>;
@@ -61,12 +65,17 @@ function NotFound(): JSX.Element {
  */
 function App(): JSX.Element {
     const { path, route } = useLocation();
+
     useEffect(() => {
-        if (instance.value?.setupRequired && path !== '/setup') route('/setup', true);
+        if (instance.value?.setupRequired && path !== '/setup') {
+            route('/setup', true);
+        }
     }, [instance.value, path]);
     useEffect(() => window.scrollTo(0, 0), [path]);
 
-    if (!me.value || !instance.value) return <Spinner />;
+    if (!me.value || !instance.value) {
+        return <Spinner />;
+    }
 
     return (
         <Layout>
@@ -99,6 +108,7 @@ function App(): JSX.Element {
 // Installable app. The manifest link is added here, not in index.html: Bun's HTML bundler would
 // try to bundle it as a file. The worker needs HTTPS (or localhost).
 const manifestLink = Object.assign(document.createElement('link'), { rel: 'manifest', href: '/manifest.webmanifest' });
+
 document.head.append(manifestLink);
 
 if ('serviceWorker' in navigator && window.isSecureContext) {

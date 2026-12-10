@@ -23,10 +23,16 @@ export function Channel(): JSX.Element {
         reload,
     } = useAsync(() => api<ChannelT>(`/channels/${id.startsWith('@') ? id : q(id)}`), [id]);
 
-    if (error) return <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (loading || !ch) return <Spinner />;
+    if (loading || !ch) {
+        return <Spinner />;
+    }
+
     const tab = params.tab && ch.tabs.includes(params.tab as never) ? params.tab : ch.tabs[0];
+
     document.title = `${ch.name} - μTube`;
 
     return (
@@ -70,9 +76,13 @@ export function Channel(): JSX.Element {
 function ChannelTab({ id, tab }: { id: string; tab: string }): JSX.Element {
     const { data, error, loading, reload } = useAsync(() => api<Page>(`/channels/${id}/${tab}`), [id, tab]);
 
-    if (error) return <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (loading || !data) return <Spinner />;
+    if (loading || !data) {
+        return <Spinner />;
+    }
 
     return <ItemList first={data} more={(n) => `/channels/${id}/${tab}?next=${q(n)}`} />;
 }
@@ -102,9 +112,14 @@ function YouTubePlaylist(): JSX.Element {
         [id],
     );
 
-    if (error) return <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (loading || !data) return <Spinner />;
+    if (loading || !data) {
+        return <Spinner />;
+    }
+
     document.title = `${data.title} - μTube`;
 
     return (

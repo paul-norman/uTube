@@ -32,16 +32,21 @@ export function modernControls(): void {
 
     try {
         const file = path.join(os.tmpdir(), 'utube.manifest');
+
         fs.writeFileSync(file, MANIFEST);
         const fileW = Buffer.from(`${file}\0`, 'utf16le');
         const actx  = Buffer.alloc(56); // ACTCTXW
+
         actx.writeUInt32LE(56, 0);
         actx.writeBigUInt64LE(BigInt(ptr(fileW)), 8);
         const ctx = kernel32.CreateActCtxW(ptr(actx));
 
-        if (ctx !== -1n) kernel32.ActivateActCtx(ctx, ptr(new BigUint64Array(1)));
+        if (ctx !== -1n) {
+            kernel32.ActivateActCtx(ctx, ptr(new BigUint64Array(1)));
+        }
     } catch {
         // The classic look, then.
     }
+
     user32.SetThreadDpiAwarenessContext(-4n); // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2
 }

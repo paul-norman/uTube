@@ -33,6 +33,7 @@ fs.mkdirSync(DIST, { recursive: true });
 for (const t of targets) {
     const out     = path.join(DIST, `utube-${t}${t.startsWith('windows-') ? '.exe' : ''}`);
     const started = Date.now();
+
     await compile(t, out);
     console.log(
         `built ${out} (${(fs.statSync(out).size / 1048576).toFixed(0)} MB, ` +
@@ -49,6 +50,7 @@ for (const name of fs
     const hash = new Bun.CryptoHasher('sha256')
         .update(await Bun.file(path.join(DIST, name)).arrayBuffer())
         .digest('hex');
+
     lines.push(`${hash}  ${name}`);
 }
 

@@ -64,7 +64,10 @@ export class HistoryStore {
     watched(userId: number, videoIds: string[]): Record<string, { progress?: number; watched: boolean }> {
         const out: Record<string, { progress?: number; watched: boolean }> = {};
 
-        if (!videoIds.length) return out;
+        if (!videoIds.length) {
+            return out;
+        }
+
         const rows = this.db
             // Streams watched while live aren't "watched": the recording may be hours of something else.
             .query(
@@ -81,7 +84,10 @@ export class HistoryStore {
         for (const r of rows) {
             const progress = r.duration && r.position != null ? Math.min(1, r.position / r.duration) : undefined;
 
-            if (progress === undefined && !r.in_history) continue;
+            if (progress === undefined && !r.in_history) {
+                continue;
+            }
+
             out[r.video_id] = { progress, watched: !!r.in_history };
         }
 
@@ -99,9 +105,13 @@ export class HistoryStore {
      * @return {void}
      */
     record(userId: number, videoId: string, p: Progress, rec: Recording): void {
-        if (p.live ? !rec.history : !rec.history && !rec.resume) return;
+        if (p.live ? !rec.history : !rec.history && !rec.resume) {
+            return;
+        }
+
         const position = !p.live && rec.resume && Number.isFinite(p.position) && p.position >= 0 ? p.position : null;
         const duration = !p.live && Number.isFinite(p.duration) && p.duration! > 0 ? p.duration! : null;
+
         // Watching the recording afterwards turns the entry into an ordinary one (live = 0).
         this.db.run(
             `INSERT INTO watch_history
@@ -145,9 +155,13 @@ export class HistoryStore {
             .query('SELECT position, duration FROM watch_history WHERE user_id = ? AND video_id = ?')
             .get(userId, videoId) as { position: number | null; duration: number | null } | null;
 
-        if (!r?.position || r.position < RESUME_MIN) return undefined;
+        if (!r?.position || r.position < RESUME_MIN) {
+            return undefined;
+        }
 
-        if (r.duration && r.position > r.duration - RESUME_END_MARGIN) return undefined;
+        if (r.duration && r.position > r.duration - RESUME_END_MARGIN) {
+            return undefined;
+        }
 
         return r.position;
     }
@@ -221,8 +235,9 @@ export class HistoryStore {
      * @return {void}
      */
     clear(userId: number, what: 'history' | 'resume' | 'all'): void {
-        if (what === 'all') this.db.run('DELETE FROM watch_history WHERE user_id = ?', [userId]);
-        else if (what === 'history') {
+        if (what === 'all') {
+            this.db.run('DELETE FROM watch_history WHERE user_id = ?', [userId]);
+        } else if (what === 'history') {
             this.db.run('DELETE FROM watch_history WHERE user_id = ? AND position IS NULL', [userId]);
             this.db.run('UPDATE watch_history SET in_history = 0 WHERE user_id = ?', [userId]);
         } else {

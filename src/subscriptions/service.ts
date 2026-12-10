@@ -70,7 +70,9 @@ export function relativeTime(ms: number, now = Date.now()): string {
     for (const [secs, name] of units) {
         const n = Math.floor(s / secs);
 
-        if (n >= 1) return `${n} ${name}${n > 1 ? 's' : ''} ago`;
+        if (n >= 1) {
+            return `${n} ${name}${n > 1 ? 's' : ''} ago`;
+        }
     }
 
     return 'just now';
@@ -144,7 +146,10 @@ export class SubscriptionService {
      *         channel
      */
     async subscribe(userId: number, channelId: string, name?: string): Promise<SubscribedChannel> {
-        if (!/^UC[\w-]{22}$/.test(channelId)) throw new StreamError('invalid channel id', 400);
+        if (!/^UC[\w-]{22}$/.test(channelId)) {
+            throw new StreamError('invalid channel id', 400);
+        }
+
         this.checkLimit(userId, 1);
         const known = this.db.query('SELECT last_ok_at FROM channels WHERE id = ?').get(channelId) as {
             last_ok_at: number | null;
@@ -153,13 +158,17 @@ export class SubscriptionService {
         if (!known?.last_ok_at) {
             const feed = await this.fetchFeed(channelId);
 
-            if (!feed) throw new StreamError('YouTube has no such channel', 404, false, 'noChannel');
+            if (!feed) {
+                throw new StreamError('YouTube has no such channel', 404, false, 'noChannel');
+            }
+
             this.db.run('INSERT OR IGNORE INTO channels (id, name) VALUES (?, ?)', [
                 channelId,
                 feed.channelName || name || '',
             ]);
             this.store(channelId, feed);
         }
+
         this.db.run('INSERT OR IGNORE INTO subscriptions (user_id, channel_id, created_at) VALUES (?, ?, ?)', [
             userId,
             channelId,
@@ -181,6 +190,7 @@ export class SubscriptionService {
         const removed =
             this.db.run('DELETE FROM subscriptions WHERE user_id = ? AND channel_id = ?', [userId, channelId]).changes >
             0;
+
         this.dropOrphans();
 
         return removed;
@@ -199,12 +209,14 @@ export class SubscriptionService {
      */
     importChannels(userId: number, channels: ImportedChannel[]): { added: number; alreadySubscribed: number } {
         const fresh = channels.filter((c) => !this.isSubscribed(userId, c.id));
+
         this.checkLimit(userId, fresh.length);
         const now = Date.now();
         const queued = (
             this.db.query('SELECT count(*) AS n FROM channels WHERE last_ok_at IS NULL').get() as { n: number }
         ).n;
         let slot = queued;
+
         this.db.transaction(() => {
             for (const c of fresh) {
                 const inserted = this.db.run(
@@ -212,7 +224,10 @@ export class SubscriptionService {
                     [c.id, c.name ?? '', now + slot * IMPORT_SPACING_MS],
                 ).changes;
 
-                if (inserted) slot++;
+                if (inserted) {
+                    slot++;
+                }
+
                 this.db.run('INSERT OR IGNORE INTO subscriptions (user_id, channel_id, created_at) VALUES (?, ?, ?)', [
                     userId,
                     c.id,
@@ -269,10 +284,14 @@ export class SubscriptionService {
         if (opts.cursor) {
             const [t, id] = Buffer.from(opts.cursor, 'base64url').toString().split(':');
 
-            if (!t || !id || !Number.isFinite(Number(t))) throw new StreamError('invalid cursor', 400);
+            if (!t || !id || !Number.isFinite(Number(t))) {
+                throw new StreamError('invalid cursor', 400);
+            }
+
             before = Number(t);
             beforeId = id;
         }
+
         const rows = this.db
             .query(
                 `SELECT v.id, v.title, v.published_at, v.views, v.short, v.channel_id, c.name AS channel_name
@@ -341,7 +360,10 @@ export class SubscriptionService {
      * @return {Promise<void>}
      */
     async tick(): Promise<void> {
-        if (this.ticking) return;
+        if (this.ticking) {
+            return;
+        }
+
         this.ticking = true;
 
         try {
@@ -384,7 +406,9 @@ export class SubscriptionService {
 
             return;
         }
+
         const backoff = Math.min(5 * MIN * 2 ** failures, MAX_BACKOFF_MS);
+
         this.db.run('UPDATE channels SET failures = failures + 1, next_fetch_at = ? WHERE id = ?', [
             Date.now() + jitter(backoff),
             channelId,
@@ -405,6 +429,7 @@ export class SubscriptionService {
      */
     private store(channelId: string, feed: Feed): void {
         const now = Date.now();
+
         this.db.transaction(() => {
             this.db.run(
                 `UPDATE channels
@@ -473,9 +498,13 @@ export async function fetchChannelFeed(channelId: string): Promise<Feed | null> 
         signal: AbortSignal.timeout(15_000),
     });
 
-    if (res.status === 404) return null;
+    if (res.status === 404) {
+        return null;
+    }
 
-    if (!res.ok) throw new Error(`feed answered ${res.status}`);
+    if (!res.ok) {
+        throw new Error(`feed answered ${res.status}`);
+    }
 
     return parseFeed(await res.text());
 }

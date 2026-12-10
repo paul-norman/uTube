@@ -20,9 +20,13 @@ const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 export function enforceRecordingSettings(store: AccountStore, history: HistoryStore, userId: number): void {
     const s = store.effectiveSettings({ kind: 'user', userId }).values;
 
-    if (!s['privacy.history'] && !s['privacy.resume']) history.clear(userId, 'all');
-    else if (!s['privacy.history']) history.clear(userId, 'history');
-    else if (!s['privacy.resume']) history.clear(userId, 'resume');
+    if (!s['privacy.history'] && !s['privacy.resume']) {
+        history.clear(userId, 'all');
+    } else if (!s['privacy.history']) {
+        history.clear(userId, 'history');
+    } else if (!s['privacy.resume']) {
+        history.clear(userId, 'resume');
+    }
 }
 
 /**
@@ -38,7 +42,9 @@ export function createHistoryRoutes(store: AccountStore, history: HistoryStore):
     const videoId = (c: AppContext) => {
         const id = c.req.param('videoId') ?? '';
 
-        if (!VIDEO_ID.test(id)) throw new StreamError('invalid video id', 400);
+        if (!VIDEO_ID.test(id)) {
+            throw new StreamError('invalid video id', 400);
+        }
 
         return id;
     };
@@ -47,10 +53,16 @@ export function createHistoryRoutes(store: AccountStore, history: HistoryStore):
     api.get('/history/progress', (c) => {
         const v = requireViewer(c);
 
-        if (v.kind !== 'user') return c.json({});
+        if (v.kind !== 'user') {
+            return c.json({});
+        }
+
         const s = viewerSettings(c, store);
 
-        if (!s['privacy.history'] && !s['privacy.resume']) return c.json({});
+        if (!s['privacy.history'] && !s['privacy.resume']) {
+            return c.json({});
+        }
+
         const ids = (c.req.query('ids') ?? '')
             .split(',')
             .filter((x) => VIDEO_ID.test(x))
@@ -64,9 +76,13 @@ export function createHistoryRoutes(store: AccountStore, history: HistoryStore):
         const v  = requireViewer(c);
         const id = videoId(c);
 
-        if (v.kind !== 'user') return c.body(null, 204); // guests are never recorded
+        if (v.kind !== 'user') {
+            return c.body(null, 204);
+        } // guests are never recorded
+
         const s = viewerSettings(c, store);
         const b = await c.req.json().catch(() => ({}));
+
         history.record(
             v.user.id,
             id,
@@ -91,7 +107,9 @@ export function createHistoryRoutes(store: AccountStore, history: HistoryStore):
         const v  = requireViewer(c);
         const id = videoId(c);
 
-        if (v.kind !== 'user' || !viewerSettings(c, store)['privacy.resume']) return c.json({});
+        if (v.kind !== 'user' || !viewerSettings(c, store)['privacy.resume']) {
+            return c.json({});
+        }
 
         return c.json({ position: history.resumeAt(v.user.id, id) });
     });
@@ -103,6 +121,7 @@ export function createHistoryRoutes(store: AccountStore, history: HistoryStore):
         if (!s['privacy.history']) {
             throw new StreamError('watch history is switched off in your settings', 403, false, 'historyOff');
         }
+
         const page      = history.list(v.user.id, c.req.query('next'));
         const projected = projectItems(page.items, { ...s, 'show.shorts': true, 'show.live': true });
 
@@ -119,6 +138,7 @@ export function createHistoryRoutes(store: AccountStore, history: HistoryStore):
 
     api.delete('/history/:videoId', (c) => {
         const v = requireUser(c);
+
         history.remove(v.user.id, videoId(c));
 
         return c.body(null, 204);
@@ -131,6 +151,7 @@ export function createHistoryRoutes(store: AccountStore, history: HistoryStore):
         if (what !== 'all' && what !== 'history' && what !== 'resume') {
             throw new StreamError('what must be all, history or resume', 400);
         }
+
         history.clear(v.user.id, what);
 
         return c.body(null, 204);

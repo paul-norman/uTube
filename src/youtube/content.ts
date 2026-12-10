@@ -202,7 +202,10 @@ export class ContentService {
     search(query: string, type: SearchType, aud: Audience, f: SearchFilters = {}): Promise<Page> {
         const q = query.trim().slice(0, 200);
 
-        if (!q) throw new StreamError('empty search', 400, false, 'emptySearch');
+        if (!q) {
+            throw new StreamError('empty search', 400, false, 'emptySearch');
+        }
+
         const features = [...new Set(f.features ?? [])].sort();
         const key      = [f.date ?? '', f.duration ?? '', f.sort ?? '', features.join('+')].join(':');
 
@@ -213,6 +216,7 @@ export class ContentService {
 
                 return { items: collectItems(r.contents ?? r) };
             }
+
             const yt = await this.session(aud);
             const r: Any = await this.yt(() =>
                 yt.search(q, {
@@ -239,7 +243,9 @@ export class ContentService {
     suggestions(query: string, aud: Audience): Promise<string[]> {
         const q = query.trim().slice(0, 100);
 
-        if (!q || aud.filter === 'kids') return Promise.resolve([]);
+        if (!q || aud.filter === 'kids') {
+            return Promise.resolve([]);
+        }
 
         return this.cached(`suggest:${audienceKey(aud)}:${q.toLowerCase()}`, TTL.suggestions, async () => {
             const yt = await this.session(aud);
@@ -294,7 +300,10 @@ export class ContentService {
             try {
                 r = await this.yt(() => yt.getComments(videoId, sort === 'new' ? 'NEWEST_FIRST' : 'TOP_COMMENTS'));
             } catch (err) {
-                if (/disabled|turned off|not found|404/i.test(String((err as Error)?.message))) return { items: [] };
+                if (/disabled|turned off|not found|404/i.test(String((err as Error)?.message))) {
+                    return { items: [] };
+                }
+
                 throw err;
             }
 
@@ -319,7 +328,10 @@ export class ContentService {
         for (const t of Array.from((threads ?? []) as Any[])) {
             const c: Any = t?.comment ?? t;
 
-            if (!c?.comment_id) continue;
+            if (!c?.comment_id) {
+                continue;
+            }
+
             const replyCount = Number(String(c.reply_count ?? '0').replace(/\D/g, '')) || 0;
             const item: Comment = {
                 id:   c.comment_id,
@@ -339,6 +351,7 @@ export class ContentService {
             if (replyCount && t?.has_replies && typeof t.getReplies === 'function') {
                 item.replies = this.repliesToken(t, aud);
             }
+
             out.push(item);
         }
 
@@ -355,15 +368,20 @@ export class ContentService {
      */
     private repliesToken(thread: Any, aud: Audience): string {
         const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url');
+
         this.continuations.set(token, {
             audience: audienceKey(aud),
             more: async () => {
                 const r: Any = await this.yt(() => thread.getReplies());
                 const items  = this.toComments(r.replies, aud);
 
-                if (!r.has_continuation) return { items };
+                if (!r.has_continuation) {
+                    return { items };
+                }
+
                 // Further replies continue from the same thread object.
                 const nextToken = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url');
+
                 this.continuations.set(nextToken, {
                     audience: audienceKey(aud),
                     more: async () => {
@@ -393,7 +411,10 @@ export class ContentService {
      * @throws {StreamError} When the filter doesn't allow the video
      */
     async checkAllowed(videoId: string, filter: ContentFilter): Promise<void> {
-        if (filter === 'off') return;
+        if (filter === 'off') {
+            return;
+        }
+
         await this.gateInfo(videoId, filter);
     }
 
@@ -411,14 +432,18 @@ export class ContentService {
     async video(videoId: string, aud: Audience, extras: VideoExtras): Promise<VideoDetails> {
         let details: VideoDetails;
 
-        if (aud.filter === 'off') details = await this.videoBasic(videoId);
-        else details = this.fromBasicInfo(videoId, await this.gateInfo(videoId, aud.filter), true);
+        if (aud.filter === 'off') {
+            details = await this.videoBasic(videoId);
+        } else {
+            details = this.fromBasicInfo(videoId, await this.gateInfo(videoId, aud.filter), true);
+        }
 
         const wantNext = extras.published || extras.likes || extras.related || extras.chapters || extras.channelDetails;
 
         if (wantNext && aud.filter !== 'kids') {
             try {
                 const extra = await this.watchNext(videoId, aud);
+
                 details = { ...details, ...extra, channel: { ...details.channel, ...extra.channel } };
             } catch (err) {
                 log.warn('watch page details failed', { videoId, error: err });
@@ -446,13 +471,17 @@ export class ContentService {
             const yt        = await this.sessions.plain();
             const info: Any = await this.yt(() => yt.getBasicInfo(videoId)).catch(() => null);
 
-            if (!info?.basic_info?.title) throw err;
+            if (!info?.basic_info?.title) {
+                throw err;
+            }
+
             // The plain clients refuse some videos that YouTube's website plays: then SABR, its player, gets its turn
             // when the video is played. Age restrictions and the like are final. Without a PO token the website's
             // answer is often just "The page needs to be reloaded", which says nothing about the video itself.
             const fatal   = err instanceof StreamError && err.fatal;
             const web     = info.playability_status;
             const webPlay = !fatal && (web?.status === 'OK' || /reload/i.test(String(web?.reason ?? '')));
+
             log.info(webPlay ? 'plain clients refused; SABR may play it' : 'not playable', { videoId, error: err });
             const d = this.fromBasicInfo(videoId, info, webPlay);
 
@@ -510,6 +539,7 @@ export class ContentService {
 
                     return await this.yt(() => yt.kids.getInfo(videoId));
                 }
+
                 const yt        = await this.sessions.restricted();
                 const info: Any = await this.yt(() => yt.getBasicInfo(videoId, { client: 'VISIONOS' }));
 
@@ -526,6 +556,7 @@ export class ContentService {
                         ? new StreamError('This video is not in YouTube Kids.', 403, true, 'videoNotInKids')
                         : new StreamError('This video is not available in Restricted Mode.', 403, true, 'restricted');
                 }
+
                 throw err;
             }
         });
@@ -554,10 +585,14 @@ export class ContentService {
             out.published = text(primary?.published);
             const views = primary?.view_count?.original_view_count;
 
-            if (typeof views === 'number' && views > 0) out.views = views;
+            if (typeof views === 'number' && views > 0) {
+                out.views = views;
+            }
 
             for (const b of primary?.menu?.top_level_buttons ?? []) {
-                if (typeof b?.like_count === 'number') out.likes = b.like_count;
+                if (typeof b?.like_count === 'number') {
+                    out.likes = b.like_count;
+                }
             }
 
             const owner = secondary?.owner;
@@ -573,7 +608,9 @@ export class ContentService {
 
             const sec: Any = twoCol?.secondary_results;
 
-            if (sec) out.related = collectItems(Array.from(sec)).filter((i) => i.id !== videoId);
+            if (sec) {
+                out.related = collectItems(Array.from(sec)).filter((i) => i.id !== videoId);
+            }
 
             const overlay: Any        = next.player_overlays?.item?.() ?? next.player_overlays;
             const markers: Any[]      = Array.from(overlay?.decorated_player_bar?.player_bar?.markers_map ?? []);
@@ -583,13 +620,19 @@ export class ContentService {
                 for (const ch of m?.value?.chapters ?? []) {
                     const start = Number(ch.time_range_start_millis) / 1000;
 
-                    if (Number.isFinite(start)) chapters.push({ title: text(ch.title) ?? '', start });
+                    if (Number.isFinite(start)) {
+                        chapters.push({ title: text(ch.title) ?? '', start });
+                    }
                 }
 
-                if (chapters.length) break;
+                if (chapters.length) {
+                    break;
+                }
             }
 
-            if (chapters.length) out.chapters = chapters;
+            if (chapters.length) {
+                out.chapters = chapters;
+            }
 
             return out;
         });
@@ -622,6 +665,7 @@ export class ContentService {
                     tabs:   ['videos'],
                 };
             }
+
             const ch: Any               = await this.channelObject(id, aud);
             const m: Any                = ch.metadata ?? {};
             const headerTexts: string[] = [];
@@ -629,19 +673,29 @@ export class ContentService {
 
             for (const r of rows) {
                 for (const p of r?.metadata_parts ?? []) {
-                    if (text(p?.text)) headerTexts.push(text(p.text)!);
+                    if (text(p?.text)) {
+                        headerTexts.push(text(p.text)!);
+                    }
                 }
             }
 
             const tabs: ChannelTab[] = [];
 
-            if (ch.has_videos) tabs.push('videos');
+            if (ch.has_videos) {
+                tabs.push('videos');
+            }
 
-            if (ch.has_shorts) tabs.push('shorts');
+            if (ch.has_shorts) {
+                tabs.push('shorts');
+            }
 
-            if (ch.has_live_streams) tabs.push('live');
+            if (ch.has_live_streams) {
+                tabs.push('live');
+            }
 
-            if (ch.has_playlists) tabs.push('playlists');
+            if (ch.has_playlists) {
+                tabs.push('playlists');
+            }
 
             return {
                 id,
@@ -671,11 +725,15 @@ export class ContentService {
 
         return this.cached(`channel-tab:${audienceKey(aud)}:${id}:${tab}`, TTL.channel, async () => {
             if (aud.filter === 'kids') {
-                if (tab !== 'videos') return { items: [] };
+                if (tab !== 'videos') {
+                    return { items: [] };
+                }
+
                 const ch: Any = await this.kidsChannel(id, aud.locale);
 
                 return this.page(aud, ch, (x) => collectItems(x.contents ?? x.items));
             }
+
             const ch: Any = await this.channelObject(id, aud);
             const getters: Record<ChannelTab, string> = {
                 videos:    'getVideos',
@@ -688,7 +746,10 @@ export class ContentService {
             try {
                 r = await this.yt(() => ch[getters[tab]]());
             } catch (err) {
-                if (/not found|doesn't have|does not have/i.test(String(err))) return { items: [] };
+                if (/not found|doesn't have|does not have/i.test(String(err))) {
+                    return { items: [] };
+                }
+
                 throw err;
             }
 
@@ -756,7 +817,9 @@ export class ContentService {
      * @throws {StreamError} When it's neither a valid ID nor a valid handle, or the handle doesn't exist
      */
     private async channelId(idOrHandle: string, aud: Audience): Promise<string> {
-        if (/^UC[\w-]{22}$/.test(idOrHandle)) return idOrHandle;
+        if (/^UC[\w-]{22}$/.test(idOrHandle)) {
+            return idOrHandle;
+        }
 
         if (!/^@[\p{L}\p{N}_.\-·]{1,100}$/u.test(idOrHandle)) {
             throw new StreamError('invalid channel id or handle', 400);
@@ -769,7 +832,9 @@ export class ContentService {
             );
             const id = r?.payload?.browseId;
 
-            if (!id || !/^UC[\w-]{22}$/.test(id)) throw new StreamError('no such channel', 404, true, 'noChannel');
+            if (!id || !/^UC[\w-]{22}$/.test(id)) {
+                throw new StreamError('no such channel', 404, true, 'noChannel');
+            }
 
             return id as string;
         });
@@ -795,7 +860,9 @@ export class ContentService {
             );
         }
 
-        if (!/^[\w-]{10,64}$/.test(id)) throw new StreamError('invalid playlist id', 400);
+        if (!/^[\w-]{10,64}$/.test(id)) {
+            throw new StreamError('invalid playlist id', 400);
+        }
 
         return this.cached(`playlist:${audienceKey(aud)}:${id}`, TTL.playlist, async () => {
             const yt        = await this.session(aud);
@@ -847,8 +914,12 @@ export class ContentService {
     private page<T = Item>(aud: Audience, obj: Any, extract: (obj: Any) => T[]): Page<T> {
         const items = extract(obj);
 
-        if (!obj?.has_continuation || typeof obj.getContinuation !== 'function') return { items };
+        if (!obj?.has_continuation || typeof obj.getContinuation !== 'function') {
+            return { items };
+        }
+
         const token = Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString('base64url');
+
         this.continuations.set(token, {
             audience: audienceKey(aud),
             more: async () => {
@@ -879,12 +950,16 @@ export class ContentService {
         try {
             return await this.limiter.run(fn);
         } catch (err) {
-            if (err instanceof StreamError) throw err;
+            if (err instanceof StreamError) {
+                throw err;
+            }
+
             const message = err instanceof Error ? err.message : String(err);
 
             if (/does not exist|not found|404/i.test(message)) {
                 throw new StreamError('not found on YouTube', 404, true, 'notOnYouTube');
             }
+
             throw new StreamError(`YouTube request failed: ${message.slice(0, 200)}`, 502, false, 'youtubeFailed');
         }
     }
@@ -902,10 +977,13 @@ export class ContentService {
     private cached<T>(key: string, ttl: number, fn: () => Promise<T>): Promise<T> {
         const hit = this.cache.get(key);
 
-        if (hit !== undefined) return Promise.resolve(hit as T);
+        if (hit !== undefined) {
+            return Promise.resolve(hit as T);
+        }
 
         return this.flight.run(key, async () => {
             const value = await fn();
+
             this.cache.set(key, value, ttl);
 
             return value;
@@ -933,7 +1011,10 @@ function aspectOf(info: Any): number | undefined {
     const sized = ((info.streaming_data?.adaptive_formats ?? []) as Array<{ width?: number; height?: number }>)
         .filter((f) => (f.width ?? 0) > 0 && (f.height ?? 0) > 0);
 
-    if (!sized.length) return undefined;
+    if (!sized.length) {
+        return undefined;
+    }
+
     const top = sized.reduce((a, b) => (b.width! * b.height! > a.width! * a.height! ? b : a));
 
     return Math.round((top.width! / top.height!) * 1000) / 1000;

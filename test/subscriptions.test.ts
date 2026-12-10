@@ -32,6 +32,7 @@ const FEED_XML = `<?xml version="1.0" encoding="UTF-8"?>
 describe('RSS', () => {
     test('channel, videos, views and Shorts', () => {
         const f = parseFeed(FEED_XML);
+
         expect(f.channelId).toBe(A);
         expect(f.channelName).toBe('Proper DIY - Tools & Effect');
         expect(f.videos).toEqual([
@@ -59,6 +60,7 @@ describe('import formats', () => {
             `Channel Id,Channel Url,Channel Title\n${A},http://www.youtube.com/channel/${A},"Proper DIY, ` +
             `Tools"\n${B},http://www.youtube.com/channel/${B},BBC Earth\n`,
         );
+
         expect(r).toEqual({
             format: 'takeout',
             channels: [
@@ -77,6 +79,7 @@ describe('import formats', () => {
                 ],
             }),
         );
+
         expect(r).toEqual({ format: 'newpipe', channels: [{ id: A, name: 'P' }] });
     });
     test('FreeTube profiles (JSON lines)', () => {
@@ -88,6 +91,7 @@ describe('import formats', () => {
                 { id: A, name: 'P' },
             ])}\n`,
         );
+
         expect(r).toEqual({
             format: 'freetube',
             channels: [
@@ -146,7 +150,9 @@ describe('subscription service', () => {
         const subs = new SubscriptionService(db, async (id) => {
             fetched.push(id);
 
-            if (failNext) throw new Error('boom');
+            if (failNext) {
+                throw new Error('boom');
+            }
 
             return feeds[id] ?? null;
         });
@@ -156,6 +162,7 @@ describe('subscription service', () => {
 
     test('subscribe fetches a new channel once; the feed is newest first, Shorts optional, paged', async () => {
         const { subs, u1, u2, fetched } = await setup();
+
         await subs.subscribe(u1.id, A);
         await subs.subscribe(u1.id, B);
         await subs.subscribe(u2.id, A); // already known: no second fetch
@@ -163,6 +170,7 @@ describe('subscription service', () => {
         expect(subs.list(u1.id).map((c) => c.name)).toEqual(['BBC Earth', 'Proper DIY - Tools & Effect']);
 
         const all = subs.feed(u1.id, { shorts: true });
+
         expect(all.items.map((i) => i.id)).toEqual(['ebeNeQFUMa0', 'GQu6jygFjB8', 'vrjulDWaIS8']);
         expect(all.items[1]).toMatchObject({
             channel: { id: A, name: 'Proper DIY - Tools & Effect' },
@@ -175,6 +183,7 @@ describe('subscription service', () => {
 
     test('paging with a cursor', async () => {
         const { db, subs, u1 } = await setup();
+
         await subs.subscribe(u1.id, B);
 
         for (let i = 0; i < 45; i++) {
@@ -188,6 +197,7 @@ describe('subscription service', () => {
 
         const p1 = subs.feed(u1.id, { shorts: true });
         const p2 = subs.feed(u1.id, { shorts: true, cursor: p1.next });
+
         expect(p1.items.length).toBe(30);
         expect(p2.items.length).toBe(16);
         expect(p2.next).toBeUndefined();
@@ -197,9 +207,11 @@ describe('subscription service', () => {
     test('imports queue new channels spaced out; the refresher fetches at most 2 per tick', async () => {
         const { db, subs, u1, fetched } = await setup();
         const r = subs.importChannels(u1.id, [{ id: A }, { id: B, name: 'BBC' }]);
+
         expect(r).toEqual({ added: 2, alreadySubscribed: 0 });
         expect(fetched).toEqual([]);
         const times = db.query('SELECT next_fetch_at AS t FROM channels ORDER BY t').all() as Array<{ t: number }>;
+
         expect(times[1]!.t - times[0]!.t).toBe(15_000);
         db.run('UPDATE channels SET next_fetch_at = 0');
         await subs.tick();
@@ -209,6 +221,7 @@ describe('subscription service', () => {
 
     test('failures back off; unsubscribing drops orphaned channels and their videos', async () => {
         const { db, subs, u1, fail } = await setup();
+
         await subs.subscribe(u1.id, A);
         db.run('UPDATE channels SET next_fetch_at = 0');
         fail(true);
@@ -217,6 +230,7 @@ describe('subscription service', () => {
             failures:      number;
             next_fetch_at: number;
         };
+
         expect(c.failures).toBe(1);
         expect(c.next_fetch_at - Date.now()).toBeGreaterThan(3 * 60_000);
         subs.unsubscribe(u1.id, A);
@@ -225,6 +239,7 @@ describe('subscription service', () => {
 
     test('relative times', () => {
         const now = Date.parse('2026-12-07T12:00:00Z');
+
         expect(relativeTime(now - 3 * 3600_000, now)).toBe('3 hours ago');
         expect(relativeTime(now - 86400_000, now)).toBe('1 day ago');
         expect(relativeTime(now - 10_000, now)).toBe('just now');

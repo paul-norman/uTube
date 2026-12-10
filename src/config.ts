@@ -108,11 +108,15 @@ export function loadConfig(argv: string[] = process.argv.slice(2), env: NodeJS.P
     const portText = values.port ?? env.UTUBE_PORT ?? '8095';
     const port     = Number(portText);
 
-    if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`invalid port: ${portText}`);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) {
+        throw new Error(`invalid port: ${portText}`);
+    }
 
     const logLevel = (values['log-level'] ?? env.UTUBE_LOG_LEVEL ?? 'info') as LogLevel;
 
-    if (!LEVELS.includes(logLevel)) throw new Error(`invalid log level: ${logLevel} (expected ${LEVELS.join('|')})`);
+    if (!LEVELS.includes(logLevel)) {
+        throw new Error(`invalid log level: ${logLevel} (expected ${LEVELS.join('|')})`);
+    }
 
     const proxy = values.proxy ?? env.UTUBE_PROXY ?? '';
 
@@ -169,7 +173,9 @@ function parseProxies(text: string): string[] {
     for (const p of list) {
         const ok = /^(\d{1,3}\.){3}\d{1,3}(\/\d{1,2})?$/.test(p) || /^[0-9a-f:]+$/i.test(p);
 
-        if (!ok) throw new Error(`invalid trusted proxy (an address, or an IPv4 range like 172.17.0.0/16): ${p}`);
+        if (!ok) {
+            throw new Error(`invalid trusted proxy (an address, or an IPv4 range like 172.17.0.0/16): ${p}`);
+        }
     }
 
     return list;

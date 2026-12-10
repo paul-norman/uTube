@@ -72,9 +72,13 @@ export function parseFeed(xml: string): Feed {
         const id        = tag(entry, 'yt:videoId');
         const published = Date.parse(tag(entry, 'published') ?? '');
 
-        if (!id || !/^[\w-]{11}$/.test(id) || !Number.isFinite(published)) continue;
+        if (!id || !/^[\w-]{11}$/.test(id) || !Number.isFinite(published)) {
+            continue;
+        }
+
         const views = /<media:statistics\s+views="(\d+)"/.exec(entry)?.[1];
         const link  = /<link\s+rel="alternate"\s+href="([^"]+)"/.exec(entry)?.[1] ?? '';
+
         videos.push({
             id,
             title:       tag(entry, 'title') ?? '',

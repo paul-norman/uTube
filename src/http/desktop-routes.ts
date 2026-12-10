@@ -31,6 +31,7 @@ export function createDesktopRoutes(desktop: DesktopControl): Hono<AppEnv> {
         } catch {
             throw new AccountError('expected a JSON object');
         }
+
         const { autostart, ...rest } = (body ?? {}) as Record<string, unknown>;
 
         if (autostart !== undefined && typeof autostart !== 'boolean') {
@@ -40,7 +41,10 @@ export function createDesktopRoutes(desktop: DesktopControl): Hono<AppEnv> {
         try {
             return c.json(desktop.update(parseServerSettings(rest), autostart as boolean | undefined));
         } catch (err) {
-            if (err instanceof ServerSettingsError) throw new AccountError(err.message);
+            if (err instanceof ServerSettingsError) {
+                throw new AccountError(err.message);
+            }
+
             throw err;
         }
     });

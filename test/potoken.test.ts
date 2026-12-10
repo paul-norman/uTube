@@ -28,6 +28,7 @@ function fakeBackend(itLengths: number[] = []): { backend: MinterBackend; opened
         openTimeoutMs: 1000,
         async open({ fresh }) {
             const rec = { fresh, closed: false, gone: false };
+
             opened.push(rec);
             const n = opened.length;
             const minter: OpenedMinter = {
@@ -35,7 +36,9 @@ function fakeBackend(itLengths: number[] = []): { backend: MinterBackend; opened
                 ttlSecs:     43_200,
                 itLength:    itLengths[n - 1] ?? 84,
                 mint: async (videoId) => {
-                    if (rec.gone) throw new MinterGoneError('gone');
+                    if (rec.gone) {
+                        throw new MinterGoneError('gone');
+                    }
 
                     return { bytes: new Uint8Array([n]), websafe: `${n}:${videoId}` };
                 },
@@ -56,6 +59,7 @@ describe('MinterManager with a backend', () => {
         const { backend, opened } = fakeBackend();
         const m    = new MinterManager(backend);
         const info = await m.acquire();
+
         expect(info).toEqual({ generation: 1, visitorData: 'visitor-1' });
         expect(opened[0]!.fresh).toBe(false);
         expect((await m.mintFor(1, 'abc')).websafe).toBe('1:abc');
@@ -71,9 +75,11 @@ describe('MinterManager with a backend', () => {
     test('a first verdict of 3 replaces the minter with a fresh identity', async () => {
         const { backend, opened } = fakeBackend();
         const m = new MinterManager(backend);
+
         await m.acquire();
         m.reportVerdict(1, '3');
         const next = await m.acquire();
+
         expect(next.generation).toBe(2);
         expect(opened[1]!.fresh).toBe(true);
         expect(m.isUsable(1)).toBe(false);
@@ -83,11 +89,13 @@ describe('MinterManager with a backend', () => {
     test('a minter the service lost is replaced without counting as a rejection', async () => {
         const { backend, opened } = fakeBackend();
         const m = new MinterManager(backend);
+
         await m.acquire();
         opened[0]!.gone = true;
         await expect(m.mintFor(1, 'abc')).rejects.toBeInstanceOf(StreamError);
         expect(m.status()).toMatchObject({ state: 'failed', rejectionsInARow: 0 });
         const next = await m.acquire();
+
         expect(next.generation).toBe(2);
         expect(opened[1]!.fresh).toBe(false);
         m.stop();
@@ -96,6 +104,7 @@ describe('MinterManager with a backend', () => {
     test('an integrity token of length 92 is dropped at birth', async () => {
         const { backend, opened } = fakeBackend([92]);
         const m = new MinterManager(backend);
+
         await expect(m.acquire()).rejects.toThrow(/rejecting the PO tokens/);
         expect(opened[0]!.closed).toBe(true);
         expect(m.status()).toMatchObject({ state: 'bad', rejectionsInARow: 1 });
@@ -113,6 +122,7 @@ describe('ServiceBackend', () => {
             const url  = new URL(req.url);
             const auth = req.headers.get('authorization') ?? '-';
             const body = req.method === 'POST' ? await req.text() : '';
+
             seen.push(`${req.method} ${url.pathname} ${auth} ${body}`.trim());
 
             if (req.headers.get('authorization') !== 'Bearer s3cret') {
@@ -133,9 +143,12 @@ describe('ServiceBackend', () => {
                     { status: 201 },
                 );
             }
+
             const id = url.pathname.split('/')[3]!;
 
-            if (!minters.has(id)) return new Response('No such minter\n', { status: 404 });
+            if (!minters.has(id)) {
+                return new Response('No such minter\n', { status: 404 });
+            }
 
             if (req.method === 'DELETE') {
                 minters.delete(id);
@@ -146,14 +159,17 @@ describe('ServiceBackend', () => {
             return Response.json({ poToken: 'AQID_-8' }); // bytes 1 2 3 255 239 (websafe, unpadded)
         },
     });
+
     afterAll(() => server.stop(true));
     const base = `http://127.0.0.1:${server.port}/`;
 
     test('opens, mints, lists and closes, sending the token', async () => {
         const backend = new ServiceBackend(base, 's3cret');
         const m       = await backend.open({ fresh: true });
+
         expect(m).toMatchObject({ visitorData: 'Cgt2aXNpdG9y', ttlSecs: 43_200, itLength: 84 });
         const t = await m.mint('dQw4w9WgXcQ');
+
         expect([...t.bytes]).toEqual([1, 2, 3, 255, 239]);
         expect(t.websafe).toBe('AQID_-8');
         expect(await backend.list()).toHaveLength(1);
@@ -168,6 +184,7 @@ describe('ServiceBackend', () => {
     test('a minter the service no longer has is reported as gone', async () => {
         const backend = new ServiceBackend(base, 's3cret');
         const m       = await backend.open({ fresh: false });
+
         minters.clear(); // e.g. the browser restarted
         await expect(m.mint('abc')).rejects.toBeInstanceOf(MinterGoneError);
     });
@@ -183,12 +200,14 @@ describe('options', () => {
         const c = loadConfig(['--source-order', 'sabr-first', '--potoken-service', 'http://127.0.0.1:3000'], {
             UTUBE_POTOKEN_SERVICE_TOKEN: 'tok',
         });
+
         expect(c).toMatchObject({
             sourceOrder:         'sabr-first',
             potokenService:      'http://127.0.0.1:3000',
             potokenServiceToken: 'tok',
         });
         const d = loadConfig([], {});
+
         expect(d.sourceOrder).toBe('direct-first');
         expect(d.potokenService).toBeUndefined();
         expect(
@@ -209,6 +228,7 @@ describe('source order', () => {
             sourceOrder,
         });
         const calls: string[] = [];
+
         Object.assign(svc, {
             getPlain: async () => {
                 calls.push('plain');
@@ -218,7 +238,9 @@ describe('source order', () => {
             getSabr: async () => {
                 calls.push('sabr');
 
-                if (sabrFails) throw new StreamError('SABR is unavailable right now', 503);
+                if (sabrFails) {
+                    throw new StreamError('SABR is unavailable right now', 503);
+                }
 
                 return { set: set('sabr') };
             },
@@ -229,6 +251,7 @@ describe('source order', () => {
 
     test('direct-first plays plain URLs without touching SABR', async () => {
         const { svc, calls } = service('direct-first', false);
+
         expect((await svc.streamSet('abcdefghijk', 'auto')).source).toBe('plain');
         expect(calls).toEqual(['plain']);
         svc.close();
@@ -236,10 +259,12 @@ describe('source order', () => {
 
     test('sabr-first uses SABR, and falls back to plain URLs when it fails', async () => {
         const ok = service('sabr-first', false);
+
         expect((await ok.svc.streamSet('abcdefghijk', 'auto')).source).toBe('sabr');
         expect(ok.calls).toEqual(['sabr']);
         ok.svc.close();
         const failing = service('sabr-first', true);
+
         expect((await failing.svc.streamSet('abcdefghijk', 'auto')).source).toBe('plain');
         expect(failing.calls).toEqual(['sabr', 'plain']);
         failing.svc.close();

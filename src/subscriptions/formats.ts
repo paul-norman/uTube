@@ -41,7 +41,9 @@ function unique(list: ImportedChannel[]): ImportedChannel[] {
     const seen = new Map<string, ImportedChannel>();
 
     for (const c of list) {
-        if (!seen.has(c.id)) seen.set(c.id, { id: c.id, name: c.name?.trim().slice(0, 200) || undefined });
+        if (!seen.has(c.id)) {
+            seen.set(c.id, { id: c.id, name: c.name?.trim().slice(0, 200) || undefined });
+        }
     }
 
     return [...seen.values()];
@@ -63,12 +65,20 @@ function csvFields(line: string): string[] {
         const ch = line[i]!;
 
         if (quoted) {
-            if (ch === '"' && line[i + 1] === '"') ((cur += '"'), i++);
-            else if (ch === '"') quoted = false;
-            else cur += ch;
-        } else if (ch === '"') quoted = true;
-        else if (ch === ',') (out.push(cur), (cur = ''));
-        else cur += ch;
+            if (ch === '"' && line[i + 1] === '"') {
+                ((cur += '"'), i++);
+            } else if (ch === '"') {
+                quoted = false;
+            } else {
+                cur += ch;
+            }
+        } else if (ch === '"') {
+            quoted = true;
+        } else if (ch === ',') {
+            (out.push(cur), (cur = ''));
+        } else {
+            cur += ch;
+        }
     }
 
     out.push(cur);
@@ -98,7 +108,9 @@ export function parseImport(input: string): ImportResult {
             );
             const id = channelIdIn(attrs.xmlurl) ?? channelIdIn(attrs.htmlurl);
 
-            if (id) channels.push({ id, name: attrs.title ?? attrs.text });
+            if (id) {
+                channels.push({ id, name: attrs.title ?? attrs.text });
+            }
         }
 
         return { format: 'opml', channels: unique(channels) };
@@ -120,6 +132,7 @@ export function parseImport(input: string): ImportResult {
                         ),
                     };
                 }
+
                 const channels = j.subscriptions
                     .filter((s: any) => s.service_id === undefined || s.service_id === 0) // NewPipe: 0 is YouTube
                     .map((s: any) => ({ id: channelIdIn(s.url) ?? channelIdIn(s.id), name: s.name }))
@@ -133,6 +146,7 @@ export function parseImport(input: string): ImportResult {
         } catch {
             // FreeTube profiles: one JSON object per line; handled below.
         }
+
         const channels: ImportedChannel[] = [];
         let any = false;
 
@@ -140,18 +154,25 @@ export function parseImport(input: string): ImportResult {
             try {
                 const j = JSON.parse(line);
 
-                if (!Array.isArray(j.subscriptions)) continue;
+                if (!Array.isArray(j.subscriptions)) {
+                    continue;
+                }
+
                 any = true;
 
                 for (const s of j.subscriptions) {
                     const id = channelIdIn(s.id);
 
-                    if (id) channels.push({ id, name: s.name });
+                    if (id) {
+                        channels.push({ id, name: s.name });
+                    }
                 }
             } catch {}
         }
 
-        if (any) return { format: 'freetube', channels: unique(channels) };
+        if (any) {
+            return { format: 'freetube', channels: unique(channels) };
+        }
     }
 
     const lines = text.split(/\r?\n/);
@@ -236,6 +257,7 @@ export function exportSubscriptions(
 
         return { body, type: 'text/csv', filename: 'subscriptions.csv' };
     }
+
     const outlines = channels.map(
         (c) =>
             `      <outline text="${escapeXml(c.name)}" title="${escapeXml(c.name)}" type="rss" ` +

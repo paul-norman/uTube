@@ -11,6 +11,7 @@ worker.onmessage = (event: MessageEvent<{ id: number; code: string }>) => {
     try {
         const fn     = new Function(...SHADOWED, code);
         const result = fn(...SHADOWED.map(() => undefined));
+
         worker.postMessage({ id, result });
     } catch (err) {
         worker.postMessage({ id, error: err instanceof Error ? err.message : String(err) });

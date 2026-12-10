@@ -27,9 +27,13 @@ export const playerOpen = signal(false);
  * @return {Signal<boolean>}
  */
 function mediaSignal(query: string): Signal<boolean> {
-    if (typeof window === 'undefined') return signal(false);
+    if (typeof window === 'undefined') {
+        return signal(false);
+    }
+
     const list = window.matchMedia(query);
     const s    = signal(list.matches);
+
     list.addEventListener('change', () => (s.value = list.matches));
 
     return s;
@@ -77,7 +81,10 @@ export function setting<T extends SettingValue = boolean>(key: string): T {
 export async function rememberSetting(key: string, value: SettingValue): Promise<void> {
     const cur = me.value;
 
-    if (cur?.kind !== 'user' || cur.settings.locked.includes(key) || cur.settings.values[key] === value) return;
+    if (cur?.kind !== 'user' || cur.settings.locked.includes(key) || cur.settings.values[key] === value) {
+        return;
+    }
+
     await api('/me/settings', { method: 'PATCH', body: { [key]: value } });
     me.value = {
         ...cur,
@@ -102,14 +109,20 @@ export async function loadMe(): Promise<void> {
     } catch {
         me.value = null;
     }
+
     applyTheme();
     const locale = me.value?.locale ?? resolveLocale('auto', navigator.languages.join(','));
 
-    if (shownLanguage === locale.lang) return;
+    if (shownLanguage === locale.lang) {
+        return;
+    }
 
     // A reload would stop the video, so with one open only μTube's own words change now; YouTube's titles and dates
     // follow as each page is next opened.
-    if (shownLanguage && !playerOpen.value) return location.reload();
+    if (shownLanguage && !playerOpen.value) {
+        return location.reload();
+    }
+
     await setLanguage(locale);
     shownLanguage = locale.lang;
 }
@@ -131,6 +144,9 @@ export async function loadInstance(): Promise<void> {
 function applyTheme(): void {
     const theme = (me.value?.settings.values['appearance.theme'] as string) ?? 'system';
 
-    if (theme === 'system') delete document.documentElement.dataset.theme;
-    else document.documentElement.dataset.theme = theme;
+    if (theme === 'system') {
+        delete document.documentElement.dataset.theme;
+    } else {
+        document.documentElement.dataset.theme = theme;
+    }
 }

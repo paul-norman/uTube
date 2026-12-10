@@ -42,8 +42,11 @@ async function body(c: AppContext): Promise<Record<string, unknown>> {
     try {
         const v = await c.req.json();
 
-        if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
+        if (v && typeof v === 'object' && !Array.isArray(v)) {
+            return v as Record<string, unknown>;
+        }
     } catch {}
+
     throw new AccountError('expected a JSON object');
 }
 
@@ -58,7 +61,9 @@ async function body(c: AppContext): Promise<Record<string, unknown>> {
  * @throws {AccountError} When it's missing or not a string
  */
 const str = (v: unknown, name: string): string => {
-    if (typeof v !== 'string') throw new AccountError(`${name} is required`);
+    if (typeof v !== 'string') {
+        throw new AccountError(`${name} is required`);
+    }
 
     return v;
 };
@@ -75,7 +80,9 @@ const str = (v: unknown, name: string): string => {
 const idParam = (c: AppContext): number => {
     const id = Number(c.req.param('id'));
 
-    if (!Number.isSafeInteger(id) || id <= 0) throw new AccountError('invalid id', 400);
+    if (!Number.isSafeInteger(id) || id <= 0) {
+        throw new AccountError('invalid id', 400);
+    }
 
     return id;
 };
@@ -158,25 +165,34 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
     api.get('/openapi.json', (c) => c.json(openApiDocument()));
 
     api.post('/setup', async (c) => {
-        if (store.userCount() > 0 || !setup.code) throw new AccountError('setup is already done', 409, 'setupDone');
+        if (store.userCount() > 0 || !setup.code) {
+            throw new AccountError('setup is already done', 409, 'setupDone');
+        }
+
         const ip   = c.get('clientIp');
         const wait = limiter.retryAfter(`setup:${ip}`);
 
-        if (wait) return c.json({ error: 'too many attempts; try again later' }, 429, { 'retry-after': String(wait) });
+        if (wait) {
+            return c.json({ error: 'too many attempts; try again later' }, 429, { 'retry-after': String(wait) });
+        }
+
         const b = await body(c);
 
         if (!sameCode(str(b.setupCode, 'setupCode'), setup.code)) {
             limiter.fail(`setup:${ip}`);
             throw new AccountError('wrong setup code (it is in the server log)', 403, 'wrongSetupCode');
         }
+
         const user = await store.createFirstAdmin({
             username:    str(b.username, 'username'),
             password:    str(b.password, 'password'),
             displayName: b.displayName as string | undefined,
         });
+
         setup.code = null;
         log.info('first admin account created', { userId: user.id });
         const { token } = store.createSession(user.id, 'web');
+
         setSessionCookie(c, token);
 
         return c.json({ user: publicUser(user) }, 201);
@@ -193,6 +209,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
         if (wait) {
             return c.json({ error: 'too many failed sign-ins; try again later' }, 429, { 'retry-after': String(wait) });
         }
+
         const user = await store.verifyLogin(username, password);
 
         if (!user) {
@@ -200,8 +217,10 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
             log.info('failed sign-in', { username: username.slice(0, 32) });
             throw new AccountError('wrong username or password', 401, 'wrongPassword');
         }
+
         limiter.clear(`user:${username}`);
         const { token } = store.createSession(user.id, 'web');
+
         setSessionCookie(c, token);
 
         return c.json({ user: publicUser(user) });
@@ -210,7 +229,10 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
     api.post('/auth/logout', (c) => {
         const v = c.get('viewer');
 
-        if (v.kind === 'user' && v.via === 'cookie') store.revokeSession(v.user.id, v.sessionId);
+        if (v.kind === 'user' && v.via === 'cookie') {
+            store.revokeSession(v.user.id, v.sessionId);
+        }
+
         deleteCookie(c, SESSION_COOKIE, { path: '/' });
 
         return c.body(null, 204);
@@ -250,8 +272,10 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
                 'signIn',
             );
         }
+
         const u      = requireUser(c);
         const result = store.updateOwnSettings(u.user.id, await body(c));
+
         changed(u.user.id);
 
         return c.json(result);
@@ -262,12 +286,15 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
         const b    = await body(c);
         const wait = limiter.retryAfter(`pw:${v.user.id}`);
 
-        if (wait) return c.json({ error: 'too many attempts; try again later' }, 429, { 'retry-after': String(wait) });
+        if (wait) {
+            return c.json({ error: 'too many attempts; try again later' }, 429, { 'retry-after': String(wait) });
+        }
 
         if (!(await store.checkPassword(v.user.id, str(b.currentPassword, 'currentPassword')))) {
             limiter.fail(`pw:${v.user.id}`);
             throw new AccountError('the current password is wrong', 403, 'wrongCurrentPassword');
         }
+
         await store.setPassword(v.user.id, str(b.newPassword, 'newPassword'));
         store.revokeAllSessions(v.user.id, v.sessionId); // sign out everywhere else
 
@@ -283,7 +310,9 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
     api.delete('/me/sessions/:id', (c) => {
         const v = requireUser(c);
 
-        if (!store.revokeSession(v.user.id, idParam(c))) throw new AccountError('no such session', 404);
+        if (!store.revokeSession(v.user.id, idParam(c))) {
+            throw new AccountError('no such session', 404);
+        }
 
         return c.body(null, 204);
     });
@@ -294,7 +323,10 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
         const b    = await body(c);
         const name = str(b.name, 'name').trim();
 
-        if (!name) throw new AccountError('give the device a name', 400, 'deviceName');
+        if (!name) {
+            throw new AccountError('give the device a name', 400, 'deviceName');
+        }
+
         const { token, session } = store.createSession(v.user.id, 'device', name);
 
         return c.json({ token, session }, 201);
@@ -317,6 +349,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
             displayName: typeof b.displayName === 'string' ? b.displayName : undefined,
             role:        (b.role ?? 'member') as Role,
         });
+
         log.info('account created', { userId: user.id, role: user.role });
 
         return c.json(publicUser(user), 201);
@@ -330,6 +363,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
             role:        b.role as Role | undefined,
             disabled:    typeof b.disabled === 'boolean' ? b.disabled : undefined,
         });
+
         changed(user.id);
 
         return c.json(publicUser(user));
@@ -346,7 +380,10 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
         requireAdmin(c);
         const id = idParam(c);
 
-        if (!store.getUser(id)) throw new AccountError('no such user', 404);
+        if (!store.getUser(id)) {
+            throw new AccountError('no such user', 404);
+        }
+
         await store.setPassword(id, str((await body(c)).password, 'password'));
         store.revokeAllSessions(id);
 
@@ -357,7 +394,9 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
         requireAdmin(c);
         const id = idParam(c);
 
-        if (!store.getUser(id)) throw new AccountError('no such user', 404);
+        if (!store.getUser(id)) {
+            throw new AccountError('no such user', 404);
+        }
 
         return c.json(store.effectiveSettings({ kind: 'user', userId: id }));
     });
@@ -372,6 +411,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
         requireAdmin(c);
         const id    = idParam(c);
         const locks = store.updateLocks({ kind: 'user', userId: id }, await body(c));
+
         changed(id);
 
         return c.json(locks);

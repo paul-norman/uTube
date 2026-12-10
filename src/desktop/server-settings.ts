@@ -36,6 +36,7 @@ export function parseServerSettings(input: unknown): Partial<ServerSettings> {
     if (typeof input !== 'object' || input === null || Array.isArray(input)) {
         throw new ServerSettingsError('expected a JSON object');
     }
+
     const { port, lan } = input as Record<string, unknown>;
     const out: Partial<ServerSettings> = {};
 
@@ -43,11 +44,15 @@ export function parseServerSettings(input: unknown): Partial<ServerSettings> {
         if (!Number.isInteger(port) || (port as number) < 1 || (port as number) > 65535) {
             throw new ServerSettingsError('port must be a whole number from 1 to 65535');
         }
+
         out.port = port as number;
     }
 
     if (lan !== undefined) {
-        if (typeof lan !== 'boolean') throw new ServerSettingsError('lan must be true or false');
+        if (typeof lan !== 'boolean') {
+            throw new ServerSettingsError('lan must be true or false');
+        }
+
         out.lan = lan;
     }
 
@@ -81,6 +86,7 @@ export function readServerSettings(dataDir: string): ServerSettings {
  */
 export function writeServerSettings(dataDir: string, settings: ServerSettings): void {
     const file = path.join(dataDir, FILE);
+
     fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(settings, null, 4)}\n`);
     fs.renameSync(`${file}.tmp`, file);
 }

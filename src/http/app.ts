@@ -46,10 +46,16 @@ const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
  * @return {{ start: number; end: number; partial: boolean } | null} The range, or null when it can't be satisfied
  */
 function parseRange(header: string | undefined, size: number): { start: number; end: number; partial: boolean } | null {
-    if (!header) return { start: 0, end: size - 1, partial: false };
+    if (!header) {
+        return { start: 0, end: size - 1, partial: false };
+    }
+
     const m = /^bytes=(\d*)-(\d*)$/.exec(header.trim());
 
-    if (!m || (!m[1] && !m[2])) return null;
+    if (!m || (!m[1] && !m[2])) {
+        return null;
+    }
+
     let start: number;
     let end: number;
 
@@ -61,7 +67,9 @@ function parseRange(header: string | undefined, size: number): { start: number; 
         end = m[2] ? Math.min(Number(m[2]), size - 1) : size - 1;
     }
 
-    if (start > end || start >= size) return null;
+    if (start > end || start >= size) {
+        return null;
+    }
 
     return { start, end, partial: true };
 }
@@ -78,7 +86,9 @@ function parseRange(header: string | undefined, size: number): { start: number; 
 function videoIdParam(c: Context<AppEnv>): string {
     const id = c.req.param('videoId') ?? '';
 
-    if (!VIDEO_ID.test(id)) throw new StreamError('invalid video id', 400);
+    if (!VIDEO_ID.test(id)) {
+        throw new StreamError('invalid video id', 400);
+    }
 
     return id;
 }
@@ -128,6 +138,7 @@ export function createApp({
         maxSize: 256 * 1024,
         onError: (c) => c.json({ error: 'request body too large' }, 413),
     });
+
     // Imports have their own, larger limit.
     app.use('/api/v1/*', (c, next) =>
         c.req.path === '/api/v1/subscriptions/import' ? next() : smallBodies(c, next),
@@ -138,7 +149,10 @@ export function createApp({
     );
     app.route('/api/v1', createHistoryRoutes(store, history));
 
-    if (desktop) app.route('/api/v1', createDesktopRoutes(desktop));
+    if (desktop) {
+        app.route('/api/v1', createDesktopRoutes(desktop));
+    }
+
     app.route('/api/v1', createLibraryRoutes(store, library));
     app.route('/api/v1', createContentRoutes(store, content, images, community));
     app.route('/api/v1', createSubscriptionRoutes(store, subs, content, community));
@@ -154,12 +168,15 @@ export function createApp({
     app.get('/api/v0/captions/:videoId/:track{[0-9]+\\.vtt}', async (c) => {
         requireViewer(c);
         const videoId = videoIdParam(c);
+
         await checkPlayable(c, videoId);
         const set   = await service.streamSet(videoId, 'auto'); // the cached set: no request to YouTube
         const id    = Number(c.req.param('track')!.replace('.vtt', ''));
         const track = set.captions?.find((t) => t.id === id);
 
-        if (!track) throw new StreamError('no such caption track', 404, true);
+        if (!track) {
+            throw new StreamError('no such caption track', 404, true);
+        }
 
         return c.body(await captions.vtt(videoId, track), 200, {
             'content-type':  'text/vtt; charset=utf-8',
@@ -174,7 +191,9 @@ export function createApp({
         if (!viewerSettings(c, store)['playback.download']) {
             throw new StreamError('downloads are switched off for this account', 403, true, 'downloadsOff');
         }
+
         const videoId = videoIdParam(c);
+
         await checkPlayable(c, videoId);
 
         return videoId;
@@ -211,7 +230,9 @@ export function createApp({
         if (!viewerSettings(c, store)['show.live']) {
             throw new StreamError('live streams are switched off in your settings', 403, true, 'liveOff');
         }
+
         const videoId = videoIdParam(c);
+
         await checkPlayable(c, videoId);
 
         return videoId;
@@ -242,14 +263,17 @@ export function createApp({
     app.get('/api/v0/manifest/:videoId', async (c) => {
         requireViewer(c);
         const videoId = videoIdParam(c);
+
         await checkPlayable(c, videoId);
         const choice = (c.req.query('source') ?? 'auto') as SourceChoice;
 
         if (!['auto', 'plain', 'sabr'].includes(choice)) {
             throw new StreamError('source must be auto, plain or sabr', 400);
         }
+
         const started = Date.now();
         const full    = await service.streamSet(videoId, choice);
+
         log.info('manifest', {
             videoId,
             asked:  choice,
@@ -278,14 +302,20 @@ export function createApp({
     app.on(['GET', 'HEAD'], '/api/v0/stream/:videoId/:source/:key', async (c) => {
         requireViewer(c);
         const videoId = videoIdParam(c);
+
         await checkPlayable(c, videoId);
         const source = c.req.param('source') as SourceName;
 
-        if (source !== 'plain' && source !== 'sabr') throw new StreamError('unknown source', 404);
+        if (source !== 'plain' && source !== 'sabr') {
+            throw new StreamError('unknown source', 404);
+        }
+
         const fmt   = await service.format(videoId, source, c.req.param('key'));
         const range = parseRange(c.req.header('range'), fmt.contentLength);
 
-        if (!range) return c.body(null, 416, { 'content-range': `bytes */${fmt.contentLength}` });
+        if (!range) {
+            return c.body(null, 416, { 'content-range': `bytes */${fmt.contentLength}` });
+        }
 
         const headers: Record<string, string> = {
             'content-type':   fmt.mimeType,
@@ -294,10 +324,15 @@ export function createApp({
             'cache-control':  'private, max-age=3600',
         };
 
-        if (range.partial) headers['content-range'] = `bytes ${range.start}-${range.end}/${fmt.contentLength}`;
+        if (range.partial) {
+            headers['content-range'] = `bytes ${range.start}-${range.end}/${fmt.contentLength}`;
+        }
+
         const status = range.partial ? 206 : 200;
 
-        if (c.req.method === 'HEAD') return c.body(null, status, headers);
+        if (c.req.method === 'HEAD') {
+            return c.body(null, status, headers);
+        }
 
         const body = await service.open(videoId, source, fmt, range.start, range.end, c.req.raw.signal);
 
@@ -376,10 +411,14 @@ export function createApp({
     });
 
     app.onError((err, c) => {
-        if (err instanceof AccountError) return c.json(body(err), err.status);
+        if (err instanceof AccountError) {
+            return c.json(body(err), err.status);
+        }
 
         if (err instanceof StreamError) {
-            if (err.status === 499) return c.body(null, 400);
+            if (err.status === 499) {
+                return c.body(null, 400);
+            }
 
             if (err.status >= 500) {
                 log.warn('request failed', { path: c.req.path, status: err.status, error: err.message });
@@ -387,6 +426,7 @@ export function createApp({
 
             return c.json(body(err), err.status as 400);
         }
+
         log.error('unexpected error', { path: c.req.path, error: err, stack: err.stack?.split('\n')[1]?.trim() });
 
         return c.json({ error: 'internal error' }, 500);
@@ -404,7 +444,9 @@ export function createApp({
  * @return {T}
  */
 export function withoutVideoIds<T>(value: T): T {
-    if (Array.isArray(value)) return value.map(withoutVideoIds) as T;
+    if (Array.isArray(value)) {
+        return value.map(withoutVideoIds) as T;
+    }
 
     if (value && typeof value === 'object' && value.constructor === Object) {
         return Object.fromEntries(

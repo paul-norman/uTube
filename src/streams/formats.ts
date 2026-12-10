@@ -14,18 +14,31 @@ type Format = Misc.Format;
  * @return {StreamFormat | null}
  */
 export function toStreamFormat(f: Format): StreamFormat | null {
-    if (f.has_video === f.has_audio) return null;
+    if (f.has_video === f.has_audio) {
+        return null;
+    }
 
-    if (!f.init_range || !f.index_range || !f.content_length) return null;
+    if (!f.init_range || !f.index_range || !f.content_length) {
+        return null;
+    }
 
-    if (f.is_drc) return null;
+    if (f.is_drc) {
+        return null;
+    }
 
-    if (f.audio_track && !f.audio_track.audio_is_default) return null;
+    if (f.audio_track && !f.audio_track.audio_is_default) {
+        return null;
+    }
 
-    if (f.has_video && /HDR/i.test(f.quality_label ?? '')) return null;
+    if (f.has_video && /HDR/i.test(f.quality_label ?? '')) {
+        return null;
+    }
+
     const mime = /^([^;]+);\s*codecs="([^"]+)"/.exec(f.mime_type);
 
-    if (!mime) return null;
+    if (!mime) {
+        return null;
+    }
 
     return {
         key:             String(f.itag),
@@ -62,7 +75,9 @@ export function toStreamFormats(formats: Format[], accept: (f: StreamFormat) => 
     for (const f of formats) {
         const sf = toStreamFormat(f);
 
-        if (sf && accept(sf) && !byKey.has(sf.key)) byKey.set(sf.key, sf);
+        if (sf && accept(sf) && !byKey.has(sf.key)) {
+            byKey.set(sf.key, sf);
+        }
     }
 
     return [...byKey.values()];

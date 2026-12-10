@@ -117,7 +117,9 @@ export class LibraryStore {
     get(userId: number, id: number): PlaylistSummary {
         const p = this.list(userId).find((x) => x.id === id);
 
-        if (!p) throw new StreamError('no such playlist', 404, true, 'noPlaylist');
+        if (!p) {
+            throw new StreamError('no such playlist', 404, true, 'noPlaylist');
+        }
 
         return p;
     }
@@ -135,7 +137,10 @@ export class LibraryStore {
     create(userId: number, name: string): PlaylistSummary {
         const n = clip(name, 150);
 
-        if (!n) throw new StreamError('give the playlist a name', 400, true, 'playlistName');
+        if (!n) {
+            throw new StreamError('give the playlist a name', 400, true, 'playlistName');
+        }
+
         const count = (
             this.db.query('SELECT count(*) AS n FROM playlists WHERE user_id = ?').get(userId) as { n: number }
         ).n;
@@ -145,6 +150,7 @@ export class LibraryStore {
                 max: MAX_PLAYLISTS,
             });
         }
+
         const now = Date.now();
         const r = this.db.run('INSERT INTO playlists (user_id, name, created_at, updated_at) VALUES (?, ?, ?, ?)', [
             userId,
@@ -168,7 +174,10 @@ export class LibraryStore {
             id: number;
         } | null;
 
-        if (row) return row.id;
+        if (row) {
+            return row.id;
+        }
+
         const now = Date.now();
 
         return Number(
@@ -193,10 +202,16 @@ export class LibraryStore {
     rename(userId: number, id: number, name: string): PlaylistSummary {
         const p = this.get(userId, id);
 
-        if (p.watchLater) throw new StreamError('Watch later can’t be renamed', 400, true, 'watchLaterRename');
+        if (p.watchLater) {
+            throw new StreamError('Watch later can’t be renamed', 400, true, 'watchLaterRename');
+        }
+
         const n = clip(name, 150);
 
-        if (!n) throw new StreamError('give the playlist a name', 400, true, 'playlistName');
+        if (!n) {
+            throw new StreamError('give the playlist a name', 400, true, 'playlistName');
+        }
+
         this.db.run('UPDATE playlists SET name = ?, updated_at = ? WHERE id = ?', [n, Date.now(), id]);
 
         return this.get(userId, id);
@@ -336,6 +351,7 @@ export class LibraryStore {
         if (pos(videoId) === undefined) {
             throw new StreamError('that video isn’t in this playlist', 404, true, 'notInPlaylist');
         }
+
         let target: number;
 
         if (before === undefined) {
@@ -351,6 +367,7 @@ export class LibraryStore {
             if (b === undefined) {
                 throw new StreamError('the other video isn’t in this playlist', 404, true, 'notInPlaylist');
             }
+
             const prev = (
                 this.db
                     .query(
@@ -359,8 +376,10 @@ export class LibraryStore {
                     )
                     .get(id, b, videoId) as { m: number | null }
             ).m;
+
             target = prev === null ? b - 1 : (prev + b) / 2;
         }
+
         this.db.run('UPDATE playlist_items SET position = ? WHERE playlist_id = ? AND video_id = ?', [
             target,
             id,
@@ -381,6 +400,7 @@ export class LibraryStore {
     addMany(id: number, videos: SavedVideo[]): number {
         const valid = videos.filter((v) => VIDEO_ID.test(v.videoId));
         let added   = 0;
+
         this.db.transaction(() => {
             const count = (
                 this.db.query('SELECT count(*) AS n FROM playlist_items WHERE playlist_id = ?').get(id) as { n: number }
@@ -403,6 +423,7 @@ export class LibraryStore {
                         max: MAX_ITEMS,
                     });
                 }
+
                 const r = insert.run(
                     id,
                     v.videoId,
@@ -421,7 +442,9 @@ export class LibraryStore {
             }
         })();
 
-        if (added) this.touch(id);
+        if (added) {
+            this.touch(id);
+        }
 
         return added;
     }
@@ -453,8 +476,9 @@ export class LibraryStore {
      * @return {void}
      */
     fill(videoId: string, v: Omit<SavedVideo, 'videoId'> | null): void {
-        if (!v) this.db.run("UPDATE playlist_items SET unavailable = 1 WHERE video_id = ? AND title = ''", [videoId]);
-        else {
+        if (!v) {
+            this.db.run("UPDATE playlist_items SET unavailable = 1 WHERE video_id = ? AND title = ''", [videoId]);
+        } else {
             this.db.run(
                 `UPDATE playlist_items SET title = ?, channel_id = ?, channel_name = ?, duration = ?
                     WHERE video_id = ? AND title = ''`,
@@ -494,10 +518,15 @@ export class LibraryStore {
         let crowded = false;
 
         for (let i = 1; i < rows.length; i++) {
-            if (rows[i]!.position - rows[i - 1]!.position < 1e-6) crowded = true;
+            if (rows[i]!.position - rows[i - 1]!.position < 1e-6) {
+                crowded = true;
+            }
         }
 
-        if (!crowded) return;
+        if (!crowded) {
+            return;
+        }
+
         log.debug('renumbering playlist', { id });
         this.db.transaction(() =>
             rows.forEach((r, i) =>
@@ -528,7 +557,9 @@ export function parseTakeoutPlaylist(text: string): string[] {
     for (const l of body) {
         const id = l.split(',')[0]!.replace(/"/g, '').trim();
 
-        if (VIDEO_ID.test(id) && !ids.includes(id)) ids.push(id);
+        if (VIDEO_ID.test(id) && !ids.includes(id)) {
+            ids.push(id);
+        }
     }
 
     return ids;
@@ -594,10 +625,16 @@ export class TitleFiller {
      * @return {Promise<void>}
      */
     async tick(): Promise<void> {
-        if (this.busy) return;
+        if (this.busy) {
+            return;
+        }
+
         const id = this.library.untitled(50).find((v) => (this.failures.get(v) ?? 0) < 3);
 
-        if (!id) return;
+        if (!id) {
+            return;
+        }
+
         this.busy = true;
 
         try {
@@ -605,10 +642,14 @@ export class TitleFiller {
             this.failures.delete(id);
         } catch (err) {
             const n = (this.failures.get(id) ?? 0) + 1;
+
             this.failures.set(id, n);
 
             // Removed or private videos fail every time; network trouble usually doesn't.
-            if (n >= 3) this.library.fill(id, null);
+            if (n >= 3) {
+                this.library.fill(id, null);
+            }
+
             log.debug('title lookup failed', {
                 videoId: id,
                 attempt: n,

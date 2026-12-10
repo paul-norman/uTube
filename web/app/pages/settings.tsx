@@ -19,14 +19,20 @@ export function Settings(): JSX.Element {
     const [status, setStatus]             = useState<{ text: string; n: number } | null>(null);
     const flash = (text: string) => {
         const n = Date.now();
+
         setStatus({ text, n });
         setTimeout(() => setStatus((s) => (s?.n === n ? null : s)), 2500);
     };
     const mine = me.value?.settings;
 
-    if (error) return <ErrorBox error={error} retry={reload} />;
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
 
-    if (!schema || !mine) return <Spinner />;
+    if (!schema || !mine) {
+        return <Spinner />;
+    }
+
     const save = async (key: string, value: SettingValue | null) => {
         try {
             await api('/me/settings', { method: 'PATCH', body: { [key]: value } });
@@ -56,7 +62,10 @@ export function Settings(): JSX.Element {
                 render={(def) => {
                     const locked = mine.locked.includes(def.key);
 
-                    if (def.adminOnly && !locked && !isUser.value) return null;
+                    if (def.adminOnly && !locked && !isUser.value) {
+                        return null;
+                    }
+
                     const reason =
                         locked && isUser.value
                             ? t(def.adminOnly ? 'settings.setByAdmin' : 'settings.lockedByAdmin')

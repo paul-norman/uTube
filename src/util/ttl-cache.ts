@@ -23,7 +23,9 @@ export class TtlCache<K, V> {
     get(key: K): V | undefined {
         const e = this.map.get(key);
 
-        if (!e) return undefined;
+        if (!e) {
+            return undefined;
+        }
 
         if (e.expires < Date.now()) {
             this.map.delete(key);

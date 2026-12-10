@@ -66,12 +66,18 @@ export function rewriteMaster(text: string): { text: string; playlists: string[]
     const out = text.split('\n').map((raw) => {
         const line = raw.trimEnd();
 
-        if (!line) return line;
+        if (!line) {
+            return line;
+        }
 
-        if (!line.startsWith('#')) return local(line);
+        if (!line.startsWith('#')) {
+            return local(line);
+        }
 
         return line.replace(/URI="([^"]+)"/g, (_, u: string) => {
-            if (/^#EXT-X-MEDIA:.*TYPE=AUDIO/.test(line)) audio.add(playlists.length);
+            if (/^#EXT-X-MEDIA:.*TYPE=AUDIO/.test(line)) {
+                audio.add(playlists.length);
+            }
 
             return `URI="${local(u)}"`;
         });
@@ -93,17 +99,25 @@ export function audioOnlyMaster(master: string): string | null {
     const groups = new Map<string, string>(); // GROUP-ID → URI
 
     for (const line of lines) {
-        if (!/^#EXT-X-MEDIA:.*TYPE=AUDIO/.test(line)) continue;
+        if (!/^#EXT-X-MEDIA:.*TYPE=AUDIO/.test(line)) {
+            continue;
+        }
+
         const group = /GROUP-ID="([^"]+)"/.exec(line)?.[1];
         const uri   = /URI="([^"]+)"/.exec(line)?.[1];
 
-        if (group && uri && !groups.has(group)) groups.set(group, uri);
+        if (group && uri && !groups.has(group)) {
+            groups.set(group, uri);
+        }
     }
 
     let best: { bandwidth: number; group: string; codecs?: string } | undefined;
 
     for (const line of lines) {
-        if (!line.startsWith('#EXT-X-STREAM-INF:')) continue;
+        if (!line.startsWith('#EXT-X-STREAM-INF:')) {
+            continue;
+        }
+
         const group     = /AUDIO="([^"]+)"/.exec(line)?.[1];
         const bandwidth = Number(/BANDWIDTH=(\d+)/.exec(line)?.[1] ?? 0);
 
@@ -114,7 +128,10 @@ export function audioOnlyMaster(master: string): string | null {
 
     const group = best?.group ?? groups.keys().next().value;
 
-    if (!group) return null;
+    if (!group) {
+        return null;
+    }
+
     const codec =
         best?.codecs
             ?.split(',')
@@ -147,7 +164,9 @@ export function rewriteMedia(text: string, n: number, ext: 'ts' | 'aac' = 'ts'):
         } else if (/URI="/.test(line)) {
             // Init sections or keys would need links of their own; YouTube's live HLS has none today.
             throw new StreamError('this live stream uses a playlist feature μTube does not handle yet', 502, true);
-        } else out.push(line);
+        } else {
+            out.push(line);
+        }
     }
 
     return { firstSeq, segments, text: out.join('\n') };
@@ -192,10 +211,15 @@ export class LiveService {
     async master(videoId: string, audioOnly = false): Promise<string> {
         const master = (await this.stream(videoId)).master;
 
-        if (!audioOnly) return master;
+        if (!audioOnly) {
+            return master;
+        }
+
         const audio = audioOnlyMaster(master);
 
-        if (!audio) throw new StreamError('this live stream has no separate sound to play on its own', 422, true);
+        if (!audio) {
+            throw new StreamError('this live stream has no separate sound to play on its own', 422, true);
+        }
 
         return audio;
     }
@@ -232,9 +256,13 @@ export class LiveService {
             if (seq >= p.firstSeq + p.segments.length && Date.now() - p.fetchedAt > 500) {
                 p = await this.mediaPlaylist(videoId, n, true);
             }
+
             const url = p.segments[seq - p.firstSeq];
 
-            if (!url) throw new StreamError('that part of the live stream is no longer available', 404, true);
+            if (!url) {
+                throw new StreamError('that part of the live stream is no longer available', 404, true);
+            }
+
             const res = await ytFetch(url, { signal });
 
             if (res.ok) {
@@ -242,6 +270,7 @@ export class LiveService {
 
                 return res;
             }
+
             await res.body?.cancel().catch(() => {});
 
             if (attempt === 1 && (res.status === 403 || res.status === 404 || res.status === 410)) {
@@ -249,6 +278,7 @@ export class LiveService {
                 this.streams.delete(videoId);
                 continue;
             }
+
             throw new StreamError(`googlevideo answered HTTP ${res.status} for a live segment`, 502);
         }
 
@@ -306,10 +336,15 @@ export class LiveService {
                 await res.body?.cancel().catch(() => {});
                 throw new StreamError(`YouTube answered HTTP ${res.status} for the live playlist`, 502);
             }
+
             const { text, playlists, audio } = rewriteMaster(await res.text());
 
-            if (!playlists.length) throw new StreamError('the live playlist from YouTube was empty', 502);
+            if (!playlists.length) {
+                throw new StreamError('the live playlist from YouTube was empty', 502);
+            }
+
             const stream: Stream = { expiresAt, master: text, playlists, audio, lastUsed: Date.now() };
+
             this.streams.set(videoId, stream);
             log.info('live stream opened', { videoId, playlists: playlists.length });
 
@@ -330,14 +365,19 @@ export class LiveService {
         const key    = `${videoId}/${n}`;
         const cached = this.playlists.get(key);
 
-        if (cached && !refresh && Date.now() - cached.fetchedAt < PLAYLIST_FRESH_MS) return cached;
+        if (cached && !refresh && Date.now() - cached.fetchedAt < PLAYLIST_FRESH_MS) {
+            return cached;
+        }
 
         return this.playlistFlight.run(key, async () => {
             for (let attempt = 1; attempt <= 2; attempt++) {
                 const stream = await this.stream(videoId, attempt === 2);
                 const url    = stream.playlists[n];
 
-                if (url === undefined) throw new StreamError('no such live playlist', 404, true);
+                if (url === undefined) {
+                    throw new StreamError('no such live playlist', 404, true);
+                }
+
                 const res = await ytFetch(url);
 
                 if (res.ok) {
@@ -346,16 +386,19 @@ export class LiveService {
                         ...rewriteMedia(await res.text(), n, stream.audio.has(n) ? 'aac' : 'ts'),
                         fetchedAt: Date.now(),
                     };
+
                     this.playlists.set(key, p);
 
                     return p;
                 }
+
                 await res.body?.cancel().catch(() => {});
 
                 if (attempt === 1 && res.status >= 400 && res.status < 500) {
                     log.warn('live playlist refused; refreshing the stream once', { videoId, n, status: res.status });
                     continue;
                 }
+
                 // The stream has probably ended: the page offers a reload.
                 throw new StreamError(
                     `YouTube answered HTTP ${res.status} for the live playlist; the stream may have ended`,
@@ -376,11 +419,15 @@ export class LiveService {
         const now = Date.now();
 
         for (const [id, s] of this.streams) {
-            if (now - s.lastUsed > IDLE_MS) this.streams.delete(id);
+            if (now - s.lastUsed > IDLE_MS) {
+                this.streams.delete(id);
+            }
         }
 
         for (const [key, p] of this.playlists) {
-            if (now - p.fetchedAt > 60_000) this.playlists.delete(key);
+            if (now - p.fetchedAt > 60_000) {
+                this.playlists.delete(key);
+            }
         }
     }
 }

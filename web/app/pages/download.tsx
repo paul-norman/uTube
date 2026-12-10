@@ -103,6 +103,7 @@ function DownloadMenu({ videoId, done }: { videoId: string; done: () => void }):
             </div>
         );
     }
+
     const rec  = data.find((o) => o.recommended);
     const rest = data.filter((o) => o !== rec);
     const item = (o: DownloadOption, label = labelOf(o)) => (

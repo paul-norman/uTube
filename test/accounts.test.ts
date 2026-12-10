@@ -81,9 +81,14 @@ function setupApp(desktop?: DesktopControl): TestApp {
         const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
             const h: Record<string, string> = { ...headers };
 
-            if (cookie) h.cookie = cookie;
+            if (cookie) {
+                h.cookie = cookie;
+            }
 
-            if (body !== undefined) h['content-type'] ??= 'application/json';
+            if (body !== undefined) {
+                h['content-type'] ??= 'application/json';
+            }
+
             const res = await app.request(
                 `http://utube.local${path}`,
                 {
@@ -100,6 +105,7 @@ function setupApp(desktop?: DesktopControl): TestApp {
                     ? `utube_session=${/utube_session=([^;]*)/.exec(set)![1]}`
                     : '';
             }
+
             const text = await res.text();
 
             return { status: res.status, json: text ? JSON.parse(text) : null, headers: res.headers };
@@ -120,6 +126,7 @@ function setupApp(desktop?: DesktopControl): TestApp {
             username:  'admin',
             password:  'correct horse',
         });
+
         expect(r.status).toBe(201);
 
         return admin;
@@ -132,6 +139,7 @@ describe('first-run setup', () => {
     test('needs the setup code, works once, and signs the admin in', async () => {
         const { client, setup } = setupApp();
         const c = client();
+
         expect((await c.call('GET', '/api/v1/instance')).json.setupRequired).toBe(true);
         expect(
             (
@@ -147,6 +155,7 @@ describe('first-run setup', () => {
             username:  'admin',
             password:  'correct horse',
         });
+
         expect(ok.status).toBe(201);
         expect(ok.json.user.role).toBe('admin');
         expect(setup.code).toBeNull();
@@ -166,8 +175,10 @@ describe('first-run setup', () => {
 describe('sign-in', () => {
     test('wrong passwords are refused and then rate-limited', async () => {
         const { adminClient, client } = setupApp();
+
         await adminClient();
         const c = client('10.0.0.9');
+
         expect((await c.call('POST', '/api/v1/auth/login', { username: 'admin', password: 'nope nope' })).status).toBe(
             401,
         );
@@ -177,14 +188,17 @@ describe('sign-in', () => {
         }
 
         const limited = await c.call('POST', '/api/v1/auth/login', { username: 'admin', password: 'correct horse' });
+
         expect(limited.status).toBe(429);
         expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
     });
 
     test('sign in, then sign out ends the session', async () => {
         const { adminClient, client } = setupApp();
+
         await adminClient();
         const c = client(PUBLIC);
+
         expect(
             (await c.call('POST', '/api/v1/auth/login', { username: 'ADMIN', password: 'correct horse' })).status,
         ).toBe(200);
@@ -196,11 +210,13 @@ describe('sign-in', () => {
     test('a session in use has its cookie extended along with it', async () => {
         const { adminClient, db } = setupApp();
         const admin               = await adminClient();
+
         // Used just now: nothing to extend.
         expect((await admin.call('GET', '/api/v1/me')).headers.get('set-cookie')).toBeNull();
         // Last used an hour ago: the session and the cookie both get another 30 days.
         db.run('UPDATE sessions SET last_used_at = ?', [Date.now() - 3_600_000]);
         const set = (await admin.call('GET', '/api/v1/me')).headers.get('set-cookie') ?? '';
+
         expect(set).toContain(admin.cookie);
         expect(set).toContain(`Max-Age=${30 * 86_400}`);
         expect(set).toContain('HttpOnly');
@@ -211,6 +227,7 @@ describe('sign-in', () => {
 describe('guests', () => {
     test('allowed from the local network only, by default', async () => {
         const { client } = setupApp();
+
         expect((await client(LAN).call('GET', '/api/v1/me')).json.kind).toBe('guest');
         expect((await client('127.0.0.1').call('GET', '/api/v1/me')).json.kind).toBe('guest');
         expect((await client(PUBLIC).call('GET', '/api/v1/me')).status).toBe(401);
@@ -222,14 +239,17 @@ describe('guests', () => {
         const viaProxy = await client('127.0.0.1').call('GET', '/api/v1/me', undefined, {
             'x-forwarded-for': `${LAN}, ${PUBLIC}`,
         });
+
         expect(viaProxy.status).toBe(401); // the proxy says the client is public
         const spoofed = await client(PUBLIC).call('GET', '/api/v1/me', undefined, { 'x-forwarded-for': LAN });
+
         expect(spoofed.status).toBe(401); // not from localhost: header ignored
     });
 
     test('the admin can turn guests off, and guests cannot save settings', async () => {
         const { adminClient, client } = setupApp();
         const admin = await adminClient();
+
         expect((await client().call('PATCH', '/api/v1/me/settings', { 'show.comments': 'expanded' })).status).toBe(403);
         expect((await admin.call('PATCH', '/api/v1/admin/instance', { guestsEnabled: false })).json.guestsEnabled).toBe(
             false,
@@ -240,8 +260,10 @@ describe('guests', () => {
     test('guests never get account-only settings, even if the admin defaults them on', async () => {
         const { adminClient, client } = setupApp();
         const admin = await adminClient();
+
         await admin.call('PATCH', '/api/v1/admin/defaults', { 'privacy.history': true });
         const g = (await client().call('GET', '/api/v1/me/settings')).json;
+
         expect(g.values['privacy.history']).toBe(false);
         expect(g.locked).toContain('privacy.history');
         expect((await admin.call('GET', '/api/v1/me/settings')).json.values['privacy.history']).toBe(true);
@@ -252,6 +274,7 @@ describe('settings', () => {
     test('built-in defaults are minimal', async () => {
         const { client } = setupApp();
         const s          = (await client().call('GET', '/api/v1/me/settings')).json.values;
+
         expect(s['show.description']).toBe('expanded');
         expect(s['show.comments']).toBe('hidden');
         expect(s['show.thumbnails']).toBe(true);
@@ -271,8 +294,10 @@ describe('settings', () => {
                 role:     'member',
             })
         ).json;
+
         await admin.call('PATCH', '/api/v1/admin/defaults', { 'show.duration': true });
         let s = (await admin.call('GET', `/api/v1/admin/users/${member.id}/settings`)).json;
+
         expect([s.values['show.duration'], s.sources['show.duration']]).toEqual([true, 'default']);
 
         await admin.call('PATCH', `/api/v1/admin/users/${member.id}/locks`, { 'show.duration': false });
@@ -304,14 +329,17 @@ describe('settings', () => {
         const admin = await adminClient();
         const member = (await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' }))
             .json;
+
         await admin.call('PATCH', `/api/v1/admin/users/${member.id}/locks`, { 'show.shorts': false });
         const sam = client(PUBLIC);
+
         await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
 
         const ok = await sam.call('PATCH', '/api/v1/me/settings', {
             'show.comments':    'expanded',
             'appearance.theme': 'dark',
         });
+
         expect(ok.status).toBe(200);
         expect(ok.json.values['show.comments']).toBe('expanded');
         expect((await sam.call('PATCH', '/api/v1/me/settings', { 'show.shorts': true })).status).toBe(403);
@@ -336,6 +364,7 @@ describe('settings', () => {
             })
         ).json;
         const s = (await admin.call('GET', `/api/v1/admin/users/${kid.id}/settings`)).json;
+
         expect(s.values['filter.content']).toBe('kids');
         expect(s.values['show.comments']).toBe('hidden');
         expect(s.locked).toEqual(expect.arrayContaining(['filter.content', 'show.comments', 'show.shorts']));
@@ -349,9 +378,11 @@ describe('settings', () => {
     test('downloads: on by default, off and locked for children, refused when off', async () => {
         const { adminClient, client } = setupApp();
         const admin = await adminClient();
+
         expect((await admin.call('GET', '/api/v1/me')).json.settings.values['playback.download']).toBe(true);
         await admin.call('POST', '/api/v1/admin/users', { username: 'kid', password: 'kid password', role: 'child' });
         const kid = client();
+
         await kid.call('POST', '/api/v1/auth/login', { username: 'kid', password: 'kid password' });
         expect((await kid.call('GET', '/api/v1/me')).json.settings.locked).toContain('playback.download');
         expect((await kid.call('GET', '/api/v0/download/ebeNeQFUMa0')).status).toBe(403);
@@ -363,6 +394,7 @@ describe('settings', () => {
     test('live streams need show.live (off by default; locked off for children)', async () => {
         const { adminClient } = setupApp();
         const admin           = await adminClient();
+
         expect((await admin.call('GET', '/api/v0/live/rFZHOHl-L8A/master.m3u8')).status).toBe(403);
         expect((await admin.call('GET', '/api/v0/live/rFZHOHl-L8A/3/100.ts')).status).toBe(403);
     });
@@ -372,8 +404,10 @@ describe('administration', () => {
     test('non-admins are refused; the last admin cannot be demoted or deleted', async () => {
         const { adminClient, client } = setupApp();
         const admin = await adminClient();
+
         await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' });
         const sam = client();
+
         await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
         expect((await sam.call('GET', '/api/v1/admin/users')).status).toBe(403);
         expect((await admin.call('PATCH', '/api/v1/admin/users/1', { role: 'member' })).status).toBe(409);
@@ -388,6 +422,7 @@ describe('administration', () => {
         const admin = await adminClient();
         const u = (await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' })).json;
         const sam = client(PUBLIC);
+
         await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
         expect((await sam.call('GET', '/api/v1/me')).status).toBe(200);
         await admin.call('PATCH', `/api/v1/admin/users/${u.id}`, { disabled: true });
@@ -403,6 +438,7 @@ describe('device tokens', () => {
         const { adminClient, app } = setupApp();
         const admin = await adminClient();
         const d     = await admin.call('POST', '/api/v1/me/devices', { name: 'Living room TV' });
+
         expect(d.status).toBe(201);
         const bearer = (ip = PUBLIC) =>
             app.request(
@@ -410,6 +446,7 @@ describe('device tokens', () => {
                 { headers: { authorization: `Bearer ${d.json.token}` } },
                 { ip },
             );
+
         expect((await (await bearer()).json()).user.username).toBe('admin');
         // Cross-site checks don't apply to bearer requests (no ambient credentials).
         const patched = await app.request(
@@ -425,6 +462,7 @@ describe('device tokens', () => {
             },
             { ip: PUBLIC },
         );
+
         expect(patched.status).toBe(200);
         expect((await admin.call('DELETE', `/api/v1/me/sessions/${d.json.session.id}`)).status).toBe(204);
         expect((await bearer()).status).toBe(401);
@@ -435,6 +473,7 @@ describe('cross-site protection', () => {
     test('refuses cross-site, mismatched-origin and non-JSON requests', async () => {
         const { adminClient } = setupApp();
         const admin           = await adminClient();
+
         expect(
             (
                 await admin.call(
@@ -480,6 +519,7 @@ describe('passwords', () => {
         const { adminClient, client } = setupApp();
         const admin = await adminClient();
         const other = client(PUBLIC);
+
         await other.call('POST', '/api/v1/auth/login', { username: 'admin', password: 'correct horse' });
         expect(
             (
@@ -523,6 +563,7 @@ describe('watch history and resume', () => {
     test('off by default: nothing is stored; guests are never recorded', async () => {
         const { adminClient, client } = setupApp();
         const admin = await adminClient();
+
         expect((await progress(admin, 'ebeNeQFUMa0', 120)).status).toBe(204);
         expect((await admin.call('GET', '/api/v1/history')).status).toBe(403);
         expect((await admin.call('GET', '/api/v1/history/ebeNeQFUMa0')).json).toEqual({});
@@ -532,11 +573,13 @@ describe('watch history and resume', () => {
     test('history and resume when switched on; switching off deletes', async () => {
         const { adminClient } = setupApp();
         const admin           = await adminClient();
+
         await admin.call('PATCH', '/api/v1/me/settings', { 'privacy.history': true, 'privacy.resume': true });
         await progress(admin, 'ebeNeQFUMa0', 120);
         await Bun.sleep(5); // distinct watched_at times, so the order is defined
         await progress(admin, 'J6DHc9VoWig', 5);
         const list = (await admin.call('GET', '/api/v1/history')).json.items;
+
         expect(list.map((i: any) => i.id)).toEqual(['J6DHc9VoWig', 'ebeNeQFUMa0']);
         expect(list[1]).toMatchObject({ title: 'Video ebeNeQFUMa0', progress: 0.2 });
         expect((await admin.call('GET', '/api/v1/history/ebeNeQFUMa0')).json.position).toBe(120);
@@ -569,6 +612,7 @@ describe('watch history and resume', () => {
                 channelName: 'Lofi Girl',
                 ...body,
             });
+
         await admin.call('PATCH', '/api/v1/me/settings', { 'privacy.history': false, 'privacy.resume': true });
         await live({ position: 5000 });
         // Not kept with history off.
@@ -577,6 +621,7 @@ describe('watch history and resume', () => {
         await admin.call('PATCH', '/api/v1/me/settings', { 'privacy.history': true });
         await live({ position: 5000, duration: 6000 });
         const [item] = (await admin.call('GET', '/api/v1/history')).json.items;
+
         expect(item).toMatchObject({ id: 'jfKfPfyJRdk', title: 'lofi radio', streamed: true });
         expect(item.progress).toBeUndefined();
         expect((await admin.call('GET', '/api/v1/history/jfKfPfyJRdk')).json.position).toBeUndefined();
@@ -585,6 +630,7 @@ describe('watch history and resume', () => {
         // Watching the recording later makes it an ordinary entry.
         await progress(admin, 'jfKfPfyJRdk', 120);
         const [later] = (await admin.call('GET', '/api/v1/history')).json.items;
+
         expect(later.streamed).toBeUndefined();
         expect((await admin.call('GET', '/api/v1/history/jfKfPfyJRdk')).json.position).toBe(120);
     });
@@ -594,6 +640,7 @@ describe('watch history and resume', () => {
         const admin = await adminClient();
         const u = (await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' })).json;
         const sam = client();
+
         await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
         await sam.call('PATCH', '/api/v1/me/settings', { 'privacy.history': true });
         await progress(sam, 'ebeNeQFUMa0', 60);
@@ -608,6 +655,7 @@ describe('trusted proxies', () => {
     test('a configured proxy range is believed; others are not', async () => {
         const { setTrustedProxies } = await import('../src/http/auth.ts');
         const { client }            = setupApp();
+
         setTrustedProxies(['172.17.0.0/16']);
 
         try {
@@ -633,10 +681,12 @@ describe('status', () => {
         const { client, adminClient } = setupApp();
         const admin = await adminClient();
         const raw   = await admin.call('GET', '/api/v0/status');
+
         expect(raw.status).toBe(200);
         expect(JSON.stringify(raw.json)).not.toContain('dQw4w9WgXcQ');
         expect(raw.json.streams.plain[0].client).toBe('VISIONOS');
         const page = await admin.call('GET', '/api/v1/admin/status');
+
         expect(page.status).toBe(200);
         expect(page.json.active.directVideos).toBe(1);
         expect(page.json.poTokens.backend).toBe('jsdom');
@@ -652,6 +702,7 @@ describe('status', () => {
             ).status,
         ).toBe(201);
         const member = client();
+
         expect(
             (await member.call('POST', '/api/v1/auth/login', { username: 'member', password: 'correct horse' })).status,
         ).toBe(200);
@@ -679,8 +730,10 @@ describe('status', () => {
         };
         const { adminClient, client } = setupApp(desktop);
         const admin = await adminClient();
+
         await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' });
         const sam = client();
+
         await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
 
         expect((await admin.call('GET', '/api/v1/admin/server')).json.port).toBe(8095);
@@ -692,10 +745,12 @@ describe('status', () => {
         expect(saved).toEqual([]);
 
         const r = await admin.call('PATCH', '/api/v1/admin/server', { port: 9000, lan: true, autostart: true });
+
         expect(r.json.restarting).toBe(true);
         expect(saved).toEqual([{ port: 9000, lan: true, autostart: true }]);
 
         const elsewhere = await setupApp().adminClient();
+
         expect((await elsewhere.call('GET', '/api/v1/admin/server')).status).toBe(404);
     });
 });

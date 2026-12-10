@@ -46,13 +46,18 @@ let session: Session | undefined;
 function parseVideoId(input: string): string | null {
     const s = input.trim();
 
-    if (/^[A-Za-z0-9_-]{11}$/.test(s)) return s;
+    if (/^[A-Za-z0-9_-]{11}$/.test(s)) {
+        return s;
+    }
 
     try {
         const url = new URL(s.includes('://') ? s : `https://${s}`);
         const v   = url.searchParams.get('v');
 
-        if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) return v;
+        if (v && /^[A-Za-z0-9_-]{11}$/.test(v)) {
+            return v;
+        }
+
         const m =
             /\/(?:shorts|embed|live|v)\/([A-Za-z0-9_-]{11})/.exec(url.pathname) ??
             (url.hostname.endsWith('youtu.be') ? /^\/([A-Za-z0-9_-]{11})/.exec(url.pathname) : null);
@@ -74,10 +79,14 @@ function parseVideoId(input: string): string | null {
 function event(text: string, kind: 'good' | 'bad' | '' = ''): void {
     const li   = document.createElement('li');
     const time = document.createElement('time');
+
     time.textContent = videoEl.currentTime ? `${videoEl.currentTime.toFixed(1)}s` : new Date().toLocaleTimeString();
     li.append(time, text);
 
-    if (kind) li.className = kind;
+    if (kind) {
+        li.className = kind;
+    }
+
     eventsOl.prepend(li);
 }
 
@@ -102,8 +111,10 @@ if (!shaka.Player.isBrowserSupported()) {
 }
 
 const player = new shaka.Player();
+
 await player.attach(videoEl);
 const ui = new shaka.ui.Overlay(player, playerEl, videoEl);
+
 ui.configure({
     overflowMenuButtons: ['quality', 'playback_rate', 'statistics'],
     addBigPlayButton:    true,
@@ -119,7 +130,9 @@ player.configure({
 });
 
 player.addEventListener('buffering', (e: any) => {
-    if (!session) return;
+    if (!session) {
+        return;
+    }
 
     if (e.buffering) {
         if (session.firstFrameMs !== undefined) {
@@ -129,6 +142,7 @@ player.addEventListener('buffering', (e: any) => {
         }
     } else if (session.stallStarted !== undefined) {
         const ms = performance.now() - session.stallStarted;
+
         session.stallMs += ms;
         session.stallStarted = undefined;
         event(`resumed after ${(ms / 1000).toFixed(1)}s`);
@@ -137,12 +151,16 @@ player.addEventListener('buffering', (e: any) => {
 player.addEventListener('variantchanged', () => {
     const v = player.getVariantTracks().find((t: any) => t.active);
 
-    if (v) event(`quality → ${v.height}p ${v.videoCodec ?? ''}`);
+    if (v) {
+        event(`quality → ${v.height}p ${v.videoCodec ?? ''}`);
+    }
 });
 player.addEventListener('adaptation', () => {
     const v = player.getVariantTracks().find((t: any) => t.active);
 
-    if (v) event(`adaptive → ${v.height}p`);
+    if (v) {
+        event(`adaptive → ${v.height}p`);
+    }
 });
 videoEl.addEventListener('playing', () => {
     if (session && session.firstFrameMs === undefined) {
@@ -164,6 +182,7 @@ player.addEventListener('error', (e: any) => handleError(e.detail));
  */
 async function handleError(error: any): Promise<void> {
     const text = `shaka error ${error?.code ?? '?'}${error?.data?.[1] ? ` (HTTP ${error.data[1]})` : ''}`;
+
     event(text, 'bad');
 
     if (!session || session.reloads >= 3) {
@@ -171,10 +190,12 @@ async function handleError(error: any): Promise<void> {
 
         return;
     }
+
     // Self-heal: reload the manifest at the current position. With source=auto the server has
     // marked a failing plain source broken, so this comes back over SABR.
     session.reloads++;
     const at = videoEl.currentTime;
+
     event(`reloading manifest at ${at.toFixed(1)}s (reload ${session.reloads})`);
     await load(session.videoId, session.source, at, true);
 }
@@ -196,24 +217,29 @@ async function load(videoId: string, source: string, startTime = 0, isReload = f
         eventsOl.replaceChildren();
         session = { videoId, source, loadStarted: performance.now(), stalls: 0, stallMs: 0, reloads: 0 };
     }
+
     const manifestUrl = `api/v0/manifest/${videoId}?source=${source}`;
     // Ask once ourselves to learn which source the server picked (and to show its errors clearly).
     const probe       = await fetch(manifestUrl, { method: 'GET' });
 
     if (!probe.ok) {
         const body = await probe.json().catch(() => ({}));
+
         showMessage(`Server: ${body.error ?? `HTTP ${probe.status}`}`);
         event(`manifest failed: ${body.error ?? probe.status}`, 'bad');
 
         return;
     }
+
     session!.servedBy = `${probe.headers.get('x-utube-source')} (${probe.headers.get('x-utube-client')})`;
     event(`manifest from ${session!.servedBy}`);
 
     try {
         await player.load(manifestUrl, startTime || undefined, 'application/dash+xml');
 
-        if (!isReload) await videoEl.play().catch(() => event('press play (autoplay blocked)'));
+        if (!isReload) {
+            await videoEl.play().catch(() => event('press play (autoplay blocked)'));
+        }
     } catch (err) {
         await handleError(err);
     }
@@ -223,7 +249,10 @@ form.addEventListener('submit', (e) => {
     e.preventDefault();
     const id = parseVideoId(videoInput.value);
 
-    if (!id) return showMessage('That doesn’t look like a YouTube URL or video ID.');
+    if (!id) {
+        return showMessage('That doesn’t look like a YouTube URL or video ID.');
+    }
+
     history.replaceState(null, '', `?v=${id}&source=${sourceSelect.value}`);
     void load(id, sourceSelect.value);
 });
@@ -244,7 +273,10 @@ function row(dt: string, dd: string, cls = ''): string {
 }
 
 setInterval(() => {
-    if (!session) return;
+    if (!session) {
+        return;
+    }
+
     const stats = player.getStats();
     const v     = player.getVariantTracks().find((t: any) => t.active);
     let ahead   = 0;
@@ -256,6 +288,7 @@ setInterval(() => {
     }
 
     const stallText = `${session.stalls} (${(session.stallMs / 1000).toFixed(1)}s total)`;
+
     playbackDl.innerHTML =
         row('video', session.videoId) +
         row('served by', session.servedBy ?? '…') +
@@ -276,13 +309,16 @@ setInterval(() => {
 }, 1000);
 
 let serverVisible = false;
+
 toggleServer.addEventListener('click', () => {
     serverVisible = !serverVisible;
     serverPre.hidden = !serverVisible;
     toggleServer.textContent = serverVisible ? 'hide' : 'show';
 });
 setInterval(async () => {
-    if (!serverVisible) return;
+    if (!serverVisible) {
+        return;
+    }
 
     try {
         serverPre.textContent = JSON.stringify(await (await fetch('api/v0/status')).json(), null, 2);
@@ -295,11 +331,15 @@ setInterval(async () => {
 
 const params = new URLSearchParams(location.search);
 
-if (params.get('source')) sourceSelect.value = params.get('source')!;
+if (params.get('source')) {
+    sourceSelect.value = params.get('source')!;
+}
 
 if (params.get('v')) {
     videoInput.value = params.get('v')!;
     const id = parseVideoId(videoInput.value);
 
-    if (id) void load(id, sourceSelect.value);
+    if (id) {
+        void load(id, sourceSelect.value);
+    }
 }

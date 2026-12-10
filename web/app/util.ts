@@ -16,8 +16,10 @@ export function useAsync<T>(
 ): { data?: T; error?: Error; loading: boolean; reload: () => void } {
     const [state, setState] = useState<{ data?: T; error?: Error; loading: boolean }>({ loading: true });
     const [tick, setTick]   = useState(0);
+
     useEffect(() => {
         const ctl = new AbortController();
+
         setState((s) => ({ data: s.data, loading: true }));
         fn(ctl.signal).then(
             (data) => !ctl.signal.aborted && setState({ data, loading: false }),
@@ -68,6 +70,7 @@ export function fromYouTubeUrl(input: string): string | null {
     if (/^[A-Za-z0-9_-]{11}$/.test(s) && (/[0-9_-]/.test(s) || (/[A-Z]/.test(s) && /[a-z]/.test(s)))) {
         return `/watch?v=${s}`;
     }
+
     let url: URL;
 
     try {
@@ -76,7 +79,10 @@ export function fromYouTubeUrl(input: string): string | null {
         return null;
     }
 
-    if (!/(^|\.)youtube\.com$|(^|\.)youtu\.be$|(^|\.)youtube-nocookie\.com$/.test(url.hostname)) return null;
+    if (!/(^|\.)youtube\.com$|(^|\.)youtu\.be$|(^|\.)youtube-nocookie\.com$/.test(url.hostname)) {
+        return null;
+    }
+
     const t = url.searchParams.get('t');
     const v =
         url.searchParams.get('v') ??
@@ -84,10 +90,16 @@ export function fromYouTubeUrl(input: string): string | null {
             ? url.pathname.slice(1, 12)
             : /\/(?:shorts|live|embed)\/([\w-]{11})/.exec(url.pathname)?.[1]);
 
-    if (v) return `/watch?v=${v}${t ? `&t=${encodeURIComponent(t)}` : ''}`;
+    if (v) {
+        return `/watch?v=${v}${t ? `&t=${encodeURIComponent(t)}` : ''}`;
+    }
+
     const list = url.searchParams.get('list');
 
-    if (list) return `/playlist?list=${list}`;
+    if (list) {
+        return `/playlist?list=${list}`;
+    }
+
     const ch = /^\/(channel\/UC[\w-]{22}|@[^/]+)/.exec(url.pathname);
 
     return ch ? `/channel/${ch[1]!.replace(/^channel\//, '')}` : null;
@@ -101,12 +113,19 @@ export function fromYouTubeUrl(input: string): string | null {
  * @return {number | undefined}
  */
 export function parseStartTime(t: string | undefined): number | undefined {
-    if (!t) return undefined;
+    if (!t) {
+        return undefined;
+    }
 
-    if (/^\d+$/.test(t)) return Number(t);
+    if (/^\d+$/.test(t)) {
+        return Number(t);
+    }
+
     const m = /^(?:(\d+)h)?(?:(\d+)m)?(?:(\d+)s)?$/.exec(t);
 
-    if (m && (m[1] || m[2] || m[3])) return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
+    if (m && (m[1] || m[2] || m[3])) {
+        return Number(m[1] ?? 0) * 3600 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0);
+    }
 
     return undefined;
 }
@@ -123,20 +142,28 @@ export function linkParts(text: string): Array<{ text: string; href?: string; se
     let last = 0;
 
     for (const m of text.matchAll(/https?:\/\/[^\s<>"]+|\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b/g)) {
-        if (m.index! > last) out.push({ text: text.slice(last, m.index) });
+        if (m.index! > last) {
+            out.push({ text: text.slice(last, m.index) });
+        }
+
         const tok = m[0];
 
         if (tok.startsWith('http')) {
             const internal = fromYouTubeUrl(tok);
+
             out.push({ text: tok, href: internal ?? tok });
         } else {
             const secs = tok.split(':').reduce((a, p) => a * 60 + Number(p), 0);
+
             out.push({ text: tok, seek: secs });
         }
+
         last = m.index! + tok.length;
     }
 
-    if (last < text.length) out.push({ text: text.slice(last) });
+    if (last < text.length) {
+        out.push({ text: text.slice(last) });
+    }
 
     return out;
 }

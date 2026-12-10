@@ -222,6 +222,7 @@ export function backupBeforeUpgrade(db: Database, file: string, schema: number):
             `(${err instanceof Error ? err.message : String(err)}). Free some space in ${dir} and start again.`,
         );
     }
+
     log.info('copied the database before upgrading it', { to: target, schema, upgradingTo: MIGRATIONS.length });
     const prefix = `${path.basename(file, '.db')}-schema`;
     const old = fs
@@ -246,8 +247,12 @@ export function backupBeforeUpgrade(db: Database, file: string, schema: number):
  * @return {Database}
  */
 export function openDatabase(file: string): Database {
-    if (file !== ':memory:') fs.mkdirSync(path.dirname(file), { recursive: true });
+    if (file !== ':memory:') {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+    }
+
     const db = new Database(file, { strict: true, create: true });
+
     db.run('PRAGMA journal_mode = WAL');
     db.run('PRAGMA foreign_keys = ON');
     db.run('PRAGMA busy_timeout = 5000');
@@ -283,7 +288,9 @@ function migrate(db: Database, file: string): void {
 
     // An upgrade changes the database for good: copy it first, so going back to the old binary
     // is only a matter of restoring the copy.
-    if (current > 0 && current < MIGRATIONS.length && file !== ':memory:') backupBeforeUpgrade(db, file, current);
+    if (current > 0 && current < MIGRATIONS.length && file !== ':memory:') {
+        backupBeforeUpgrade(db, file, current);
+    }
 
     for (let i = current; i < MIGRATIONS.length; i++) {
         db.transaction(() => {

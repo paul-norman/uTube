@@ -203,7 +203,9 @@ export function builtInDefaults(): Record<string, SettingValue> {
 export function validateSetting(key: string, value: unknown): string | null {
     const def = SETTINGS_BY_KEY.get(key);
 
-    if (!def) return `unknown setting: ${key}`;
+    if (!def) {
+        return `unknown setting: ${key}`;
+    }
 
     switch (def.type) {
         case 'boolean':

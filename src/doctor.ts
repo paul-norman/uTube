@@ -29,6 +29,7 @@ export async function doctor(config: Config): Promise<number> {
             async () => {
                 fs.mkdirSync(config.dataDir, { recursive: true });
                 const probe = path.join(config.dataDir, `.doctor-${process.pid}`);
+
                 fs.writeFileSync(probe, 'ok');
                 fs.rmSync(probe);
 
@@ -41,6 +42,7 @@ export async function doctor(config: Config): Promise<number> {
                 const db    = openDatabase(path.join(config.dataDir, 'utube.db'));
                 const v     = (db.query('PRAGMA user_version').get() as { user_version: number }).user_version;
                 const users = (db.query('SELECT count(*) AS n FROM users').get() as { n: number }).n;
+
                 db.close();
 
                 return `schema ${v}, ${users} account(s)`;
@@ -54,7 +56,9 @@ export async function doctor(config: Config): Promise<number> {
                 try {
                     const r = await evaluate('return [1, 2, 3].map((x) => x * 2).join("")');
 
-                    if (r !== '246') throw new Error(`answered ${String(r)}`);
+                    if (r !== '246') {
+                        throw new Error(`answered ${String(r)}`);
+                    }
 
                     return 'yes';
                 } finally {
@@ -70,7 +74,9 @@ export async function doctor(config: Config): Promise<number> {
                     signal: AbortSignal.timeout(10_000),
                 });
 
-                if (res.status !== 204) throw new Error(`answered ${res.status}`);
+                if (res.status !== 204) {
+                    throw new Error(`answered ${res.status}`);
+                }
 
                 return 'yes';
             },
@@ -85,7 +91,9 @@ export async function doctor(config: Config): Promise<number> {
                     fetch:                    ytFetch,
                 });
 
-                if (!yt.session.context.client.visitorData) throw new Error('no visitor data');
+                if (!yt.session.context.client.visitorData) {
+                    throw new Error('no visitor data');
+                }
 
                 return 'yes';
             },
@@ -105,12 +113,15 @@ export async function doctor(config: Config): Promise<number> {
             },
         ]);
     }
+
     // UTUBE_DOCTOR_OFFLINE=1: only the checks that need no network (the tests use it).
     const offline = process.env.UTUBE_DOCTOR_OFFLINE === '1';
     let failed    = 0;
 
     for (const [name, check] of checks) {
-        if (offline && /YouTube/.test(name) && !/worker/.test(name)) continue;
+        if (offline && /YouTube/.test(name) && !/worker/.test(name)) {
+            continue;
+        }
 
         try {
             console.log(`  ok    ${name}: ${await check()}`);

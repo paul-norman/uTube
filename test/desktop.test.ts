@@ -34,6 +34,7 @@ describe('desktop mode', () => {
 
     test('keeps its data under Local AppData, or beside the exe when a data folder is there', () => {
         const env = { LOCALAPPDATA: 'C:\\Users\\someone\\AppData\\Local' };
+
         expect(desktopDataDir(EXE, env, () => false)).toBe('C:\\Users\\someone\\AppData\\Local\\uTube');
         expect(desktopDataDir(EXE, env, (d) => d === 'C:\\Users\\someone\\Downloads\\data')).toBe(
             'C:\\Users\\someone\\Downloads\\data',
@@ -43,6 +44,7 @@ describe('desktop mode', () => {
     test("passes over a data folder beside the exe on a network share, where its database can't be locked", () => {
         const env = { LOCALAPPDATA: 'C:\\Users\\someone\\AppData\\Local' };
         const exe = '\\\\nas\\share\\utube.exe';
+
         expect(desktopDataDir(exe, env, () => true)).toBe('C:\\Users\\someone\\AppData\\Local\\uTube');
     });
 
@@ -96,6 +98,7 @@ describe('server settings', () => {
             mac:     '00:00:00:00:00:00',
             cidr:    null,
         });
+
         expect(
             lanAddresses({
                 lo:   [nic('127.0.0.1', true)],

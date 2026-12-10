@@ -27,13 +27,21 @@ const SAFE_PATH       = /^\/[\w\-./=~,]+$/;
  * @return {string}
  */
 function contentType(bytes: Uint8Array): string {
-    if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
+    if (bytes[0] === 0xff && bytes[1] === 0xd8) {
+        return 'image/jpeg';
+    }
 
-    if (bytes[0] === 0x89 && bytes[1] === 0x50) return 'image/png';
+    if (bytes[0] === 0x89 && bytes[1] === 0x50) {
+        return 'image/png';
+    }
 
-    if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[8] === 0x57) return 'image/webp';
+    if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[8] === 0x57) {
+        return 'image/webp';
+    }
 
-    if (bytes[0] === 0x47 && bytes[1] === 0x49) return 'image/gif';
+    if (bytes[0] === 0x47 && bytes[1] === 0x49) {
+        return 'image/gif';
+    }
 
     return 'application/octet-stream';
 }
@@ -62,7 +70,10 @@ export class ImageProxy {
     async get(host: ImageHost, pathAndQuery: string): Promise<{ bytes: Uint8Array; type: string } | null> {
         const [p, q = ''] = pathAndQuery.split('?', 2) as [string, string?];
 
-        if (!(host in HOSTS) || !SAFE_PATH.test(p) || p.includes('..') || q.length > 300) return null;
+        if (!(host in HOSTS) || !SAFE_PATH.test(p) || p.includes('..') || q.length > 300) {
+            return null;
+        }
+
         const url  = `${HOSTS[host]}${p}${q ? `?${q}` : ''}`;
         const key  = new Bun.CryptoHasher('sha256').update(url).digest('hex');
         const file = path.join(this.dir, key.slice(0, 2), key);
@@ -78,15 +89,24 @@ export class ImageProxy {
                 return { bytes, type: contentType(bytes) };
             }
         }
+
         const bytes = await this.flight.run(key, async () => {
             const res = await ytFetch(url, { redirect: 'follow' });
 
-            if (res.status === 404) return null;
+            if (res.status === 404) {
+                return null;
+            }
 
-            if (!res.ok) throw new Error(`image fetch failed: ${res.status}`);
+            if (!res.ok) {
+                throw new Error(`image fetch failed: ${res.status}`);
+            }
+
             const buf = new Uint8Array(await res.arrayBuffer());
 
-            if (buf.byteLength > MAX_IMAGE_BYTES) throw new Error('image too large');
+            if (buf.byteLength > MAX_IMAGE_BYTES) {
+                throw new Error('image too large');
+            }
+
             fs.mkdirSync(path.dirname(file), { recursive: true });
             await Bun.write(file, buf);
 
@@ -116,15 +136,22 @@ export class ImageProxy {
 
             return { bytes, type: contentType(bytes) };
         }
+
         const bytes = await this.flight
             .run(key, async () => {
                 // Plain "uTube": HTTP headers are ASCII only.
                 const res = await fetch(url, { headers: { 'user-agent': 'uTube' }, signal: AbortSignal.timeout(8000) });
 
-                if (res.status !== 200) return null; // 204: not generated yet
+                if (res.status !== 200) {
+                    return null;
+                } // 204: not generated yet
+
                 const buf = new Uint8Array(await res.arrayBuffer());
 
-                if (!buf.byteLength || buf.byteLength > MAX_IMAGE_BYTES) return null;
+                if (!buf.byteLength || buf.byteLength > MAX_IMAGE_BYTES) {
+                    return null;
+                }
+
                 fs.mkdirSync(path.dirname(file), { recursive: true });
                 await Bun.write(file, buf);
 
@@ -132,7 +159,9 @@ export class ImageProxy {
             })
             .catch(() => null);
 
-        if (bytes) return { bytes, type: contentType(bytes) };
+        if (bytes) {
+            return { bytes, type: contentType(bytes) };
+        }
 
         return this.get('ytimg', `/vi/${videoId}/mqdefault.jpg`);
     }
@@ -151,6 +180,7 @@ export class ImageProxy {
             for (const name of fs.readdirSync(d)) {
                 const file = path.join(d, name);
                 const st   = fs.statSync(file);
+
                 entries.push({ file, size: st.size, mtime: st.mtimeMs });
             }
         }
@@ -159,12 +189,17 @@ export class ImageProxy {
         let removed = 0;
 
         for (const e of entries.sort((a, b) => a.mtime - b.mtime)) {
-            if (Date.now() - e.mtime < MAX_AGE_MS && total <= MAX_CACHE_BYTES) break;
+            if (Date.now() - e.mtime < MAX_AGE_MS && total <= MAX_CACHE_BYTES) {
+                break;
+            }
+
             fs.rmSync(e.file, { force: true });
             total -= e.size;
             removed++;
         }
 
-        if (removed) log.info('pruned image cache', { removed, mb: Math.round(total / 1048576) });
+        if (removed) {
+            log.info('pruned image cache', { removed, mb: Math.round(total / 1048576) });
+        }
     }
 }

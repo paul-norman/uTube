@@ -20,7 +20,9 @@ if (!manifest.ok) {
     console.log(`manifest: HTTP ${manifest.status} ${await manifest.text()}`);
     process.exit(1);
 }
+
 const mpd = await manifest.text();
+
 console.log(
     `manifest: ok after ${since()} (source ${manifest.headers.get('x-utube-source')}, client ` +
     `${manifest.headers.get('x-utube-client')})`,
@@ -39,13 +41,20 @@ const picked = ['video', 'audio'].map((k) => kinds.find((x) => x.kind === k)).fi
 for (const { kind, ids } of picked) {
     const best = reps.filter((r) => ids.includes(r.id)).sort((a, b) => b.bandwidth - a.bandwidth)[0];
 
-    if (!best) continue;
+    if (!best) {
+        continue;
+    }
+
     const url   = new URL(best.url, `${base}/api/v0/manifest/${videoId}`).href;
     const res   = await fetch(url, { headers: { range: 'bytes=0-2097151' } });
     const bytes = res.ok ? (await res.arrayBuffer()).byteLength : 0;
 
-    if (!res.ok) failed = true;
+    if (!res.ok) {
+        failed = true;
+    }
+
     const detail = res.ok ? '' : ` (${await res.text()})`;
+
     console.log(`${kind} ${best.id}: HTTP ${res.status}, ${bytes} bytes, after ${since()}${detail}`);
 }
 
@@ -55,6 +64,10 @@ const statusRes = await fetch(`${base}/api/v0/status`, {
     headers: session ? { cookie: `utube_session=${session}` } : {},
 });
 
-if (statusRes.ok) console.log('minter:', JSON.stringify(((await statusRes.json()) as { minter?: unknown }).minter));
-else console.log(`minter: not shown (status needs an admin; set UTUBE_SESSION) — HTTP ${statusRes.status}`);
+if (statusRes.ok) {
+    console.log('minter:', JSON.stringify(((await statusRes.json()) as { minter?: unknown }).minter));
+} else {
+    console.log(`minter: not shown (status needs an admin; set UTUBE_SESSION) — HTTP ${statusRes.status}`);
+}
+
 process.exit(failed ? 1 : 0);

@@ -33,17 +33,24 @@ export function createLibraryRoutes(store: AccountStore, library: LibraryStore):
     const idParam = (c: AppContext) => {
         const raw = c.req.param('id');
 
-        if (raw === 'watch-later') return library.watchLater(ctx(c).userId);
+        if (raw === 'watch-later') {
+            return library.watchLater(ctx(c).userId);
+        }
+
         const id = Number(raw);
 
-        if (!Number.isInteger(id) || id <= 0) throw new StreamError('invalid playlist id', 400, true);
+        if (!Number.isInteger(id) || id <= 0) {
+            throw new StreamError('invalid playlist id', 400, true);
+        }
 
         return id;
     };
     const videoParam = (c: AppContext) => {
         const id = c.req.param('videoId') ?? '';
 
-        if (!VIDEO_ID.test(id)) throw new StreamError('invalid video id', 400, true);
+        if (!VIDEO_ID.test(id)) {
+            throw new StreamError('invalid video id', 400, true);
+        }
 
         return id;
     };
@@ -65,6 +72,7 @@ export function createLibraryRoutes(store: AccountStore, library: LibraryStore):
 
     api.get('/me/playlists', (c) => {
         const { userId } = ctx(c);
+
         library.watchLater(userId); // always listed, even when empty
 
         return c.json(
@@ -106,6 +114,7 @@ export function createLibraryRoutes(store: AccountStore, library: LibraryStore):
                 'noVideoIds',
             );
         }
+
         const name =
             String(b.name ?? '')
                 .replace(/(-videos)?\.csv$/i, '')
@@ -151,6 +160,7 @@ export function createLibraryRoutes(store: AccountStore, library: LibraryStore):
 
     api.delete('/me/playlists/:id', (c) => {
         const { userId } = ctx(c);
+
         library.remove(userId, idParam(c));
 
         return c.body(null, 204);
@@ -160,6 +170,7 @@ export function createLibraryRoutes(store: AccountStore, library: LibraryStore):
     api.put('/me/playlists/:id/items/:videoId', async (c) => {
         const { userId } = ctx(c);
         const b          = await body(c);
+
         library.add(userId, idParam(c), {
             videoId:     videoParam(c),
             title:       b.title,
@@ -175,6 +186,7 @@ export function createLibraryRoutes(store: AccountStore, library: LibraryStore):
     api.patch('/me/playlists/:id/items/:videoId', async (c) => {
         const { userId } = ctx(c);
         const b          = await body(c);
+
         library.move(userId, idParam(c), videoParam(c), typeof b.before === 'string' ? b.before : undefined);
 
         return c.body(null, 204);
@@ -182,6 +194,7 @@ export function createLibraryRoutes(store: AccountStore, library: LibraryStore):
 
     api.delete('/me/playlists/:id/items/:videoId', (c) => {
         const { userId } = ctx(c);
+
         library.removeItem(userId, idParam(c), videoParam(c));
 
         return c.body(null, 204);

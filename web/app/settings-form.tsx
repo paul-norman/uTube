@@ -80,16 +80,24 @@ function youtubeName(type: 'language' | 'region', code: string): string {
  * @return {string}
  */
 const optionLabel = (key: string, o: string): string => {
-    if (key === 'playback.quality' && /^\d+$/.test(o)) return t('option.quality', { height: o });
+    if (key === 'playback.quality' && /^\d+$/.test(o)) {
+        return t('option.quality', { height: o });
+    }
 
-    if (key === 'appearance.language') return LANGUAGES_BY_CODE.get(o)?.name ?? t('option.language.auto');
+    if (key === 'appearance.language') {
+        return LANGUAGES_BY_CODE.get(o)?.name ?? t('option.language.auto');
+    }
+
     const youtube = YOUTUBE_CHOICES[key];
 
     if (youtube) {
-        if (o !== 'auto') return youtubeName(youtube, o);
+        if (o !== 'auto') {
+            return youtubeName(youtube, o);
+        }
 
         return youtube === 'language' ? t('option.youtubeLanguage.auto') : t('option.youtubeRegion.auto');
     }
+
     const msg = `option.${o}`;
 
     return hasMessage(msg) ? t(msg) : o;
@@ -106,7 +114,10 @@ const optionLabel = (key: string, o: string): string => {
 const optionsOf = (def: SettingDef): readonly string[] => {
     const options = def.options ?? [];
 
-    if (!YOUTUBE_CHOICES[def.key]) return options;
+    if (!YOUTUBE_CHOICES[def.key]) {
+        return options;
+    }
+
     const names = new Map(options.map((o) => [o, optionLabel(def.key, o)]));
 
     return [...options].sort((a, b) =>
@@ -157,6 +168,7 @@ export function SettingField({ def, state, onChange, onClear }: SettingFieldProp
     } else if (def.type === 'enum') {
         // SponsorBlock categories carry their seek-bar colour, so the two can be matched up.
         const colour = def.key.startsWith('sponsorblock.') ? SB_COLOURS[def.key.slice(13)] : undefined;
+
         input = (
             <select
                 class={colour ? 'sb-colour' : undefined}
@@ -175,8 +187,10 @@ export function SettingField({ def, state, onChange, onClear }: SettingFieldProp
     } else {
         const onInput = (e: Event) => {
             const t = (e.target as HTMLInputElement).value;
+
             onChange(def.type === 'number' ? Number(t) : t);
         };
+
         input =
             def.type === 'number' ? (
                 <input
@@ -247,6 +261,7 @@ export function SettingsGroups({ schema, render, nav = false }: SettingsGroupsPr
 
     for (const def of schema) {
         const g = def.key.split('.')[0]!;
+
         groups.set(g, [...(groups.get(g) ?? []), def]);
     }
 
@@ -256,7 +271,10 @@ export function SettingsGroups({ schema, render, nav = false }: SettingsGroupsPr
     const [current, setCurrent] = useState<string | undefined>(shown[0]?.[0]);
 
     useEffect(() => {
-        if (!nav) return;
+        if (!nav) {
+            return;
+        }
+
         let frame = 0;
         const onScroll = () => {
             cancelAnimationFrame(frame);
@@ -269,12 +287,15 @@ export function SettingsGroups({ schema, render, nav = false }: SettingsGroupsPr
                 for (const [g] of shown) {
                     const el = document.getElementById(`settings-${g}`);
 
-                    if (el && el.getBoundingClientRect().top <= 120) cur = g;
+                    if (el && el.getBoundingClientRect().top <= 120) {
+                        cur = g;
+                    }
                 }
 
                 setCurrent(atBottom ? shown.at(-1)?.[0] : cur);
             });
         };
+
         onScroll();
         window.addEventListener('scroll', onScroll, { passive: true });
 
@@ -288,7 +309,9 @@ export function SettingsGroups({ schema, render, nav = false }: SettingsGroupsPr
         </section>
     ));
 
-    if (!nav) return <>{sections}</>;
+    if (!nav) {
+        return <>{sections}</>;
+    }
 
     return (
         <div class="settings-layout">

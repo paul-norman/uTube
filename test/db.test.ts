@@ -22,6 +22,7 @@ test('an upgrade copies the database first; a new database is not copied', () =>
         const file   = path.join(dir, 'utube.db');
         let db       = openDatabase(file);
         const latest = version(db);
+
         expect(fs.existsSync(path.join(dir, 'backups'))).toBe(false);
         // Pretend it was made by the release before the last migration (which turned "show.comments" from on / off
         // into expanded / collapsed / hidden).
@@ -45,9 +46,11 @@ test('an upgrade copies the database first; a new database is not copied', () =>
         });
         db.close();
         const copies = fs.readdirSync(path.join(dir, 'backups'));
+
         expect(copies).toHaveLength(1);
         expect(copies[0]).toMatch(new RegExp(`^utube-schema${latest - 1}-\\d{8}-\\d{6}\\.db$`));
         const copy = new Database(path.join(dir, 'backups', copies[0]!), { readonly: true });
+
         expect(version(copy)).toBe(latest - 1);
         expect(copy.query("SELECT username FROM users WHERE username = 'kept'").get()).toEqual({ username: 'kept' });
         copy.close();
