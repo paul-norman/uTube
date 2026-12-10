@@ -7,6 +7,7 @@
 //                   "Dockerised Chrome API", /youtube/minters routes). Its attestations pass.
 import { getYouTubeProxy } from '../net.ts';
 import { MINTER_WORKER }   from '../workers.ts';
+
 import type { WorkerRequest, WorkerResponse } from './worker.ts';
 
 /** A minter that is ready: the visitor data its tokens are bound to, how long it lasts, and how to mint and close. */
@@ -120,6 +121,7 @@ export class WorkerBackend implements MinterBackend {
             worker.postMessage({ type: 'init', proxy: getYouTubeProxy() } satisfies WorkerRequest);
         }).catch((err) => {
             close(); // e.g. the manager's timeout: don't leave the worker running
+
             throw err;
         });
     }

@@ -178,7 +178,7 @@ describe('pickUrls (plain source)', () => {
 describe('StreamService.playerInfo', () => {
     test('still has the details after the short-lived response cache expires, while the URLs are cached', async () => {
         const { StreamService } = await import('../src/streams/service.ts');
-        const os = await import('node:os');
+        const os                = await import('node:os');
         const svc = new StreamService({
             sessions: {} as never,
             minters:  {} as never,

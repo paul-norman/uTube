@@ -12,7 +12,9 @@ import { StreamError }        from '../streams/types.ts';
 import { Limiter }            from '../util/limiter.ts';
 import { SingleFlight }       from '../util/singleflight.ts';
 import { TtlCache }           from '../util/ttl-cache.ts';
+
 import { avatarOf, collectItems, proxyImage, text, type ChannelRef, type Item } from './normalize.ts';
+
 import type { YouTubeLocale, YouTubeSessions } from './sessions.ts';
 
 const log = logger('content');

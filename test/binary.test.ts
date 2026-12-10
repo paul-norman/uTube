@@ -1,10 +1,11 @@
 // The compiled binary is not the same as running from source: its workers once couldn't start
 // (wrong paths inside the binary), which broke SABR and YouTube's signature code only there.
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import fs                                    from 'node:fs';
-import os                                    from 'node:os';
-import path                                  from 'node:path';
-import { compile }                           from '../scripts/compile.ts';
+
+import fs          from 'node:fs';
+import os          from 'node:os';
+import path        from 'node:path';
+import { compile } from '../scripts/compile.ts';
 
 const windows = process.platform === 'win32';
 let dir       = '';

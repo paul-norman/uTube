@@ -273,7 +273,9 @@ async function sabrPlayerRequest(
     }
 
     const pr: any = await new YTNodes.NavigationEndpoint({ watchEndpoint: { videoId } }).call(yt.actions, extra);
+
     const rawUrl: string | undefined = pr.streaming_data?.server_abr_streaming_url;
+
     const url = rawUrl ? await yt.session.player!.decipher(rawUrl) : undefined;
     const ustreamer: string | undefined =
         pr.player_config?.media_common_config?.media_ustreamer_request_config?.video_playback_ustreamer_config;
@@ -389,6 +391,7 @@ export class SabrVideo {
 
         if (!url || !ustreamer) {
             stats.sabr.failed++;
+
             throw new StreamError('YouTube returned no SABR streaming data', 502);
         }
 
@@ -398,10 +401,12 @@ export class SabrVideo {
 
         if (!formats.some((f) => f.kind === 'video') || !formats.some((f) => f.kind === 'audio')) {
             stats.sabr.failed++;
+
             throw new StreamError('no usable MP4 formats in the SABR response', 502);
         }
 
         const sabrFormats: SabrFormat[] = raw.map(buildSabrFormat);
+
         const byKey = new Map<string, SabrFormat>();
 
         for (const f of raw) {
@@ -935,6 +940,7 @@ export class SabrVideo {
                 while (!f.stopped && f.frontier > f.allowUntil) {
                     if (Date.now() - f.lastDemand > FETCHER_IDLE_MS) {
                         this.stopFetcher(f, 'idle');
+
                         break;
                     }
 
@@ -962,6 +968,7 @@ export class SabrVideo {
 
                     f.done = true;
                     log.debug('fetcher reached the end', { videoId, key: f.key });
+
                     break;
                 }
 
@@ -1011,6 +1018,7 @@ export class SabrVideo {
 
             if (candidate.length === chunk.byteLength) {
                 match = candidate;
+
                 break;
             }
 

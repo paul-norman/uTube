@@ -4,7 +4,9 @@
 // Network per worker: youtube.com home page, the BotGuard interpreter script, one GenerateIT call.
 import { BotGuardClient }         from 'bgutils-js/botguard';
 import type { WebPoSignalOutput } from 'bgutils-js/shared-types';
+
 import { buildURL, getHeaders, parseLooseJSON, USER_AGENT } from 'bgutils-js/utils';
+
 import { WebPoMinter }           from 'bgutils-js/webpo';
 import { JSDOM, VirtualConsole } from 'jsdom';
 
@@ -118,6 +120,7 @@ async function init(): Promise<void> {
         globalObject: globalThis,
     });
     const signals: WebPoSignalOutput = [];
+
     const snapshot = await botguard.snapshot({ webPoSignalOutput: signals });
 
     const itResponse = await gfetch(buildURL('GenerateIT', true), {

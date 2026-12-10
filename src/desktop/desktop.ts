@@ -225,6 +225,7 @@ export class Tray {
                 case 'ready':
                     this.hwnd = m.hwnd;
                     log.info('tray icon ready');
+
                     break;
                 case 'opened':
                     if (!m.ok) {
@@ -242,13 +243,16 @@ export class Tray {
                     break;
                 case 'quit':
                     onQuit();
+
                     break;
                 case 'error':
                     log.error('the tray icon could not be set up', { step: m.step, code: m.code });
+
                     break;
                 case 'removed':
                     worker.terminate();
                     resolve();
+
                     break;
             }
         };

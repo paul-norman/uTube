@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { Glob }                   from 'bun';
 import { MESSAGES }               from '../src/i18n/catalogs.ts';
+
 import { LANGUAGES, languageOfTag, resolveLocale, viewerLocale } from '../src/i18n/languages.ts';
+
 import { SETTINGS } from '../src/settings/schema.ts';
 import en           from '../web/app/i18n/en.json';
 
@@ -82,6 +84,7 @@ function topLevelArgs(src: string, start: number): string[] {
         if (quote) {
             if (ch === '\\') {
                 current += ch + src[++i];
+
                 continue;
             }
 
@@ -101,6 +104,7 @@ function topLevelArgs(src: string, start: number): string[] {
         } else if (ch === ',' && depth === 0) {
             args.push(current);
             current = '';
+
             continue;
         }
 

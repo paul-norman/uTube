@@ -121,6 +121,7 @@ const streamOf = (b: Uint8Array): ReadableStream<Uint8Array<ArrayBufferLike>> =>
  */
 function topBoxes(b: Uint8Array): Array<{ type: string; at: number; size: number }> {
     const dv = new DataView(b.buffer);
+
     const out: Array<{ type: string; at: number; size: number }> = [];
 
     for (let o = 0; o < b.length; o += dv.getUint32(o)) {

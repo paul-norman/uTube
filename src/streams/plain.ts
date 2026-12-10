@@ -8,7 +8,9 @@ import { TtlCache }             from '../util/ttl-cache.ts';
 import { ytFetch }              from '../net.ts';
 import { stats }                from '../stats.ts';
 import type { YouTubeSessions } from '../youtube/sessions.ts';
+
 import { durationFromFormats, toStreamFormat, toStreamFormats } from './formats.ts';
+
 import { StreamError, type StreamSet } from './types.ts';
 
 const log     = logger('plain');
@@ -97,6 +99,7 @@ export class PlainSource {
                     info = await yt.getBasicInfo(videoId, { client });
                 } catch (err) {
                     refusals.push(`${client}: ${err instanceof Error ? err.message : String(err)}`);
+
                     continue;
                 }
 
@@ -125,6 +128,7 @@ export class PlainSource {
                     }
 
                     refusals.push(`${client}: no usable formats`);
+
                     continue;
                 }
 
@@ -132,6 +136,7 @@ export class PlainSource {
                     walled = true;
                     stats.plain.walls++;
                     refusals.push(`${client}: "not a bot" wall`);
+
                     continue;
                 }
 
@@ -153,6 +158,7 @@ export class PlainSource {
             if (walled && pass === 1) {
                 log.warn('visitor ID walled; trying once with a fresh one', { videoId });
                 await this.sessions.rerollPlain();
+
                 continue;
             }
 
@@ -160,6 +166,7 @@ export class PlainSource {
         }
 
         stats.plain.failed++;
+
         throw new StreamError(`plain clients refused this video: ${refusals.join('; ')}`, 502);
     }
 

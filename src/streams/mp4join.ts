@@ -48,6 +48,7 @@ class Reader {
      */
     async read(n: number): Promise<Uint8Array | null> {
         const parts: Uint8Array[] = [];
+
         let got = 0;
 
         while (got < n) {
@@ -616,6 +617,7 @@ export async function joinMp4(inputs: JoinInput[], { audioOnly = false } = {}): 
         return { body, length };
     } catch (err) {
         await closeAll();
+
         throw err;
     }
 }

@@ -3,6 +3,7 @@
 import { logger }             from '../log.ts';
 import { joinMp4 }            from './mp4join.ts';
 import type { StreamService } from './service.ts';
+
 import { StreamError, type StreamFormat, type StreamSet } from './types.ts';
 
 const log = logger('download');
@@ -98,6 +99,7 @@ const mb = (n: number): string =>
 export function downloadOptions(set: StreamSet): DownloadOption[] {
     const aac  = best(set.formats.filter(isAac));
     const opus = best(set.formats.filter(isOpus));
+
     const out: DownloadOption[] = [];
 
     if (aac) {
@@ -246,6 +248,7 @@ export class Downloads {
                 }
             } catch (err) {
                 await Promise.all(bodies.map((b) => b.cancel().catch(() => {})));
+
                 throw err;
             }
 
@@ -262,6 +265,7 @@ export class Downloads {
             };
         } catch (err) {
             release();
+
             throw err;
         }
     }

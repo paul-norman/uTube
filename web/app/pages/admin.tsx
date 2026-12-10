@@ -531,6 +531,7 @@ function Status(): JSX.Element {
     }
 
     const { playback: p, poTokens: pot, active: a } = data;
+
     const served      = p.plain + p.sabr;
     const share       = (n: number) => (served ? fmtNumber(n / served, { style: 'percent' }) : '–');
     const minterClass = pot.state === 'bad' || pot.state === 'failed' ? 'bad' : pot.state === 'good' ? 'good' : '';

@@ -1,4 +1,4 @@
-import type { Database }           from 'bun:sqlite';
+import type { Database }          from 'bun:sqlite';
 import { describe, expect, test } from 'bun:test';
 import { AccountStore }           from '../src/accounts/store.ts';
 import { openDatabase }           from '../src/db/db.ts';
@@ -24,7 +24,12 @@ interface TestResponse {
 
 /** A tiny test client that keeps its session cookie between calls. */
 interface TestClient {
-    call: (method: string, path: string, body?: unknown, headers?: Record<string, string>) => Promise<TestResponse>;
+    call: (
+        method: string,
+        path: string,
+        body?: unknown,
+        headers?: Record<string, string>,
+    ) => Promise<TestResponse>;
     readonly cookie: string;
 }
 
@@ -138,7 +143,7 @@ function setupApp(desktop?: DesktopControl): TestApp {
 describe('first-run setup', () => {
     test('needs the setup code, works once, and signs the admin in', async () => {
         const { client, setup } = setupApp();
-        const c = client();
+        const c                 = client();
 
         expect((await c.call('GET', '/api/v1/instance')).json.setupRequired).toBe(true);
         expect(
@@ -248,6 +253,7 @@ describe('guests', () => {
 
     test('the admin can turn guests off, and guests cannot save settings', async () => {
         const { adminClient, client } = setupApp();
+
         const admin = await adminClient();
 
         expect((await client().call('PATCH', '/api/v1/me/settings', { 'show.comments': 'expanded' })).status).toBe(403);
@@ -259,6 +265,7 @@ describe('guests', () => {
 
     test('guests never get account-only settings, even if the admin defaults them on', async () => {
         const { adminClient, client } = setupApp();
+
         const admin = await adminClient();
 
         await admin.call('PATCH', '/api/v1/admin/defaults', { 'privacy.history': true });
@@ -326,6 +333,7 @@ describe('settings', () => {
 
     test('users can change their own, but not locked or admin-only settings; bad values are refused', async () => {
         const { adminClient, client } = setupApp();
+
         const admin = await adminClient();
         const member = (await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' }))
             .json;
@@ -377,6 +385,7 @@ describe('settings', () => {
 
     test('downloads: on by default, off and locked for children, refused when off', async () => {
         const { adminClient, client } = setupApp();
+
         const admin = await adminClient();
 
         expect((await admin.call('GET', '/api/v1/me')).json.settings.values['playback.download']).toBe(true);
@@ -403,6 +412,7 @@ describe('settings', () => {
 describe('administration', () => {
     test('non-admins are refused; the last admin cannot be demoted or deleted', async () => {
         const { adminClient, client } = setupApp();
+
         const admin = await adminClient();
 
         await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' });
@@ -419,9 +429,11 @@ describe('administration', () => {
 
     test('disabling an account signs it out', async () => {
         const { adminClient, client } = setupApp();
+
         const admin = await adminClient();
-        const u = (await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' })).json;
-        const sam = client(PUBLIC);
+        const sam   = client(PUBLIC);
+        const body  = { username: 'sam', password: 'sam password' };
+        const u     = (await admin.call('POST', '/api/v1/admin/users', body)).json;
 
         await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
         expect((await sam.call('GET', '/api/v1/me')).status).toBe(200);
@@ -436,8 +448,8 @@ describe('administration', () => {
 describe('device tokens', () => {
     test('work as Bearer tokens until revoked', async () => {
         const { adminClient, app } = setupApp();
-        const admin = await adminClient();
-        const d     = await admin.call('POST', '/api/v1/me/devices', { name: 'Living room TV' });
+        const admin                = await adminClient();
+        const d                    = await admin.call('POST', '/api/v1/me/devices', { name: 'Living room TV' });
 
         expect(d.status).toBe(201);
         const bearer = (ip = PUBLIC) =>
@@ -517,6 +529,7 @@ describe('cross-site protection', () => {
 describe('passwords', () => {
     test('changing your password signs out your other sessions', async () => {
         const { adminClient, client } = setupApp();
+
         const admin = await adminClient();
         const other = client(PUBLIC);
 
@@ -562,6 +575,7 @@ describe('watch history and resume', () => {
 
     test('off by default: nothing is stored; guests are never recorded', async () => {
         const { adminClient, client } = setupApp();
+
         const admin = await adminClient();
 
         expect((await progress(admin, 'ebeNeQFUMa0', 120)).status).toBe(204);
@@ -637,9 +651,11 @@ describe('watch history and resume', () => {
 
     test('an admin lock that switches history off deletes it too', async () => {
         const { adminClient, client } = setupApp();
+
         const admin = await adminClient();
-        const u = (await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' })).json;
-        const sam = client();
+        const sam   = client();
+        const body  = { username: 'sam', password: 'sam password' };
+        const u     = (await admin.call('POST', '/api/v1/admin/users', body)).json;
 
         await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
         await sam.call('PATCH', '/api/v1/me/settings', { 'privacy.history': true });
@@ -679,6 +695,7 @@ describe('trusted proxies', () => {
 describe('status', () => {
     test('admins only, in counts, without video IDs', async () => {
         const { client, adminClient } = setupApp();
+
         const admin = await adminClient();
         const raw   = await admin.call('GET', '/api/v0/status');
 
@@ -729,6 +746,7 @@ describe('status', () => {
             },
         };
         const { adminClient, client } = setupApp(desktop);
+
         const admin = await adminClient();
 
         await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' });

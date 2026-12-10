@@ -25,6 +25,7 @@ const targets = wanted.length ? ALL.filter((t) => wanted.includes(t)) : [...ALL]
 
 if (wanted.length && targets.length !== wanted.length) {
     console.error(`unknown target; choose from: ${ALL.join(', ')}`);
+
     process.exit(2);
 }
 

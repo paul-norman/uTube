@@ -1,9 +1,9 @@
 // Shared state: who is signed in and their settings. Components read these signals and re-render
 // when they change.
-import { computed, signal, type Signal } from '@preact/signals';
-import { resolveLocale }    from '../../src/i18n/languages.ts';
+import { computed, signal, type Signal }   from '@preact/signals';
+import { resolveLocale }                   from '../../src/i18n/languages.ts';
 import { api, type Me, type SettingValue } from './api.ts';
-import { setLanguage } from './i18n.ts';
+import { setLanguage }                     from './i18n.ts';
 
 /** The language the app is drawn in ('' until the first is loaded). */
 let shownLanguage = '';

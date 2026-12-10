@@ -117,6 +117,7 @@ export function json3ToVtt(data: Json3, auto: boolean): string {
 
         if (!auto) {
             cues.push(`${vttTime(l.start)} --> ${vttTime(l.end)}\n${vttText(l.text)}`);
+
             continue;
         }
 

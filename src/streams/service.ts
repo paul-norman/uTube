@@ -9,8 +9,11 @@ import type { MinterManager }   from '../potoken/manager.ts';
 import { stats }                from '../stats.ts';
 import { SingleFlight }         from '../util/singleflight.ts';
 import type { YouTubeSessions } from '../youtube/sessions.ts';
+
 import { fetchUpstreamRange, PlainSource, type PlainSet, type PlayerInfo } from './plain.ts';
+
 import { SabrVideo, type SabrStatus } from './sabr.ts';
+
 import { StreamError, type SourceChoice, type SourceName, type StreamFormat, type StreamSet } from './types.ts';
 
 const log = logger('streams');
@@ -79,6 +82,7 @@ export class StreamService {
             return set;
         } catch (err) {
             stats.manifests.failed++;
+
             throw err;
         }
     }
@@ -429,6 +433,7 @@ export class StreamService {
 
             if (!url || !current || current.lmt !== fmt.lmt) {
                 this.markPlainBroken(videoId, 'format changed upstream');
+
                 throw new StreamError('the format changed upstream; reload the manifest', 409);
             }
 
@@ -449,10 +454,12 @@ export class StreamService {
                     status: res.status,
                     start,
                 });
+
                 continue;
             }
 
             this.markPlainBroken(videoId, `googlevideo HTTP ${res.status}`);
+
             throw new StreamError(`googlevideo answered HTTP ${res.status}; reload to switch to SABR`, 502);
         }
 

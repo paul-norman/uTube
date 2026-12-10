@@ -60,6 +60,7 @@ export function parseSidx(box: Uint8Array, indexRangeEnd: number): IndexEntry[] 
     }
 
     const entries: IndexEntry[] = [];
+
     // Offsets count from the first byte after the sidx box, which ends the index range.
     let offset = indexRangeEnd + 1 + firstOffset;
     let time   = earliest;

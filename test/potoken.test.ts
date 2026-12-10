@@ -1,7 +1,10 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import os                                   from 'node:os';
-import { loadConfig }                       from '../src/config.ts';
+
+import os             from 'node:os';
+import { loadConfig } from '../src/config.ts';
+
 import { MinterGoneError, ServiceBackend, type MinterBackend, type OpenedMinter } from '../src/potoken/backends.ts';
+
 import { MinterManager }               from '../src/potoken/manager.ts';
 import { StreamService }               from '../src/streams/service.ts';
 import { StreamError, type StreamSet } from '../src/streams/types.ts';
@@ -57,8 +60,8 @@ function fakeBackend(itLengths: number[] = []): { backend: MinterBackend; opened
 describe('MinterManager with a backend', () => {
     test('opens one minter, mints with it, and keeps it once YouTube says 1', async () => {
         const { backend, opened } = fakeBackend();
-        const m    = new MinterManager(backend);
-        const info = await m.acquire();
+        const m                   = new MinterManager(backend);
+        const info                = await m.acquire();
 
         expect(info).toEqual({ generation: 1, visitorData: 'visitor-1' });
         expect(opened[0]!.fresh).toBe(false);
@@ -74,6 +77,7 @@ describe('MinterManager with a backend', () => {
 
     test('a first verdict of 3 replaces the minter with a fresh identity', async () => {
         const { backend, opened } = fakeBackend();
+
         const m = new MinterManager(backend);
 
         await m.acquire();
@@ -88,6 +92,7 @@ describe('MinterManager with a backend', () => {
 
     test('a minter the service lost is replaced without counting as a rejection', async () => {
         const { backend, opened } = fakeBackend();
+
         const m = new MinterManager(backend);
 
         await m.acquire();
@@ -103,6 +108,7 @@ describe('MinterManager with a backend', () => {
 
     test('an integrity token of length 92 is dropped at birth', async () => {
         const { backend, opened } = fakeBackend([92]);
+
         const m = new MinterManager(backend);
 
         await expect(m.acquire()).rejects.toThrow(/rejecting the PO tokens/);

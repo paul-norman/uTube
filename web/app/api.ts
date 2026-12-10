@@ -2,7 +2,9 @@
 // imports, erased at build), so the two can't drift apart.
 import type { Locale }                from '../../src/i18n/languages.ts';
 import type { Comment, VideoDetails } from '../../src/youtube/content.ts';
+
 import type { ChannelItem, Item, PlaylistItem, VideoItem } from '../../src/youtube/normalize.ts';
+
 import { hasMessage, t } from './i18n.ts';
 
 export type { ChannelItem, Comment, Item, PlaylistItem, VideoItem };

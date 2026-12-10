@@ -3,7 +3,9 @@ import { useState }       from 'preact/hooks';
 import { useLocation }    from 'preact-iso';
 import { api }            from '../api.ts';
 import { fmtDate, t, tj } from '../i18n.ts';
+
 import { instance, loadInstance, loadMe, me } from '../state.ts';
+
 import { ErrorBox, Spinner } from '../ui.tsx';
 import { useAsync }          from '../util.ts';
 
@@ -109,7 +111,7 @@ export function Login(): JSX.Element {
 export function Setup(): JSX.Element {
     const { route, query } = useLocation();
     // Windows desktop mode opens this page with the code already in the address.
-    const code = query.code ?? '';
+    const code             = query.code ?? '';
     const { error, busy, onSubmit } = useForm(async (f) => {
         await api('/setup', {
             method: 'POST',

@@ -97,11 +97,13 @@ export function loadConfig(argv: string[] = process.argv.slice(2), env: NodeJS.P
 
     if (values.version) {
         console.log(VERSION);
+
         process.exit(0);
     }
 
     if (values.help) {
         console.log(HELP);
+
         process.exit(0);
     }
 

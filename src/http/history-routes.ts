@@ -3,7 +3,9 @@ import { Hono }              from 'hono';
 import type { AccountStore } from '../accounts/store.ts';
 import type { HistoryStore } from '../history/history.ts';
 import { StreamError }       from '../streams/types.ts';
+
 import { requireUser, requireViewer, type AppContext, type AppEnv } from './auth.ts';
+
 import { projectItems, viewerSettings } from './content-routes.ts';
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;

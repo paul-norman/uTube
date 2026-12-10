@@ -18,6 +18,7 @@ const manifest = await fetch(`${base}/api/v0/manifest/${videoId}?source=sabr`);
 
 if (!manifest.ok) {
     console.log(`manifest: HTTP ${manifest.status} ${await manifest.text()}`);
+
     process.exit(1);
 }
 

@@ -4,14 +4,19 @@ import type { JSX, RefObject }         from 'preact';
 import shaka                           from 'shaka-player/dist/shaka-player.ui';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation }                 from 'preact-iso';
+
 import { api, q, type Comment, type Item, type Page, type Segment, type Video, type VideoItem } from '../api.ts';
+
 import { fmtDate, fmtNumber, hasMessage, t }            from '../i18n.ts';
 import { isUser, playerOpen, rememberSetting, setting } from '../state.ts';
+
 import { Avatar, Card, ErrorBox, RichText, SB_COLOURS, Spinner, useWatched } from '../ui.tsx';
+
 import { fmtCount, fmtTime, parseStartTime, useAsync } from '../util.ts';
-import { SaveButton, myPlaylistId }                    from './library.tsx';
-import { DownloadButton }                              from './download.tsx';
-import { Svg }                                         from '../layout.tsx';
+
+import { SaveButton, myPlaylistId } from './library.tsx';
+import { DownloadButton }           from './download.tsx';
+import { Svg }                      from '../layout.tsx';
 
 shaka.polyfill.installAll();
 
@@ -133,6 +138,7 @@ function usePlayer(
         startNextAutomatically = false;
         setError(undefined);
         const cleanups: Array<() => void> = [];
+
         let cancelled = false;
 
         (async () => {
@@ -605,16 +611,20 @@ function useShortcuts(
                 case 'j':
                 case 'J':
                     seekBy(-10);
+
                     break;
                 case 'l':
                 case 'L':
                     seekBy(10);
+
                     break;
                 case 'ArrowLeft':
                     seekBy(-5);
+
                     break;
                 case 'ArrowRight':
                     seekBy(5);
+
                     break;
                 case 'ArrowUp':
                 case 'ArrowDown':
@@ -624,11 +634,13 @@ function useShortcuts(
                         Math.min(1, Math.round((v.volume + (e.key === 'ArrowUp' ? 0.05 : -0.05)) * 100) / 100),
                     );
                     show(t('watch.volume', { n: Math.round(v.volume * 100) }));
+
                     break;
                 case 'm':
                 case 'M':
                     v.muted = !v.muted;
                     show(v.muted ? t('watch.muted') : t('watch.volume', { n: Math.round(v.volume * 100) }));
+
                     break;
                 case 'f':
                 case 'F':
@@ -660,10 +672,12 @@ function useShortcuts(
                     }
 
                     show(on ? t('watch.captionsOff') : tracks.length ? t('watch.captionsOn') : t('watch.noCaptions'));
+
                     break;
                 }
                 case 'Home':
                     v.currentTime = 0;
+
                     break;
                 case 'End':
                     if (Number.isFinite(v.duration)) {
@@ -678,6 +692,7 @@ function useShortcuts(
                     }
 
                     v.currentTime = Math.max(0, v.currentTime + (e.key === '.' ? 1 : -1) / 30);
+
                     break;
                 case '<':
                 case '>': {
@@ -694,6 +709,7 @@ function useShortcuts(
                     }
 
                     show(`${fmtNumber(rate)}×`);
+
                     break;
                 }
                 case 'N':
@@ -702,6 +718,7 @@ function useShortcuts(
                     }
 
                     navRef.current.next();
+
                     break;
                 case 'P':
                     if (!e.shiftKey) {
@@ -709,10 +726,12 @@ function useShortcuts(
                     }
 
                     navRef.current.prev();
+
                     break;
                 default:
                     if (/^[0-9]$/.test(e.key) && Number.isFinite(v.duration)) {
                         v.currentTime = (v.duration * Number(e.key)) / 10;
+
                         break;
                     }
 
@@ -1030,6 +1049,7 @@ interface WatchProps {
 function Watch({ current: c, mini, onSwitch, onExpand, onShrink, onClose }: WatchProps): JSX.Element {
     const { route } = useLocation();
     const id        = c.id;
+
     const { data: video, error, reload } = useAsync(() => api<Video>(`/videos/${id}`), [id]);
 
     useEffect(() => {
@@ -1112,7 +1132,8 @@ interface WatchViewProps {
  */
 function WatchView(props: WatchViewProps): JSX.Element {
     const { video, start, list, loadingNext, mini, onSwitch, onExpand, onShrink, onClose } = props;
-    const { route }               = useLocation();
+
+    const { route }                     = useLocation();
     const [note, setNote]               = useState('');
     const [started, setStarted]         = useState(false);
     const [descOpen, setDescOpen]       = useState(false);
@@ -1204,7 +1225,8 @@ function WatchView(props: WatchViewProps): JSX.Element {
             window.scrollTo(0, 0);
         }
     }, [video.id]);
-    // The picture's shape (width / height): YouTube's, then the video's own once it loads (live streams only have that).
+    // The picture's shape (width / height): YouTube's, then the video's own once it loads (live streams only have
+    // that).
     const [shape, setShape] = useState(video.aspect);
 
     useEffect(() => setShape(video.aspect), [video.id]);

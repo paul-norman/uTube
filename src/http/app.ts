@@ -9,7 +9,9 @@
 import { Hono, type Context }              from 'hono';
 import { bodyLimit }                       from 'hono/body-limit';
 import { AccountError, type AccountStore } from '../accounts/store.ts';
+
 import { csrfMiddleware, requireAdmin, requireViewer, viewerMiddleware, type AppEnv } from './auth.ts';
+
 import { createV1, type SetupState }                       from './v1.ts';
 import { createContentRoutes, filterOf, viewerSettings }   from './content-routes.ts';
 import type { ContentService }                             from '../youtube/content.ts';
@@ -362,8 +364,9 @@ export function createApp({
     /** The admin status page: a summary in counts. */
     app.get('/api/v1/admin/status', (c) => {
         requireAdmin(c);
-        const streams = service.status();
-        const sabr    = streams.sabr;
+        const streams  = service.status();
+        const sabr     = streams.sabr;
+        const fetchers = sabr.reduce((n, v) => n + v.fetchers.filter((f) => f && !f.stopped && !f.done).length, 0);
 
         return c.json({
             version:    VERSION,
@@ -388,11 +391,11 @@ export function createApp({
                 directVideos:       streams.plain.length,
                 directBrokenVideos: streams.plainBroken.length,
                 sabrVideos:         sabr.length,
-                sabrFetchers: sabr.reduce((n, v) => n + v.fetchers.filter((f) => f && !f.stopped && !f.done).length, 0),
-                sabrCacheMB:  +sabr.reduce((n, v) => n + v.files.reduce((m, f) => m + f.heldMB, 0), 0).toFixed(1),
-                liveStreams:  live.status().streams.length,
-                downloads:    downloads.status().running,
-                maxDownloads: downloads.status().max,
+                sabrFetchers:       fetchers,
+                sabrCacheMB:        +sabr.reduce((n, v) => n + v.files.reduce((m, f) => m + f.heldMB, 0), 0).toFixed(1),
+                liveStreams:        live.status().streams.length,
+                downloads:          downloads.status().running,
+                maxDownloads:       downloads.status().max,
             },
             content:       content.status(),
             subscriptions: subs.status(),

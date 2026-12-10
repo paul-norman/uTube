@@ -1,6 +1,7 @@
 // Who is asking: a signed-in user (session cookie or device token), a guest, or nobody allowed.
 import type { Context, MiddlewareHandler }    from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';
+
 import { AccountError, AccountStore, WEB_SESSION_DAYS, type User } from '../accounts/store.ts';
 
 /** The name of the cookie holding a browser's session token. */
@@ -293,7 +294,8 @@ export function csrfMiddleware(): MiddlewareHandler<AppEnv> {
         const origin = c.req.header('origin');
 
         if (origin && origin !== 'null') {
-            const host = forwarded(c, 'x-forwarded-host') ?? new URL(c.req.url).host; // Bun builds the URL from Host
+            // Bun builds the request's URL from its Host header.
+            const host     = forwarded(c, 'x-forwarded-host') ?? new URL(c.req.url).host;
             let originHost = '';
 
             try {

@@ -19,6 +19,7 @@ export type Params = Record<string, string | number>;
 type Message = string | Partial<Record<Intl.LDMLPluralRule, string>>;
 
 let catalog: Record<string, Message> = en;
+
 let tag     = 'en-US';
 let plurals = new Intl.PluralRules(tag);
 let numbers = new Intl.NumberFormat(tag);

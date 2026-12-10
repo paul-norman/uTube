@@ -37,7 +37,7 @@ export function parseServerSettings(input: unknown): Partial<ServerSettings> {
         throw new ServerSettingsError('expected a JSON object');
     }
 
-    const { port, lan } = input as Record<string, unknown>;
+    const { port, lan }                = input as Record<string, unknown>;
     const out: Partial<ServerSettings> = {};
 
     if (port !== undefined) {

@@ -16,6 +16,7 @@ export class RangeSet {
         }
 
         const merged: Array<[number, number]> = [];
+
         let s      = start;
         let e      = end;
         let placed = false;

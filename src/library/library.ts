@@ -11,7 +11,7 @@ export const MAX_PLAYLISTS = 500;
 
 /** The most videos one playlist may hold. */
 export const MAX_ITEMS = 5000;
-const PAGE             = 100;
+const PAGE = 100;
 
 /** The name of every account's built-in playlist. */
 export const WATCH_LATER = 'Watch later';

@@ -283,7 +283,7 @@ function fromLockup(n: Node): Item | null {
     const partsOf = (row: Node) =>
         (row?.metadata_parts ?? []).map((p: Node) => text(p?.text)).filter(Boolean) as string[];
     const overlayBadges: string[] = [];
-    let liveBadge = false;
+    let liveBadge                 = false;
 
     for (const o of n.content_image?.overlays ?? []) {
         for (const b of o?.badges ?? []) {

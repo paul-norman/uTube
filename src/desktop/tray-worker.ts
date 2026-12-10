@@ -4,7 +4,7 @@
 // copy of μTube does to ask for the browser (see desktop.ts).
 //
 // To the main thread: TrayEvent (windows.ts).
-import { CFunction, JSCallback, dlopen, ptr }      from 'bun:ffi';
+import { CFunction, JSCallback, dlopen, ptr }     from 'bun:ffi';
 import { modernControls }                         from './modern.ts';
 import { registerAutostart, registeredAutostart } from './autostart.ts';
 import { TRAY_CLASS, WM_APP_OPEN, WM_APP_REMOVE } from './windows.ts';
@@ -18,24 +18,24 @@ const user32 = dlopen('user32.dll', {
         args:    ['u32', 'ptr', 'ptr', 'u32', 'i32', 'i32', 'i32', 'i32', 'ptr', 'ptr', 'ptr', 'ptr'],
         returns: 'ptr',
     },
-    DefWindowProcW:               { args: ['ptr', 'u32', 'u64', 'i64'], returns: 'i64' },
-    GetMessageW:                  { args: ['ptr', 'ptr', 'u32', 'u32'], returns: 'i32' },
-    TranslateMessage:             { args: ['ptr'], returns: 'i32' },
-    DispatchMessageW:             { args: ['ptr'], returns: 'i64' },
-    PostQuitMessage:              { args: ['i32'], returns: 'void' },
-    DestroyWindow:                { args: ['ptr'], returns: 'i32' },
-    CreatePopupMenu:              { args: [], returns: 'ptr' },
-    AppendMenuW:                  { args: ['ptr', 'u32', 'u64', 'ptr'], returns: 'i32' },
-    TrackPopupMenu:               { args: ['ptr', 'u32', 'i32', 'i32', 'i32', 'ptr', 'ptr'], returns: 'i32' },
-    DestroyMenu:                  { args: ['ptr'], returns: 'i32' },
-    SetForegroundWindow:          { args: ['ptr'], returns: 'i32' },
-    PostMessageW:                 { args: ['ptr', 'u32', 'u64', 'i64'], returns: 'i32' },
-    GetCursorPos:                 { args: ['ptr'], returns: 'i32' },
-    LoadIconW:                    { args: ['ptr', 'ptr'], returns: 'ptr' },
-    LoadImageW:                   { args: ['ptr', 'ptr', 'u32', 'i32', 'i32', 'u32'], returns: 'ptr' },
-    GetSystemMetricsForDpi:       { args: ['i32', 'u32'], returns: 'i32' },
-    GetDpiForSystem:              { args: [], returns: 'u32' },
-    RegisterWindowMessageW:       { args: ['ptr'], returns: 'u32' },
+    DefWindowProcW:         { args: ['ptr', 'u32', 'u64', 'i64'], returns: 'i64' },
+    GetMessageW:            { args: ['ptr', 'ptr', 'u32', 'u32'], returns: 'i32' },
+    TranslateMessage:       { args: ['ptr'], returns: 'i32' },
+    DispatchMessageW:       { args: ['ptr'], returns: 'i64' },
+    PostQuitMessage:        { args: ['i32'], returns: 'void' },
+    DestroyWindow:          { args: ['ptr'], returns: 'i32' },
+    CreatePopupMenu:        { args: [], returns: 'ptr' },
+    AppendMenuW:            { args: ['ptr', 'u32', 'u64', 'ptr'], returns: 'i32' },
+    TrackPopupMenu:         { args: ['ptr', 'u32', 'i32', 'i32', 'i32', 'ptr', 'ptr'], returns: 'i32' },
+    DestroyMenu:            { args: ['ptr'], returns: 'i32' },
+    SetForegroundWindow:    { args: ['ptr'], returns: 'i32' },
+    PostMessageW:           { args: ['ptr', 'u32', 'u64', 'i64'], returns: 'i32' },
+    GetCursorPos:           { args: ['ptr'], returns: 'i32' },
+    LoadIconW:              { args: ['ptr', 'ptr'], returns: 'ptr' },
+    LoadImageW:             { args: ['ptr', 'ptr', 'u32', 'i32', 'i32', 'u32'], returns: 'ptr' },
+    GetSystemMetricsForDpi: { args: ['i32', 'u32'], returns: 'i32' },
+    GetDpiForSystem:        { args: [], returns: 'u32' },
+    RegisterWindowMessageW: { args: ['ptr'], returns: 'u32' },
 });
 const shell32 = dlopen('shell32.dll', {
     Shell_NotifyIconW: { args: ['u32', 'ptr'], returns: 'i32' },
@@ -50,27 +50,27 @@ const kernel32 = dlopen('kernel32.dll', {
 const ole32 = dlopen('ole32.dll', { CoInitializeEx: { args: ['ptr', 'u32'], returns: 'i32' } });
 const U     = user32.symbols;
 
-const WM_DESTROY      = 0x0002;
-const WM_NULL         = 0x0000;
-const WM_LBUTTONUP    = 0x0202;
-const WM_RBUTTONUP    = 0x0205;
-const WM_APP_TRAY     = 0x8001;
-const NIM_ADD         = 0;
-const NIM_DELETE      = 2;
-const NIF_MESSAGE     = 0x1;
-const NIF_ICON        = 0x2;
-const NIF_TIP         = 0x4;
-const TPM_RETURNCMD   = 0x100;
-const TPM_NONOTIFY    = 0x80;
-const TPM_RIGHTBUTTON = 0x2;
-const MF_STRING       = 0x0;
-const MF_SEPARATOR    = 0x800;
-const MF_CHECKED      = 0x8;
-const ID_OPEN         = 1;
-const ID_QUIT         = 2;
-const ID_SETTINGS     = 3;
-const ID_AUTOSTART    = 4;
-const ID_LOGS         = 5;
+const WM_DESTROY          = 0x0002;
+const WM_NULL             = 0x0000;
+const WM_LBUTTONUP        = 0x0202;
+const WM_RBUTTONUP        = 0x0205;
+const WM_APP_TRAY         = 0x8001;
+const NIM_ADD             = 0;
+const NIM_DELETE          = 2;
+const NIF_MESSAGE         = 0x1;
+const NIF_ICON            = 0x2;
+const NIF_TIP             = 0x4;
+const TPM_RETURNCMD       = 0x100;
+const TPM_NONOTIFY        = 0x80;
+const TPM_RIGHTBUTTON     = 0x2;
+const MF_STRING           = 0x0;
+const MF_SEPARATOR        = 0x800;
+const MF_CHECKED          = 0x8;
+const ID_OPEN             = 1;
+const ID_QUIT             = 2;
+const ID_SETTINGS         = 3;
+const ID_AUTOSTART        = 4;
+const ID_LOGS             = 5;
 const NOTIFYICONDATA_SIZE = 976; // NOTIFYICONDATAW on 64-bit Windows
 
 /** Windows' own resource ID for its generic program icon, used when the exe's icon can't be read. */
@@ -149,9 +149,9 @@ function run(init: TrayInit): void {
     // Browsers take links over COM, which needs a single-threaded apartment on the thread that asks: this one.
     ole32.symbols.CoInitializeEx(null, 0x2 | 0x4); // COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE
 
-    const hInstance       = kernel32.symbols.GetModuleHandleW(null);
-    const icon            = trayIcon(init.iconFile);
-    const taskbarCreated  = U.RegisterWindowMessageW(ptr(wide('TaskbarCreated')));
+    const hInstance      = kernel32.symbols.GetModuleHandleW(null);
+    const icon           = trayIcon(init.iconFile);
+    const taskbarCreated = U.RegisterWindowMessageW(ptr(wide('TaskbarCreated')));
     const labels          = {
         open:             wide(init.menu.open),
         settings:         wide(init.menu.settings),
@@ -161,8 +161,8 @@ function run(init: TrayInit): void {
     };
     // The browser starts with this folder as its own: some (LibreWolf, for one) never start from a network path
     // such as \\wsl.localhost\..., which this process may have been started from.
-    const workingDir      = wide(process.env.SystemRoot ?? 'C:\\Windows');
-    let hwnd: unknown     = null;
+    const workingDir  = wide(process.env.SystemRoot ?? 'C:\\Windows');
+    let hwnd: unknown = null;
 
     /** NOTIFYICONDATAW for the icon, with the given fields set. */
     const iconData = (flags: number): Buffer => {

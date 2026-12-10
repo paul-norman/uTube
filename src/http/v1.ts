@@ -2,7 +2,9 @@
 // See docs/api.md.
 import { Hono }            from 'hono';
 import { timingSafeEqual } from 'node:crypto';
+
 import { AccountError, AccountStore, type Role, type Subject, type User } from '../accounts/store.ts';
+
 import { viewerLocale }      from '../i18n/languages.ts';
 import { logger }            from '../log.ts';
 import { schemaJson }        from '../settings/schema.ts';
@@ -180,6 +182,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
 
         if (!sameCode(str(b.setupCode, 'setupCode'), setup.code)) {
             limiter.fail(`setup:${ip}`);
+
             throw new AccountError('wrong setup code (it is in the server log)', 403, 'wrongSetupCode');
         }
 
@@ -215,6 +218,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
         if (!user) {
             limiter.fail(...keys);
             log.info('failed sign-in', { username: username.slice(0, 32) });
+
             throw new AccountError('wrong username or password', 401, 'wrongPassword');
         }
 
@@ -241,7 +245,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
     // ---- the viewer ------------------------------------------------------------------------------
 
     api.get('/me', (c) => {
-        const v = requireViewer(c);
+        const v                = requireViewer(c);
         const subject: Subject = v.kind === 'user' ? { kind: 'user', userId: v.user.id } : { kind: 'guest' };
 
         const settings = store.effectiveSettings(subject);
@@ -292,6 +296,7 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
 
         if (!(await store.checkPassword(v.user.id, str(b.currentPassword, 'currentPassword')))) {
             limiter.fail(`pw:${v.user.id}`);
+
             throw new AccountError('the current password is wrong', 403, 'wrongCurrentPassword');
         }
 

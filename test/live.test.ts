@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
+
 import { audioOnlyMaster, LiveService, rewriteMaster, rewriteMedia } from '../src/streams/live.ts';
 
 const MASTER = `#EXTM3U

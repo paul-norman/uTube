@@ -276,6 +276,7 @@ export class LiveService {
             if (attempt === 1 && (res.status === 403 || res.status === 404 || res.status === 410)) {
                 log.warn('segment refused; refreshing the stream once', { videoId, n, seq, status: res.status });
                 this.streams.delete(videoId);
+
                 continue;
             }
 
@@ -330,10 +331,11 @@ export class LiveService {
 
         return this.streamFlight.run(videoId, async () => {
             const { url, expiresAt } = await this.resolve(videoId, fresh || !!s);
-            const res = await ytFetch(url);
+            const res                = await ytFetch(url);
 
             if (!res.ok) {
                 await res.body?.cancel().catch(() => {});
+
                 throw new StreamError(`YouTube answered HTTP ${res.status} for the live playlist`, 502);
             }
 
@@ -396,6 +398,7 @@ export class LiveService {
 
                 if (attempt === 1 && res.status >= 400 && res.status < 500) {
                     log.warn('live playlist refused; refreshing the stream once', { videoId, n, status: res.status });
+
                     continue;
                 }
 

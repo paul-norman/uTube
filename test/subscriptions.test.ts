@@ -206,6 +206,7 @@ describe('subscription service', () => {
 
     test('imports queue new channels spaced out; the refresher fetches at most 2 per tick', async () => {
         const { db, subs, u1, fetched } = await setup();
+
         const r = subs.importChannels(u1.id, [{ id: A }, { id: B, name: 'BBC' }]);
 
         expect(r).toEqual({ added: 2, alreadySubscribed: 0 });

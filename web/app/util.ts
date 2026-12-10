@@ -139,6 +139,7 @@ export function parseStartTime(t: string | undefined): number | undefined {
  */
 export function linkParts(text: string): Array<{ text: string; href?: string; seek?: number }> {
     const out: Array<{ text: string; href?: string; seek?: number }> = [];
+
     let last = 0;
 
     for (const m of text.matchAll(/https?:\/\/[^\s<>"]+|\b(?:\d{1,2}:)?\d{1,2}:\d{2}\b/g)) {

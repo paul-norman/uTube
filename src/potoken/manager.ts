@@ -10,7 +10,9 @@ import { MINTER_WORKER } from '../workers.ts';
 import { logger }        from '../log.ts';
 import { stats }         from '../stats.ts';
 import { StreamError }   from '../streams/types.ts';
+
 import { MinterGoneError, WorkerBackend, type MinterBackend, type OpenedMinter } from './backends.ts';
+
 import type { WorkerRequest, WorkerResponse } from './worker.ts';
 
 const log = logger('potoken');
@@ -408,6 +410,7 @@ export class MinterManager {
             (opened) => {
                 if (this.stopped || m.state !== 'starting') {
                     opened.close();
+
                     throw new StreamError('the PO token minter was stopped', 503);
                 }
 
@@ -424,6 +427,7 @@ export class MinterManager {
                         rejectionsInARow:     this.consecutiveRejections,
                     });
                     opened.close();
+
                     throw new StreamError(
                         'SABR is unavailable right now: YouTube is rejecting the PO tokens μTube can make',
                         503,

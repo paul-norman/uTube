@@ -1,6 +1,7 @@
 // Accounts, sessions, device tokens, settings and instance configuration, on top of SQLite.
 import type { Database }    from 'bun:sqlite';
 import type { ErrorParams } from '../streams/types.ts';
+
 import { builtInDefaults, SETTINGS, SETTINGS_BY_KEY, validateSetting, type SettingValue } from '../settings/schema.ts';
 
 /** What an account may do: admins manage the instance, members use it, children get the safer content settings. */
@@ -58,9 +59,9 @@ export const CHILD_LOCKS: Readonly<Record<string, SettingValue>> = {
 
 /** How long a browser stays signed in without being used. */
 export const WEB_SESSION_DAYS = 30;
-const DAY                     = 86_400_000;
+const DAY            = 86_400_000;
 /** last_used_at is only written when it is this stale, to spare the disk. */
-const TOUCH_INTERVAL          = 10 * 60_000;
+const TOUCH_INTERVAL = 10 * 60_000;
 
 /**
  * An account problem to show to the user, with the HTTP status that fits it. A `code` names the message for the web
@@ -278,6 +279,7 @@ export class AccountStore {
 
         if (first.id !== user.id) {
             this.db.run('DELETE FROM users WHERE id = ?', [user.id]);
+
             throw new AccountError('setup is already done', 409, 'setupDone');
         }
 
@@ -703,15 +705,17 @@ export class AccountStore {
             subject.kind === 'user'
                 ? this.readMap('SELECT key, value FROM user_settings WHERE user_id = ?', subject.userId)
                 : {};
-        const locks = this.locks(subject);
-        const values: Record<string, SettingValue> = {};
+        const locks                                 = this.locks(subject);
+        const values: Record<string, SettingValue>  = {};
         const sources: EffectiveSettings['sources'] = {};
-        const locked: string[] = [];
+        const locked: string[]                      = [];
 
         for (const def of SETTINGS) {
             const k             = def.key;
             let v: SettingValue = builtIn[k]!;
+
             let src: EffectiveSettings['sources'][string] = 'builtin';
+
             const guestBlocked = subject.kind === 'guest' && def.accountOnly;
 
             if (!guestBlocked && k in defaults) {
@@ -846,6 +850,7 @@ export class AccountStore {
      */
     private readMap(sql: string, ...params: Array<string | number>): Record<string, SettingValue> {
         const rows = this.db.query(sql).all(...params) as Array<{ key: string; value: string }>;
+
         const out: Record<string, SettingValue> = {};
 
         for (const r of rows) {

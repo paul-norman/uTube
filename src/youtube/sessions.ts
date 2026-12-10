@@ -7,7 +7,9 @@
 //  - sabr: a WEB session bound to the current BotGuard minter's visitor data, with the player
 //    script loaded (needed to unscramble the SABR URL's `n` parameter).
 import path from 'node:path';
+
 import { Innertube, Log, UniversalCache } from 'youtubei.js';
+
 import { logger }  from '../log.ts';
 import { ytFetch } from '../net.ts';
 import { stats }   from '../stats.ts';

@@ -148,6 +148,7 @@ export function parseImport(input: string): ImportResult {
         }
 
         const channels: ImportedChannel[] = [];
+
         let any = false;
 
         for (const line of text.split('\n')) {

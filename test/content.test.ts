@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { projectItems }           from '../src/http/content-routes.ts';
 import { builtInDefaults }        from '../src/settings/schema.ts';
+
 import { collectItems, parseDuration, proxyImage } from '../src/youtube/normalize.ts';
 
 // Shapes as youtubei.js 18 parsed them in December 2026.

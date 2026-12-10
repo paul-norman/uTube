@@ -94,8 +94,13 @@ const Icon = {
         />
     ),
     channels: <path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z" />,
-    more:     <path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4z" />,
-    admin:    <path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5z" />,
+    more: (
+        <path
+            d={`M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 6a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 6a2 2 0 1 0 0-4 2 2 0 0 0
+                0 4z`}
+        />
+    ),
+    admin: <path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5z" />,
     // The small player: a screen with a smaller one in its corner.
     miniPlayer: (
         <path
@@ -117,7 +122,7 @@ const Icon = {
             d="M3.5 5h17l-6.75 7.75V19l-3.5 1.75v-8z"
         />
     ),
-    pause:  <path d="M6 5h4v14H6zm8 0h4v14h-4z" />,
+    pause: <path d="M6 5h4v14H6zm8 0h4v14h-4z" />,
 };
 
 /**

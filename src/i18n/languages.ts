@@ -108,6 +108,7 @@ export function acceptedTags(header: string | undefined): string[] {
         .split(',')
         .map((part, i) => {
             const [tag = '', ...params] = part.trim().split(';');
+
             const q = Number(/^\s*q=([\d.]+)/.exec(params.join(';'))?.[1] ?? 1);
 
             return { tag: tag.trim(), q: Number.isFinite(q) ? q : 0, i };

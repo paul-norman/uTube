@@ -5,7 +5,9 @@ import path               from 'node:path';
 import { Innertube, Log } from 'youtubei.js';
 import type { Config }    from './config.ts';
 import { openDatabase }   from './db/db.ts';
+
 import { evaluate, installEvaluator, stopEvaluator } from './js/evaluator.ts';
+
 import { ServiceBackend }       from './potoken/backends.ts';
 import { selfTestMinterWorker } from './potoken/manager.ts';
 import { ytFetch }              from './net.ts';

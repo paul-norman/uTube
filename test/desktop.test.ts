@@ -1,11 +1,11 @@
 // Windows desktop mode: when it starts, and where it keeps its data. The tray itself only runs on Windows.
-import { describe, expect, test }                                     from 'bun:test';
-import fs                                                           from 'node:fs';
-import os                                                           from 'node:os';
-import path                                                         from 'node:path';
+import { describe, expect, test }                                    from 'bun:test';
+import fs                                                            from 'node:fs';
+import os                                                            from 'node:os';
+import path                                                          from 'node:path';
 import { desktopControl, desktopDataDir, isDesktopLaunch, trayMenu } from '../src/desktop/desktop.ts';
 import { lanAddresses, parseServerSettings, readServerSettings }     from '../src/desktop/server-settings.ts';
-import { ServerSettingsError, writeServerSettings }                 from '../src/desktop/server-settings.ts';
+import { ServerSettingsError, writeServerSettings }                  from '../src/desktop/server-settings.ts';
 
 const EXE = 'C:\\Users\\someone\\Downloads\\utube-windows-x64.exe';
 
@@ -109,7 +109,7 @@ describe('server settings', () => {
     });
 
     test('saving restarts μTube once, and only for a new port or network setting', async () => {
-        const dir      = tempDir();
+        const dir                = tempDir();
         const restarts: number[] = [];
         let entry: string | null = null;
 

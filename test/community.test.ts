@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+
 import { cleanTitle, segmentsFor, type RawSegment } from '../src/community/community.ts';
 
 /**

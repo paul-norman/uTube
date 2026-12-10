@@ -1,20 +1,20 @@
-import type { JSX } from 'preact';
-import { render }   from 'preact';
+import type { JSX }                                                    from 'preact';
+import { render }                                                      from 'preact';
 import { ErrorBoundary, LocationProvider, Route, Router, useLocation } from 'preact-iso';
-import { useEffect }             from 'preact/hooks';
-import { Layout }                from './layout.tsx';
-import { Account, Login, Setup } from './pages/account.tsx';
-import { Admin }                 from './pages/admin.tsx';
-import { Channel, Playlist }     from './pages/channel.tsx';
-import { ChannelsPage, HistoryPage, SubscriptionsPage } from './pages/feeds.tsx';
-import { Home, Results }         from './pages/home.tsx';
-import { PlaylistsPage }         from './pages/library.tsx';
-import { Settings }              from './pages/settings.tsx';
-import { WatchHost, WatchRoute } from './pages/watch.tsx';
-import { t }                     from './i18n.ts';
-import { instance, loadInstance, loadMe, me }           from './state.ts';
-import { Spinner }        from './ui.tsx';
-import { fromYouTubeUrl } from './util.ts';
+import { useEffect }                                                   from 'preact/hooks';
+import { Layout }                                                      from './layout.tsx';
+import { Account, Login, Setup }                                       from './pages/account.tsx';
+import { Admin }                                                       from './pages/admin.tsx';
+import { Channel, Playlist }                                           from './pages/channel.tsx';
+import { ChannelsPage, HistoryPage, SubscriptionsPage }                from './pages/feeds.tsx';
+import { Home, Results }                                               from './pages/home.tsx';
+import { PlaylistsPage }                                               from './pages/library.tsx';
+import { Settings }                                                    from './pages/settings.tsx';
+import { WatchHost, WatchRoute }                                       from './pages/watch.tsx';
+import { t }                                                           from './i18n.ts';
+import { instance, loadInstance, loadMe, me }                          from './state.ts';
+import { Spinner }                                                     from './ui.tsx';
+import { fromYouTubeUrl }                                              from './util.ts';
 
 /**
  * /shorts/ID and youtu.be-style paths → the watch page.

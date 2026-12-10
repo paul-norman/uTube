@@ -1,38 +1,57 @@
-import fs                                             from 'node:fs';
-import path                                           from 'node:path';
-import { CATALOGS }                                   from './i18n/catalogs.ts';
-import testPage                                       from '../web/test/index.html';
-import appPage                                        from '../web/app/index.html';
-import faviconPng                                     from '../web/icons/favicon-32.png' with { type: 'file' };
-import icon192                                        from '../web/icons/icon-192.png' with { type: 'file' };
-import icon512                                        from '../web/icons/icon-512.png' with { type: 'file' };
-import iconMaskable                                   from '../web/icons/icon-maskable-512.png' with { type: 'file' };
-// @ts-expect-error: a plain script for the browser, imported as a file (Bun gives its path)
-import serviceWorkerFile                              from '../web/sw.js' with { type: 'file' };
-import { loadConfig, type Config }                   from './config.ts';
-import { AUTOSTART_FLAG, Tray, desktopDataDir, isDesktopLaunch } from './desktop/desktop.ts';
-import { desktopControl, relaunch, showError, signalRunningCopy } from './desktop/desktop.ts';
-import { trayMenu, windowsLanguage }                                from './desktop/desktop.ts';
-import { DEFAULT_SERVER, FALLBACK_PORTS, readServerSettings }      from './desktop/server-settings.ts';
+import fs   from 'node:fs';
+import path from 'node:path';
+
 import { LogLevel as GvLogLevel, Logger as GvLogger } from 'googlevideo/utils';
-import { AccountStore }                               from './accounts/store.ts';
-import { openDatabase, problemStore }                 from './db/db.ts';
-import { createApp }                                  from './http/app.ts';
-import { setTrustedProxies }                          from './http/auth.ts';
-import { installEvaluator, stopEvaluator }            from './js/evaluator.ts';
-import { keepProblemsIn, logger, setConsoleOutput, setLogFile, setLogLevel } from './log.ts';
-import { setYouTubeProxy }                                 from './net.ts';
-import { ServiceBackend, WorkerBackend }                   from './potoken/backends.ts';
-import { MinterManager }                                   from './potoken/manager.ts';
-import { StreamService }                                   from './streams/service.ts';
-import { APP_NAME, VERSION }                               from './version.ts';
-import { CommunityService }                                from './community/community.ts';
-import { SubscriptionService }                             from './subscriptions/service.ts';
-import { HistoryStore }                                    from './history/history.ts';
-import { LibraryStore, TitleFiller }                       from './library/library.ts';
-import { ContentService }                                  from './youtube/content.ts';
-import { ImageProxy }                                      from './youtube/images.ts';
-import { YouTubeSessions }                                 from './youtube/sessions.ts';
+
+import testPage          from '../web/test/index.html';
+import appPage           from '../web/app/index.html';
+import faviconPng        from '../web/icons/favicon-32.png' with { type: 'file' };
+import icon192           from '../web/icons/icon-192.png' with { type: 'file' };
+import icon512           from '../web/icons/icon-512.png' with { type: 'file' };
+import iconMaskable      from '../web/icons/icon-maskable-512.png' with { type: 'file' };
+// @ts-expect-error: a plain script for the browser, imported as a file (Bun gives its path)
+import serviceWorkerFile from '../web/sw.js' with { type: 'file' };
+
+import { AccountStore }                    from './accounts/store.ts';
+import { CommunityService }                from './community/community.ts';
+import { loadConfig, type Config }         from './config.ts';
+import { openDatabase, problemStore }      from './db/db.ts';
+import { HistoryStore }                    from './history/history.ts';
+import { createApp }                       from './http/app.ts';
+import { setTrustedProxies }               from './http/auth.ts';
+import { CATALOGS }                        from './i18n/catalogs.ts';
+import { installEvaluator, stopEvaluator } from './js/evaluator.ts';
+import { LibraryStore, TitleFiller }       from './library/library.ts';
+import { setYouTubeProxy }                 from './net.ts';
+import { ServiceBackend, WorkerBackend }   from './potoken/backends.ts';
+import { MinterManager }                   from './potoken/manager.ts';
+import { StreamService }                   from './streams/service.ts';
+import { SubscriptionService }             from './subscriptions/service.ts';
+import { APP_NAME, VERSION }               from './version.ts';
+import { ContentService }                  from './youtube/content.ts';
+import { ImageProxy }                      from './youtube/images.ts';
+import { YouTubeSessions }                 from './youtube/sessions.ts';
+
+import {
+    AUTOSTART_FLAG,
+    Tray,
+    desktopControl,
+    desktopDataDir,
+    isDesktopLaunch,
+    relaunch,
+    showError,
+    signalRunningCopy,
+    trayMenu,
+    windowsLanguage,
+} from './desktop/desktop.ts';
+import { DEFAULT_SERVER, FALLBACK_PORTS, readServerSettings } from './desktop/server-settings.ts';
+import {
+    keepProblemsIn,
+    logger,
+    setConsoleOutput,
+    setLogFile,
+    setLogLevel,
+} from './log.ts';
 
 const log = logger('main');
 
@@ -103,6 +122,7 @@ if (config.command) {
     const { doctor, healthcheck } = await import('./doctor.ts');
 
     setYouTubeProxy(config.proxy);
+
     process.exit(config.command === 'doctor' ? await doctor(config) : await healthcheck(config));
 }
 
@@ -267,7 +287,7 @@ const DEV = process.env.UTUBE_DEV === '1';
  */
 function serve(port: number): ReturnType<typeof Bun.serve> {
     return Bun.serve({
-        hostname:    config.host,
+        hostname: config.host,
         port,
         idleTimeout: 120, // seconds; range requests can wait up to 45 s for SABR data
         reusePort:   false, // a second copy on the same port must fail, not silently share it
@@ -309,6 +329,7 @@ function serve(port: number): ReturnType<typeof Bun.serve> {
 for (let port = config.port; ; port++) {
     try {
         server = serve(port);
+
         break;
     } catch (err) {
         const inUse = (err as { code?: string }).code === 'EADDRINUSE';
@@ -322,6 +343,7 @@ for (let port = config.port; ; port++) {
         // the admin page).
         if (inUse && DESKTOP && port < Math.min(config.port + FALLBACK_PORTS, 65535)) {
             log.warn(`port ${port} is in use by another program; trying ${port + 1}`);
+
             continue;
         }
 
@@ -361,7 +383,7 @@ function trayLanguage(): string {
 let tray: Tray | undefined;
 
 if (DESKTOP) {
-    const home = `http://localhost:${server.port}/`;
+    const home  = `http://localhost:${server.port}/`;
     // Started by Windows at sign-in: just the icon, without opening the browser (unless there's setup to do).
     const quiet = process.argv.includes(AUTOSTART_FLAG) && !setup.code;
 

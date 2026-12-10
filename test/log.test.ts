@@ -1,9 +1,9 @@
 import { afterAll, describe, expect, test } from 'bun:test';
-import fs             from 'node:fs';
-import os             from 'node:os';
-import path           from 'node:path';
-import { loadConfig } from '../src/config.ts';
-import { openDatabase, problemStore } from '../src/db/db.ts';
+import fs                                   from 'node:fs';
+import os                                   from 'node:os';
+import path                                 from 'node:path';
+import { loadConfig }                       from '../src/config.ts';
+import { openDatabase, problemStore }       from '../src/db/db.ts';
 import {
     closeLogFile,
     keepProblemsIn,

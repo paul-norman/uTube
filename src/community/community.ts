@@ -18,9 +18,9 @@ const RYD          = 'https://returnyoutubedislikeapi.com';
 /** DeArrow's thumbnail service, which the image proxy may fetch from. */
 export const DEARROW_THUMBS = 'https://dearrow-thumb.ajay.app';
 // Plain "uTube" in the user agent: HTTP headers are ASCII only.
-const HEADERS               = { 'user-agent': `uTube/${VERSION}`, accept: 'application/json' };
-const TIMEOUT_MS            = 6000;
-const MIN                   = 60_000;
+const HEADERS    = { 'user-agent': `uTube/${VERSION}`, accept: 'application/json' };
+const TIMEOUT_MS = 6000;
+const MIN        = 60_000;
 
 /** The SponsorBlock categories μTube knows, in the order settings show them. */
 export const SB_CATEGORIES = [

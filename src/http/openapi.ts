@@ -412,8 +412,11 @@ const SCHEMAS = {
         createdAt:   num,
     }),
     UserResponse: S({ user: ref('User') }),
-    Setup: S({ setupCode: str, username: str, password: str, displayName: str }, ['setupCode', 'username', 'password']),
-    Login: S({ username: str, password: str }, ['username', 'password']),
+    Setup: S(
+        { setupCode: str, username: str, password: str, displayName: str },
+        ['setupCode', 'username', 'password'],
+    ),
+    Login:          S({ username: str, password: str }, ['username', 'password']),
     PasswordChange: S({ currentPassword: str, newPassword: str }, ['currentPassword', 'newPassword']),
     DeviceName:     S({ name: str }, ['name']),
     NewUser: S({ username: str, password: str, displayName: str, role: { enum: ['admin', 'member', 'child'] } }, [

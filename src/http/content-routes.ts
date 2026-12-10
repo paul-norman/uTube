@@ -5,7 +5,9 @@ import { Hono }              from 'hono';
 import type { AccountStore } from '../accounts/store.ts';
 import type { SettingValue } from '../settings/schema.ts';
 import { StreamError }       from '../streams/types.ts';
+
 import { segmentsFor, type CommunityService } from '../community/community.ts';
+
 import { viewerLocale } from '../i18n/languages.ts';
 import {
     SEARCH_FILTERS,
@@ -21,6 +23,7 @@ import {
 } from '../youtube/content.ts';
 import type { ImageHost, ImageProxy } from '../youtube/images.ts';
 import type { ChannelRef, Item }      from '../youtube/normalize.ts';
+
 import { requireViewer, type AppContext, type AppEnv } from './auth.ts';
 
 /** A viewer's settings, by key. */
@@ -427,14 +430,15 @@ export function createContentRoutes(
     });
 
     api.get('/channels/:id', async (c) => {
-        const s  = viewerSettings(c, store);
-        const ch = await content.channel(c.req.param('id'), audienceOf(c, s));
+        const s    = viewerSettings(c, store);
+        const ch   = await content.channel(c.req.param('id'), audienceOf(c, s));
+        const tabs = ch.tabs.filter((t) => (t !== 'shorts' || s['show.shorts']) && (t !== 'live' || s['show.live']));
 
         return c.json({
             ...ch,
             avatar:      s['show.channelAvatars'] ? ch.avatar : undefined,
             subscribers: s['show.subscriberCount'] ? ch.subscribers : undefined,
-            tabs: ch.tabs.filter((t) => (t !== 'shorts' || s['show.shorts']) && (t !== 'live' || s['show.live'])),
+            tabs,
         });
     });
 
