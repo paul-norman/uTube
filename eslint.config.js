@@ -29,7 +29,9 @@ export default [
                 { blankLine: 'always', prev: '*', next: ['return', 'throw', 'break', 'continue'] },
                 { blankLine: 'always', prev: '*', next: BLOCKS },
                 { blankLine: 'always', prev: BLOCKS, next: '*' },
-                // A blank line after a block of declarations; within one, blank lines only start a new alignment group.
+                // A blank line before and after a block of declarations; within one, a blank line only starts a new
+                // alignment group.
+                { blankLine: 'always', prev: '*', next: VARS },
                 { blankLine: 'always', prev: VARS, next: '*' },
                 { blankLine: 'any', prev: VARS, next: VARS },
             ],
