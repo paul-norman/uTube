@@ -11,7 +11,7 @@
 #   docker compose logs utube      # the first-run setup code; then open http://<this machine>:8095/
 services:
   utube:
-    image: ghcr.io/paul-norman/utube:latest  # or a version: 1.4 (its fixes) or 1.4.0 (exactly)
+    image: ghcr.io/paul-norman/utube:latest  # or a version: 1.4 (its fixes) or 1.4.1 (exactly)
     restart: unless-stopped
     ports:
       - "8095:8095"                          # change the left-hand port to use another
