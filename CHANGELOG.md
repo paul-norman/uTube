@@ -12,6 +12,8 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
   amd64, so the browser is off unless `.env` turns it on (`COMPOSE_PROFILES=browser` and a shared `POTOKEN_TOKEN`);
   on ARM, μTube runs alone with nothing to set. The browser isn't published on any port. The README's Docker
   instructions start from it.
+- The README's "A domain of its own (reverse proxy)": Caddy and nginx examples for reaching μTube at a name such as
+  `https://tube.example.com`, and what to trust where (binary, Docker on the same machine, another machine).
 
 ### Fixed
 

@@ -21,8 +21,9 @@ services:
       # Only with a token (from .env) is the browser service used.
       UTUBE_POTOKEN_SERVICE:       ${POTOKEN_TOKEN:+http://browser:3000}
       UTUBE_POTOKEN_SERVICE_TOKEN: ${POTOKEN_TOKEN:-}
-      # Behind a reverse proxy, its address, so μTube sees each device's own (guest access depends on it):
-      # UTUBE_TRUSTED_PROXIES: 172.17.0.1
+      # Behind a reverse proxy on this machine (see "A domain of its own" in the README): Docker's range, so μTube
+      # sees each device's own address (guest access depends on it), with the port above as "127.0.0.1:8095:8095".
+      # UTUBE_TRUSTED_PROXIES: 172.16.0.0/12
 
   browser:
     image: ghcr.io/paul-norman/stealth-browser-api:latest

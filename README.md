@@ -164,7 +164,8 @@ service, use a service wrapper such as [WinSW](https://github.com/winsw/winsw) o
 good deal more.
 
 With Docker, [`compose.yaml`](compose.yaml) (see [Run](#run)) already sets up the data volume, the port, the
-health check and (on amd64) the browser service; add `UTUBE_TRUSTED_PROXIES` there if there's a reverse proxy.
+health check and (on amd64) the browser service; for a reverse proxy, see
+[A domain of its own](#a-domain-of-its-own-reverse-proxy).
 
 ### Data and upgrades
 
@@ -173,6 +174,67 @@ the data directory, so replacing the binary or the image leaves it alone. When a
 database, it first copies it to `backups/utube-schema<N>-<date>-<time>.db` in the data directory (the last 5 are kept)
 and refuses to start if the copy can't be made. To go back to the older version, stop μTube, put that copy in place of
 `utube.db`, and start the older binary.
+
+## A domain of its own (reverse proxy)
+
+To reach μTube at a name such as `https://tube.example.com`, put a reverse proxy in front of it. It needs a domain or
+subdomain to itself: it can't live under a path such as `example.com/utube`. Over HTTPS, the app can be installed and
+sign-in cookies are marked Secure. The proxy has to pass on the `Host` header (sign-in and changes are refused as
+cross-site without it) and add `X-Forwarded-For` and `X-Forwarded-Proto`, which μTube believes only from the
+addresses in `UTUBE_TRUSTED_PROXIES` (`--trusted-proxies`):
+
+- **μTube's binary on the same machine as the proxy:** nothing to set. μTube listens on `127.0.0.1` and trusts
+  localhost by default.
+- **μTube in Docker, the proxy on the host:** requests arrive from the Docker network's gateway, whose address varies,
+  so trust Docker's range and publish the port to the host alone. A device that could reach the port directly would
+  seem to come from the gateway too, and could pass itself off as any address. In `compose.yaml`:
+
+  ```yaml
+      ports:
+        - "127.0.0.1:8095:8095"
+      environment:
+        UTUBE_TRUSTED_PROXIES: 172.16.0.0/12
+  ```
+
+- **The proxy on another machine:** its address, and `--host 0.0.0.0` for the binary.
+
+[Caddy](https://caddyserver.com) gets and renews the certificate itself, and sets the headers by default:
+
+```caddyfile
+tube.example.com {
+    reverse_proxy 127.0.0.1:8095
+}
+```
+
+[nginx](https://nginx.org), with a certificate from elsewhere (such as Let's Encrypt's certbot):
+
+```nginx
+server {
+    listen 80;
+    server_name tube.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name tube.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/tube.example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/tube.example.com/privkey.pem;
+
+    client_max_body_size 8m;                 # subscription imports (nginx allows 1 MB by default)
+
+    location / {
+        proxy_pass         http://127.0.0.1:8095;
+        proxy_http_version 1.1;
+        proxy_set_header   Host              $http_host;
+        proxy_set_header   X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header   X-Forwarded-Proto $scheme;
+        proxy_buffering    off;              # pass video on as it arrives, rather than to disk first
+        proxy_read_timeout 300s;             # a video's first bytes can take a while through SABR
+    }
+}
+```
 
 ## Keyboard shortcuts (as on YouTube)
 
