@@ -9,9 +9,11 @@ import icon512                                        from '../web/icons/icon-51
 import iconMaskable                                   from '../web/icons/icon-maskable-512.png' with { type: 'file' };
 // @ts-expect-error: a plain script for the browser, imported as a file (Bun gives its path)
 import serviceWorkerFile                              from '../web/sw.js' with { type: 'file' };
-import { loadConfig }                                 from './config.ts';
+import { loadConfig, type Config }                   from './config.ts';
 import { AUTOSTART_FLAG, Tray, desktopDataDir, isDesktopLaunch } from './desktop/desktop.ts';
-import { showError, signalRunningCopy, trayMenu, windowsLanguage } from './desktop/desktop.ts';
+import { desktopControl, relaunch, showError, signalRunningCopy } from './desktop/desktop.ts';
+import { trayMenu, windowsLanguage }                                from './desktop/desktop.ts';
+import { DEFAULT_SERVER, FALLBACK_PORTS, readServerSettings }      from './desktop/server-settings.ts';
 import { LogLevel as GvLogLevel, Logger as GvLogger } from 'googlevideo/utils';
 import { AccountStore }                               from './accounts/store.ts';
 import { openDatabase, problemStore }                 from './db/db.ts';
@@ -69,14 +71,20 @@ function fail(message: string, code: number, logged: boolean = false): never {
  */
 const isDir = (dir: string): boolean => fs.statSync(dir, { throwIfNoEntry: false })?.isDirectory() ?? false;
 
-let config;
+/** Desktop mode's data folder, and the port and network setting chosen on the admin page (its Server section). */
+const desktopDir = DESKTOP ? desktopDataDir(process.execPath, process.env, isDir) : '';
+const chosen     = DESKTOP ? readServerSettings(desktopDir) : DEFAULT_SERVER;
+
+let config: Config;
 
 try {
     config = DESKTOP
         ? loadConfig([], {
             // Its own defaults, which the environment can still override.
-            UTUBE_DATA_DIR: desktopDataDir(process.execPath, process.env, isDir),
+            UTUBE_DATA_DIR: desktopDir,
             UTUBE_LOG_FILE: path.join('logs', 'utube.log'),
+            UTUBE_PORT:     String(chosen.port),
+            UTUBE_HOST:     chosen.lan ? '0.0.0.0' : '127.0.0.1',
             ...process.env,
         })
         : loadConfig();
@@ -209,17 +217,36 @@ const png =
         new Response(Bun.file(file), {
             headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' },
         });
-const app = createApp({ service, minters, store, setup, content, images, community, subs, history, library });
-
+/** Only an exe can be restarted, or started with Windows: Bun running the source would need its arguments too. */
+const IS_EXE = !/^bun(\.exe)?$/i.test(path.win32.basename(process.execPath));
 let server: ReturnType<typeof Bun.serve>;
+const desktop = DESKTOP
+    ? desktopControl({
+        dataDir:   config.dataDir,
+        port:      () => server.port ?? config.port,
+        lan:       config.host !== '127.0.0.1',
+        autostart: IS_EXE ? `"${process.execPath}" ${AUTOSTART_FLAG}` : undefined,
+        restart:   IS_EXE ? () => void shutdown('restart', true) : undefined,
+    })
+    : undefined;
+const app = createApp({ service, minters, store, setup, content, images, community, subs, history, library, desktop });
 
 /** Development mode (UTUBE_DEV=1): Bun's dev server for the web app, and the streaming test page at /test. */
 const DEV = process.env.UTUBE_DEV === '1';
 
-try {
-    server = Bun.serve({
+/**
+ * Starts the HTTP server on a port.
+ *
+ * @param {number} port The port
+ *
+ * @return {ReturnType<typeof Bun.serve>}
+ *
+ * @throws {Error} When it can't listen there (code EADDRINUSE when another program has the port)
+ */
+function serve(port: number): ReturnType<typeof Bun.serve> {
+    return Bun.serve({
         hostname:    config.host,
-        port:        config.port,
+        port,
         idleTimeout: 120, // seconds; range requests can wait up to 45 s for SABR data
         reusePort:   false, // a second copy on the same port must fail, not silently share it
         development: DEV,
@@ -255,16 +282,30 @@ try {
         },
         fetch: (req, srv) => app.fetch(req, { ip: srv.requestIP(req)?.address }),
     });
-} catch (err) {
-    const inUse = (err as { code?: string }).code === 'EADDRINUSE';
+}
 
-    // Two quick double-clicks: the other copy won the port, and has its icon up by now.
-    if (inUse && DESKTOP && signalRunningCopy()) process.exit(0);
-    const message = inUse
-        ? `port ${config.port} on ${config.host} is already in use (is another copy running?)`
-        : 'could not start the HTTP server';
-    log.error(message, { error: err });
-    fail(inUse ? message : `${message}: ${err instanceof Error ? err.message : err}`, 1, true);
+for (let port = config.port; ; port++) {
+    try {
+        server = serve(port);
+        break;
+    } catch (err) {
+        const inUse = (err as { code?: string }).code === 'EADDRINUSE';
+
+        // Two quick double-clicks: the other copy won the port, and has its icon up by now.
+        if (inUse && DESKTOP && port === config.port && signalRunningCopy()) process.exit(0);
+
+        // Desktop mode has no command line to choose another port with: it takes the next free one (and says so on
+        // the admin page).
+        if (inUse && DESKTOP && port < Math.min(config.port + FALLBACK_PORTS, 65535)) {
+            log.warn(`port ${port} is in use by another program; trying ${port + 1}`);
+            continue;
+        }
+        const message = inUse
+            ? `port ${port} on ${config.host} is already in use (is another copy running?)`
+            : 'could not start the HTTP server';
+        log.error(message, { error: err });
+        fail(inUse ? message : `${message}: ${err instanceof Error ? err.message : err}`, 1, true);
+    }
 }
 
 log.info(`${APP_NAME} ${VERSION} listening`, {
@@ -295,15 +336,13 @@ if (DESKTOP) {
     const home = `http://localhost:${server.port}/`;
     // Started by Windows at sign-in: just the icon, without opening the browser (unless there's setup to do).
     const quiet = process.argv.includes(AUTOSTART_FLAG) && !setup.code;
-    // Only an exe can be started with Windows: Bun running the source would need its arguments too.
-    const exe = !/^bun(\.exe)?$/i.test(path.win32.basename(process.execPath));
     tray = new Tray(
         {
             tooltip:     `μTube ${VERSION}`,
             url:         home,
-            settingsUrl: `${home}admin`,
+            settingsUrl: `${home}admin?section=server`,
             logDir:      config.logFile && path.dirname(config.logFile),
-            autostart:   exe ? `"${process.execPath}" ${AUTOSTART_FLAG}` : undefined,
+            autostart:   IS_EXE ? `"${process.execPath}" ${AUTOSTART_FLAG}` : undefined,
             // The first time, straight to creating the admin account, with the code filled in.
             openAtStart: quiet ? undefined : setup.code ? `${home}setup?code=${setup.code}` : home,
             menu:        trayMenu(trayLanguage()),
@@ -313,13 +352,14 @@ if (DESKTOP) {
 }
 
 /**
- * Stops everything cleanly and exits.
+ * Stops everything cleanly and exits, or in desktop mode restarts.
  *
- * @param {string} signal The signal received (or 'tray' for Quit in the tray's menu), for the log
+ * @param {string}  signal        The signal received ('tray' for Quit in the tray's menu, 'restart'), for the log
+ * @param {boolean} [again=false] Start a new copy once this one has let go of its port, icon and database
  *
  * @return {Promise<void>}
  */
-async function shutdown(signal: string): Promise<void> {
+async function shutdown(signal: string, again: boolean = false): Promise<void> {
     log.info('shutting down', { signal });
     await tray?.close();
     service.close();
@@ -327,8 +367,10 @@ async function shutdown(signal: string): Promise<void> {
     stopEvaluator();
     subs.stop();
     titleFiller.stop();
-    void server.stop(true);
+    await server.stop(true);
     db.close();
+
+    if (again && !relaunch()) log.error('could not start μTube again');
     process.exit(0);
 }
 process.on('SIGINT', () => void shutdown('SIGINT'));

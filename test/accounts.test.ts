@@ -6,6 +6,7 @@ import { createApp }              from '../src/http/app.ts';
 import { HistoryStore }           from '../src/history/history.ts';
 import { LibraryStore }           from '../src/library/library.ts';
 import type { MinterManager }     from '../src/potoken/manager.ts';
+import type { DesktopControl }    from '../src/desktop/server-settings.ts';
 import type { StreamService }     from '../src/streams/service.ts';
 import type { ContentService }    from '../src/youtube/content.ts';
 import type { ImageProxy }        from '../src/youtube/images.ts';
@@ -40,9 +41,11 @@ interface TestApp {
 /**
  * An app with an in-memory database, stubs for YouTube, and clients to call it with.
  *
+ * @param {DesktopControl} [desktop] Windows desktop mode's Server section, to run as in desktop mode
+ *
  * @return {TestApp}
  */
-function setupApp(): TestApp {
+function setupApp(desktop?: DesktopControl): TestApp {
     const db    = openDatabase(':memory:');
     const store = new AccountStore(db);
     const setup = { code: CODE as string | null };
@@ -69,6 +72,7 @@ function setupApp(): TestApp {
         subs:      { status: () => ({ channels: 0, failing: 0, videos: 0 }) } as never,
         history:   new HistoryStore(db),
         library:   new LibraryStore(db),
+        desktop,
     });
 
     /** A tiny client: JSON in and out, remembers its session cookie. */
@@ -654,5 +658,44 @@ describe('status', () => {
         expect((await member.call('GET', '/api/v0/status')).status).toBe(403);
         expect((await member.call('GET', '/api/v1/admin/status')).status).toBe(403);
         expect((await client().call('GET', '/api/v0/status')).status).toBeGreaterThanOrEqual(401); // a guest
+    });
+
+    test("desktop mode's Server section is for admins, and only in desktop mode", async () => {
+        const saved: unknown[] = [];
+        const desktop: DesktopControl = {
+            state: () => ({
+                port:        8095,
+                lan:         false,
+                runningPort: 8095,
+                runningLan:  false,
+                addresses:   [],
+                autostart:   false,
+            }),
+            update: (patch, autostart) => {
+                saved.push({ ...patch, autostart });
+
+                return { ...desktop.state(), ...patch, restarting: patch.port !== undefined };
+            },
+        };
+        const { adminClient, client } = setupApp(desktop);
+        const admin = await adminClient();
+        await admin.call('POST', '/api/v1/admin/users', { username: 'sam', password: 'sam password' });
+        const sam = client();
+        await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
+
+        expect((await admin.call('GET', '/api/v1/admin/server')).json.port).toBe(8095);
+        expect((await sam.call('GET', '/api/v1/admin/server')).status).toBe(403);
+        expect((await sam.call('PATCH', '/api/v1/admin/server', { port: 9000 })).status).toBe(403);
+        expect((await admin.call('PATCH', '/api/v1/admin/server', { port: 0 })).status).toBe(400);
+        expect((await admin.call('PATCH', '/api/v1/admin/server', { lan: 'yes' })).status).toBe(400);
+        expect((await admin.call('PATCH', '/api/v1/admin/server', { autostart: 1 })).status).toBe(400);
+        expect(saved).toEqual([]);
+
+        const r = await admin.call('PATCH', '/api/v1/admin/server', { port: 9000, lan: true, autostart: true });
+        expect(r.json.restarting).toBe(true);
+        expect(saved).toEqual([{ port: 9000, lan: true, autostart: true }]);
+
+        const elsewhere = await setupApp().adminClient();
+        expect((await elsewhere.call('GET', '/api/v1/admin/server')).status).toBe(404);
     });
 });

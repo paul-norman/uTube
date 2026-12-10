@@ -6,8 +6,8 @@
 // To the main thread: TrayEvent (windows.ts).
 import { CFunction, JSCallback, dlopen, ptr }      from 'bun:ffi';
 import { modernControls }                         from './modern.ts';
-import { RUN_KEY, RUN_VALUE, TRAY_CLASS }         from './windows.ts';
-import { WM_APP_OPEN, WM_APP_REMOVE }             from './windows.ts';
+import { registerAutostart, registeredAutostart } from './autostart.ts';
+import { TRAY_CLASS, WM_APP_OPEN, WM_APP_REMOVE } from './windows.ts';
 import type { TrayInit }                          from './windows.ts';
 
 declare const self: Worker;
@@ -47,38 +47,30 @@ const kernel32 = dlopen('kernel32.dll', {
     LoadLibraryW:     { args: ['ptr'], returns: 'ptr' },
     GetProcAddress:   { args: ['ptr', 'u64'], returns: 'ptr' },
 });
-const ole32    = dlopen('ole32.dll', { CoInitializeEx: { args: ['ptr', 'u32'], returns: 'i32' } });
-const advapi32 = dlopen('advapi32.dll', {
-    RegGetValueW:       { args: ['u64', 'ptr', 'ptr', 'u32', 'ptr', 'ptr', 'ptr'], returns: 'i32' },
-    RegSetKeyValueW:    { args: ['u64', 'ptr', 'ptr', 'u32', 'ptr', 'u32'], returns: 'i32' },
-    RegDeleteKeyValueW: { args: ['u64', 'ptr', 'ptr'], returns: 'i32' },
-}).symbols;
+const ole32 = dlopen('ole32.dll', { CoInitializeEx: { args: ['ptr', 'u32'], returns: 'i32' } });
 const U     = user32.symbols;
 
-const WM_DESTROY        = 0x0002;
-const WM_NULL           = 0x0000;
-const WM_LBUTTONUP      = 0x0202;
-const WM_RBUTTONUP      = 0x0205;
-const WM_APP_TRAY       = 0x8001;
-const NIM_ADD           = 0;
-const NIM_DELETE        = 2;
-const NIF_MESSAGE       = 0x1;
-const NIF_ICON          = 0x2;
-const NIF_TIP           = 0x4;
-const TPM_RETURNCMD     = 0x100;
-const TPM_NONOTIFY      = 0x80;
-const TPM_RIGHTBUTTON   = 0x2;
-const MF_STRING         = 0x0;
-const MF_SEPARATOR      = 0x800;
-const MF_CHECKED        = 0x8;
-const ID_OPEN           = 1;
-const ID_QUIT           = 2;
-const ID_SETTINGS       = 3;
-const ID_AUTOSTART      = 4;
-const ID_LOGS           = 5;
-const HKEY_CURRENT_USER = 0x80000001n;
-const REG_SZ            = 1;
-const RRF_RT_REG_SZ     = 0x2;
+const WM_DESTROY      = 0x0002;
+const WM_NULL         = 0x0000;
+const WM_LBUTTONUP    = 0x0202;
+const WM_RBUTTONUP    = 0x0205;
+const WM_APP_TRAY     = 0x8001;
+const NIM_ADD         = 0;
+const NIM_DELETE      = 2;
+const NIF_MESSAGE     = 0x1;
+const NIF_ICON        = 0x2;
+const NIF_TIP         = 0x4;
+const TPM_RETURNCMD   = 0x100;
+const TPM_NONOTIFY    = 0x80;
+const TPM_RIGHTBUTTON = 0x2;
+const MF_STRING       = 0x0;
+const MF_SEPARATOR    = 0x800;
+const MF_CHECKED      = 0x8;
+const ID_OPEN         = 1;
+const ID_QUIT         = 2;
+const ID_SETTINGS     = 3;
+const ID_AUTOSTART    = 4;
+const ID_LOGS         = 5;
 const NOTIFYICONDATA_SIZE = 976; // NOTIFYICONDATAW on 64-bit Windows
 
 /** Windows' own resource ID for its generic program icon, used when the exe's icon can't be read. */
@@ -136,44 +128,6 @@ function trayIcon(file: string): unknown {
     const icon = U.LoadImageW(null, ptr(wide(file)), 1, size, size, 0x10); // IMAGE_ICON, LR_LOADFROMFILE
 
     return icon ?? U.LoadIconW(null, IDI_APPLICATION as never);
-}
-
-/**
- * The command registered to start μTube with Windows, if there is one.
- *
- * @return {string | null}
- */
-function registeredAutostart(): string | null {
-    const value = new Uint16Array(1024);
-    const size  = new Uint32Array([value.byteLength]);
-    const found = advapi32.RegGetValueW(
-        HKEY_CURRENT_USER,
-        ptr(wide(RUN_KEY)),
-        ptr(wide(RUN_VALUE)),
-        RRF_RT_REG_SZ,
-        null,
-        ptr(value),
-        ptr(size),
-    );
-
-    return found === 0 ? String.fromCharCode(...value.subarray(0, size[0]! / 2 - 1)) : null;
-}
-
-/**
- * Registers a command to start μTube with Windows (for the current user), or removes it.
- *
- * @param {string | null} command The command, or null to remove it
- *
- * @return {boolean} Whether it worked
- */
-function registerAutostart(command: string | null): boolean {
-    const key  = wide(RUN_KEY);
-    const name = wide(RUN_VALUE);
-
-    if (command === null) return advapi32.RegDeleteKeyValueW(HKEY_CURRENT_USER, ptr(key), ptr(name)) === 0;
-    const data = wide(command);
-
-    return advapi32.RegSetKeyValueW(HKEY_CURRENT_USER, ptr(key), ptr(name), REG_SZ, ptr(data), data.byteLength) === 0;
 }
 
 /**

@@ -21,6 +21,8 @@ import type { HistoryStore }                               from '../history/hist
 import { createHistoryRoutes, enforceRecordingSettings }   from './history-routes.ts';
 import type { LibraryStore }                               from '../library/library.ts';
 import { createLibraryRoutes }                             from './library-routes.ts';
+import { createDesktopRoutes }                             from './desktop-routes.ts';
+import type { DesktopControl }                             from '../desktop/server-settings.ts';
 import { logFile, logger, recentProblems }                 from '../log.ts';
 import type { MinterManager }                              from '../potoken/manager.ts';
 import { stats }                                           from '../stats.ts';
@@ -93,6 +95,8 @@ export interface AppDeps {
     subs:      SubscriptionService;
     history:   HistoryStore;
     library:   LibraryStore;
+    /** Windows desktop mode's Server section, when running in it. */
+    desktop?:  DesktopControl;
 }
 
 /**
@@ -113,6 +117,7 @@ export function createApp({
     subs,
     history,
     library,
+    desktop,
 }: AppDeps): Hono<AppEnv> {
     const app = new Hono<AppEnv>();
 
@@ -132,6 +137,8 @@ export function createApp({
         createV1(store, setup, { settingsChanged: (userId) => enforceRecordingSettings(store, history, userId) }),
     );
     app.route('/api/v1', createHistoryRoutes(store, history));
+
+    if (desktop) app.route('/api/v1', createDesktopRoutes(desktop));
     app.route('/api/v1', createLibraryRoutes(store, library));
     app.route('/api/v1', createContentRoutes(store, content, images, community));
     app.route('/api/v1', createSubscriptionRoutes(store, subs, content, community));

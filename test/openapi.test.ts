@@ -20,6 +20,8 @@ test('every /api/v1 route is in the OpenAPI description, and nothing else is', (
         subs:      stub,
         history:   new HistoryStore(db),
         library:   new LibraryStore(db),
+        // As in Windows desktop mode, so its routes are there too.
+        desktop:   stub,
     });
     const actual = new Set<string>();
 

@@ -9,11 +9,15 @@ import path                                       from 'node:path';
 import trayIcon                                   from '../../web/icons/utube.ico' with { type: 'file' };
 import { logger }                                 from '../log.ts';
 import { TRAY_WORKER }                            from '../workers.ts';
+import { registerAutostart, registeredAutostart } from './autostart.ts';
 import { modernControls }                         from './modern.ts';
 import { TRAY_CLASS, WM_APP_OPEN, WM_APP_REMOVE } from './windows.ts';
 import type { TrayEvent, TrayInit, TrayMenu }     from './windows.ts';
 import { MESSAGES }                               from '../i18n/catalogs.ts';
 import { languageOfTag }                          from '../i18n/languages.ts';
+
+import { lanAddresses, readServerSettings, writeServerSettings } from './server-settings.ts';
+import type { DesktopControl, ServerState, ServerUpdate }        from './server-settings.ts';
 
 const log = logger('desktop');
 
@@ -242,4 +246,83 @@ export class Tray {
         u32().PostMessageW(this.hwnd as never, WM_APP_REMOVE, 0, 0);
         await Promise.race([this.removed, Bun.sleep(1000)]);
     }
+}
+
+/**
+ * Starts a new copy of μTube.exe, quietly (as at sign-in: no browser), as Explorer would: independent of this one,
+ * which is about to exit.
+ *
+ * @return {boolean} Whether Windows started it
+ */
+export function relaunch(): boolean {
+    const shell32 = dlopen('shell32.dll', {
+        ShellExecuteW: { args: ['ptr', 'ptr', 'ptr', 'ptr', 'ptr', 'i32'], returns: 'ptr' },
+    }).symbols;
+    const verb = wide('open');
+    const file = wide(process.execPath);
+    const args = wide(AUTOSTART_FLAG);
+    const dir  = wide(process.env.SystemRoot ?? 'C:\\Windows');
+
+    return Number(shell32.ShellExecuteW(null, ptr(verb), ptr(file), ptr(args), ptr(dir), 1)) > 32;
+}
+
+/** What the Server section's control needs from the running μTube. */
+export interface DesktopControlOptions {
+    /** The data folder, holding server.json. */
+    dataDir:    string;
+    /** The port μTube is listening on now. */
+    port:       () => number;
+    /** Whether it's listening for other devices now. */
+    lan:        boolean;
+    /** The command that starts it with Windows; absent when it can't be (Bun running the source). */
+    autostart?: string;
+    /** Restarts μTube on the saved settings; absent when it can't (Bun running the source). */
+    restart?:   () => void;
+    /** Reads and changes the Start with Windows entry (the registry, unless testing). */
+    registry?:  { get: () => string | null; set: (command: string | null) => boolean };
+}
+
+/**
+ * The admin page's Server section: reads and saves server.json and Start with Windows, and restarts μTube (once,
+ * half a second after answering, so the page gets its answer) when the port or network setting changes.
+ *
+ * @param {DesktopControlOptions} options What it needs from the running μTube
+ *
+ * @return {DesktopControl}
+ */
+export function desktopControl(options: DesktopControlOptions): DesktopControl {
+    const registry = options.registry ?? { get: registeredAutostart, set: registerAutostart };
+    let restarting = false;
+
+    const state = (): ServerState => ({
+        ...readServerSettings(options.dataDir),
+        runningPort: options.port(),
+        runningLan:  options.lan,
+        addresses:   lanAddresses(),
+        autostart:   options.autostart ? registry.get() !== null : null,
+    });
+
+    return {
+        state,
+        update(patch, autostart): ServerUpdate {
+            const next = { ...readServerSettings(options.dataDir), ...patch };
+            writeServerSettings(options.dataDir, next);
+
+            if (autostart !== undefined && options.autostart) {
+                if (!registry.set(autostart ? options.autostart : null)) {
+                    throw new Error('could not change starting with Windows');
+                }
+                log.info(`start with Windows: ${autostart ? 'on' : 'off'}`);
+            }
+            const changed = next.port !== options.port() || next.lan !== options.lan;
+
+            if (changed && options.restart && !restarting) {
+                restarting = true;
+                log.info('restarting for new server settings', { port: next.port, lan: next.lan });
+                setTimeout(options.restart, 500);
+            }
+
+            return { ...state(), restarting: changed && !!options.restart };
+        },
+    };
 }

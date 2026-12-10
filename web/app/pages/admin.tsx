@@ -16,6 +16,20 @@ const SECTIONS = [
     'status',
 ] as const;
 
+/** The Server section's state (Windows desktop mode only: elsewhere the command line sets these). */
+interface ServerState {
+    port:        number;
+    lan:         boolean;
+    /** The port in use now: a fallback when the chosen one was taken at start. */
+    runningPort: number;
+    runningLan:  boolean;
+    /** This computer's local network addresses. */
+    addresses:   string[];
+    /** Null when μTube can't start with Windows (running from source). */
+    autostart:   boolean | null;
+    restarting?: boolean;
+}
+
 /**
  * The administration page: users, defaults, guests and the status, one section at a time.
  *
@@ -25,6 +39,9 @@ export function Admin(): JSX.Element {
     const { query } = useLocation();
     const section   = query.section ?? 'users';
     const schema    = useAsync(() => api<SettingDef[]>('/settings/schema'), []);
+    // Only Windows desktop mode answers this, so only there is there a Server section.
+    const server    = useAsync(() => api<ServerState>('/admin/server').catch(() => null), []);
+    const sections  = server.data ? [...SECTIONS, 'server' as const] : SECTIONS;
 
     if (!isAdmin.value) return <p class="muted">{t('admin.only')}</p>;
 
@@ -32,7 +49,7 @@ export function Admin(): JSX.Element {
         <div class="narrow">
             <h1 class="page-title">{t('nav.administration')}</h1>
             <nav class="tabs">
-                {SECTIONS.map((k) => (
+                {sections.map((k) => (
                     <a key={k} href={`/admin?section=${k}`} class={k === section ? 'on' : ''}>
                         {t(`admin.section.${k}`)}
                     </a>
@@ -40,6 +57,8 @@ export function Admin(): JSX.Element {
             </nav>
             {section === 'status' ? (
                 <Status />
+            ) : section === 'server' ? (
+                <Server />
             ) : !schema.data ? (
                 <Spinner />
             ) : section === 'defaults' ? (
@@ -652,5 +671,166 @@ function Status(): JSX.Element {
                 )}
             </section>
         </div>
+    );
+}
+
+/**
+ * Asks whether μTube answers at an address yet. Another port is another origin, whose answer the page may not read;
+ * that it answers at all is enough.
+ *
+ * @param {string} base The address, without a trailing slash
+ *
+ * @return {Promise<boolean>}
+ */
+async function answers(base: string): Promise<boolean> {
+    try {
+        await fetch(`${base}/healthz`, { mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(1500) });
+
+        return true;
+    } catch {
+        return false;
+    }
+}
+
+/**
+ * Windows desktop mode's server: the port, whether other devices may connect, and starting with Windows. A new port
+ * or network setting restarts μTube; the page follows it to its new address.
+ *
+ * @return {JSX.Element}
+ */
+function Server(): JSX.Element {
+    const { data, error, reload } = useAsync(() => api<ServerState>('/admin/server'), []);
+    const [port, setPort]         = useState('');
+    const [lan, setLan]           = useState(false);
+    const [busy, setBusy]         = useState(false);
+    const [failure, setFailure]   = useState<Error | null>(null);
+    const [moving, setMoving]     = useState<{ url: string; lost: boolean } | null>(null);
+
+    useEffect(() => {
+        if (data) {
+            setPort(String(data.port));
+            setLan(data.lan);
+        }
+    }, [data]);
+
+    if (error) return <ErrorBox error={error} retry={reload} />;
+
+    if (!data) return <Spinner />;
+
+    if (moving) {
+        return (
+            <section class="panel">
+                <p>{t(moving.lost ? 'server.restartLost' : 'server.restarting', { url: moving.url })}</p>
+                {!moving.lost && <Spinner />}
+            </section>
+        );
+    }
+    const portNumber = Number(port);
+    const portValid  = Number.isInteger(portNumber) && portNumber >= 1 && portNumber <= 65535;
+    const changed    = portNumber !== data.port || lan !== data.lan;
+    const here       = `http://localhost:${data.runningPort}/`;
+
+    /** Follows μTube to its new address once it answers there, or says where to find it after 20 seconds. */
+    const follow = async (next: ServerState): Promise<void> => {
+        const host = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? location.hostname : null;
+        // Seen from another device, turning network access off leaves nothing to follow.
+        const base = host || next.lan ? `http://${host ?? location.hostname}:${next.port}` : null;
+        const url  = base ? `${base}/admin?section=server` : `http://localhost:${next.port}/`;
+        setMoving({ url, lost: false });
+        await new Promise((r) => setTimeout(r, 2000));
+
+        for (let i = 0; base && i < 18; i++) {
+            if (await answers(base)) {
+                location.href = url;
+
+                return;
+            }
+            await new Promise((r) => setTimeout(r, 1000));
+        }
+        setMoving({ url, lost: true });
+    };
+
+    /** Saves the port and network setting (restarting μTube), or Start with Windows (at once). */
+    const save = async (patch: Record<string, unknown>): Promise<void> => {
+        setBusy(true);
+        setFailure(null);
+
+        try {
+            const next = await api<ServerState>('/admin/server', { method: 'PATCH', body: patch });
+
+            if (next.restarting) await follow(next);
+            else reload();
+        } catch (err) {
+            setFailure(err as Error);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <>
+            <p class="muted">{t('server.intro')}</p>
+            {data.runningPort !== data.port && (
+                <p class="notice">{t('server.portFallback', { port: data.port, running: data.runningPort })}</p>
+            )}
+            <section class="panel">
+                <div class="setting">
+                    <div class="setting-label">
+                        <span>{t('server.port')}</span>
+                        <span class="muted small">{t('server.portNote', { url: here })}</span>
+                    </div>
+                    <div class="setting-input">
+                        <input
+                            type="number"
+                            min={1}
+                            max={65535}
+                            size={6}
+                            value={port}
+                            disabled={busy}
+                            onInput={(e) => setPort((e.target as HTMLInputElement).value)}
+                        />
+                    </div>
+                </div>
+                <div class="setting">
+                    <div class="setting-label">
+                        <span>{t('server.lan')}</span>
+                        <span class="muted small">{t('server.lanNote')}</span>
+                    </div>
+                    <Toggle checked={lan} disabled={busy} onChange={setLan} />
+                </div>
+                {data.runningLan && data.addresses.length > 0 && (
+                    <div class="setting">
+                        <div class="setting-label">
+                            <span>{t('server.otherDevices')}</span>
+                            {data.addresses.map((a) => (
+                                <span key={a} class="small">{`http://${a}:${data.runningPort}/`}</span>
+                            ))}
+                        </div>
+                    </div>
+                )}
+                <div class="setting">
+                    <span />
+                    <button
+                        class="primary"
+                        disabled={busy || !changed || !portValid}
+                        onClick={() => save({ port: portNumber, lan })}
+                    >
+                        {t('server.save')}
+                    </button>
+                </div>
+            </section>
+            {data.autostart !== null && (
+                <section class="panel">
+                    <div class="setting">
+                        <div class="setting-label">
+                            <span>{t('server.autostart')}</span>
+                            <span class="muted small">{t('server.autostartNote')}</span>
+                        </div>
+                        <Toggle checked={data.autostart} disabled={busy} onChange={(v) => save({ autostart: v })} />
+                    </div>
+                </section>
+            )}
+            {failure && <ErrorBox error={failure} />}
+        </>
     );
 }

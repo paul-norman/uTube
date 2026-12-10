@@ -58,6 +58,7 @@ Admin-only settings (`filter.content`) change only through defaults and locks.
 | GET / PATCH | `/api/v1/admin/guest-locks` | the same, for guests |
 | GET / PATCH | `/api/v1/admin/defaults` | defaults for everyone (and guests); `null` restores the built-in default |
 | GET / PATCH | `/api/v1/admin/instance` | `{guestsEnabled, guestsLanOnly}` |
+| GET / PATCH | `/api/v1/admin/server` | Windows desktop mode only (404 elsewhere, where the command line sets these): `{port, lan, autostart}` to change; reads add `{runningPort, runningLan, addresses}`. A new port or `lan` restarts μTube half a second after the answer, which says `restarting: true`. |
 
 New **child** accounts start with these locks, which the admin can change: `filter.content: "kids"`
 (the YouTube Kids catalogue; `"restricted"` uses YouTube Restricted Mode instead), and comments,

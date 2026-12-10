@@ -167,6 +167,18 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
         get:   { summary: 'Instance configuration (guest access)', tag: 'admin', auth: 'admin' },
         patch: { summary: 'Change instance configuration', tag: 'admin', auth: 'admin' },
     },
+    '/admin/server': {
+        get: {
+            summary: 'Windows desktop mode only: port, other devices, start with Windows',
+            tag:     'admin',
+            auth:    'admin',
+        },
+        patch: {
+            summary: 'Change them; a new port or network setting restarts μTube (restarting: true)',
+            tag:     'admin',
+            auth:    'admin',
+        },
+    },
     '/admin/status': {
         get: {
             summary:

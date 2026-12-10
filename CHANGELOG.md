@@ -15,6 +15,11 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
   Open log folder and Quit, in the admin's language for μTube, or else Windows' own. Its data and log (`logs\utube.log`) are kept in
   `%LOCALAPPDATA%\uTube`, or in a `data` folder beside the exe when there is one (a portable copy). Started with any
   options, the exe works as before, though without a console window to print to.
+- Desktop mode's Server section on the admin page (Settings… in the tray's menu): the port, "Allow other devices on
+  my network" (with the addresses to open on them) and Start with Windows, kept in `server.json` in the data folder.
+  Saving a new port or network setting restarts μTube, and the page follows it to its new address. When the port is
+  taken by another program at start, μTube uses the next free one and the section says so. API:
+  `/api/v1/admin/server`, in desktop mode only.
 - The Windows exe has the cat as its icon, and its version details under Properties: the Windows binaries are now
   built on Windows.
 - The setup page takes its code from the address (`/setup?code=...`).
