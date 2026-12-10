@@ -107,6 +107,16 @@ const Icon = {
     expand: <path d="M14 3h7v7h-2V6.4l-5.3 5.3-1.4-1.4L17.6 5H14zM3 14h2v3.6l5.3-5.3 1.4 1.4L6.4 19H10v2H3z" />,
     close:  <path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z" />,
     play:   <path d="M8 5v14l11-7z" />,
+    // Search filters: a funnel, drawn as an outline.
+    filter: (
+        <path
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linejoin="round"
+            d="M3.5 5h17l-6.75 7.75V19l-3.5 1.75v-8z"
+        />
+    ),
     pause:  <path d="M6 5h4v14H6zm8 0h4v14h-4z" />,
 };
 

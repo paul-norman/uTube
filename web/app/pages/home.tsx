@@ -1,11 +1,12 @@
-import type { JSX }           from 'preact';
-import { useState }           from 'preact/hooks';
-import { useLocation }        from 'preact-iso';
-import { api, q, type Page }  from '../api.ts';
-import { t, type MessageKey } from '../i18n.ts';
-import { isUser, setting }    from '../state.ts';
+import type { JSX }                             from 'preact';
+import { useState }                             from 'preact/hooks';
+import { useLocation }                          from 'preact-iso';
+import { api, q, type Page }                    from '../api.ts';
+import { fmtNumber, t, type MessageKey }        from '../i18n.ts';
+import { Svg }                                  from '../layout.tsx';
+import { isUser, setting }                      from '../state.ts';
 import { CatMark, ErrorBox, ItemList, Spinner } from '../ui.tsx';
-import { useAsync } from '../util.ts';
+import { useAsync }                             from '../util.ts';
 
 /**
  * Home: the subscription feed when there is one; otherwise just an invitation to search.
@@ -128,8 +129,11 @@ export function Results(): JSX.Element {
                     class={`chip filters-toggle ${panel ? 'on' : ''}`}
                     onClick={() => setPanel(!panel)}
                     aria-expanded={panel}
+                    aria-label={active ? t('search.filtersActive', { n: active }) : t('search.filters')}
+                    title={t('search.filters')}
                 >
-                    {active ? t('search.filtersActive', { n: active }) : t('search.filters')}
+                    <Svg d="filter" size={20} />
+                    {active > 0 && fmtNumber(active)}
                 </button>
             </div>
             {panel && (

@@ -705,8 +705,12 @@ main {
     flex-wrap:     wrap;
 }
 .chip {
+    display:       inline-flex;
+    align-items:   center;
+    gap:           4px;
+    height:        32px;
     background:    var(--chip);
-    padding:       6px 12px;
+    padding:       0 12px;
     border-radius: 8px;
     font-weight:   500;
 }
@@ -1302,6 +1306,10 @@ main {
     align-items: center;
     gap:         12px;
 }
+/* In a bordered box, the box's own border ends the last row. */
+.panel .setting:last-child {
+    border-bottom: none;
+}
 /* Rows sit a little in from their section's heading, so each section stands out. */
 .settings-group .setting {
     margin-inline-start: 16px;
@@ -1727,6 +1735,7 @@ main {
     cursor:      pointer;
     font:        inherit;
     color:       inherit;
+    padding:     0 8px;
 }
 .search-filters {
     display:       flex;

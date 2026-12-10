@@ -63,9 +63,8 @@ On Linux and macOS, make it executable first (`chmod +x utube-*`). The binaries 
 
 - **macOS** refuses to open a downloaded one ("cannot be verified"). Clear the download mark:
   `xattr -d com.apple.quarantine utube-darwin-arm64`.
-- **Windows** SmartScreen may warn about an unknown publisher: More info → Run anyway. To run it in the background,
-  register it as a service with a service wrapper such as [WinSW](https://github.com/winsw/winsw) or
-  [NSSM](https://nssm.cc/), with `--data-dir` set to an absolute path.
+- **Windows** SmartScreen may warn about an unknown publisher: More info → Run anyway. Then see
+  [On Windows](#on-windows).
 
 To build them yourself you need [Bun](https://bun.com) 1.4+ (the version in `package.json`); the binaries need nothing
 else.
@@ -105,6 +104,28 @@ Options (each also has an environment variable):
 
 Commands: `--doctor` (check the setup), `--healthcheck` (exit 0 if a server answers; used by the Docker image),
 `--version`, `--help`. `GET /healthz` answers `{"app":"utube","version":…}`.
+
+### On Windows
+
+Double-click `utube-windows-x64.exe` (or the ARM64 one). There's no console window: μTube runs as a cat icon in the
+notification area (the tray), and opens in your browser, the first time at the page that creates your admin account.
+
+- **The icon**: click it to open μTube. Right-click it for Settings…, Start with Windows (a tick), Open log folder and
+  Quit. Starting the exe again while it runs just opens the browser.
+- **Settings…** opens Admin → Server: the port (8095 unless you change it), "Allow other devices on my network" (so
+  phones and tablets at home can use it, at the addresses shown there; Windows Firewall asks once, so allow it on
+  private networks), and Start with Windows. Saving a new port or network setting restarts μTube. If the port is
+  taken by another program when μTube starts, it uses the next free one and says so there.
+- **Data and log**: `%LOCALAPPDATA%\uTube` (the log is in `logs\utube.log`). For a portable copy (on a USB stick,
+  say), make a folder called `data` beside the exe and μTube keeps everything there instead. Not on a network share,
+  though: its database can't be locked there.
+- **Removing it**: untick Start with Windows, Quit, delete the exe, and delete `%LOCALAPPDATA%\uTube` if you don't
+  want your data any more.
+
+Started with any options (`utube-windows-x64.exe --port 9000`, say), the exe runs as on other systems, configured by
+its options, without the icon or a console window: use `--log-file` to see what it does. To run it as a Windows
+service, use a service wrapper such as [WinSW](https://github.com/winsw/winsw) or [NSSM](https://nssm.cc/), with
+`--data-dir` set to an absolute path.
 
 ## Running on a NAS
 

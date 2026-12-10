@@ -3,7 +3,7 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
-## [Unreleased]
+## [1.4.0] - 2026-12-10
 
 ### Added
 
@@ -12,9 +12,10 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
   first time, at the setup page with its code filled in); clicking the icon opens it again, as does starting the exe
   a second time. The icon's menu has Open μTube, Settings… (the admin page), Start with Windows (a tick: the current
   user's startup list, no admin rights needed; started that way, μTube stays in the tray without opening the browser),
-  Open log folder and Quit, in the admin's language for μTube, or else Windows' own. Its data and log (`logs\utube.log`) are kept in
-  `%LOCALAPPDATA%\uTube`, or in a `data` folder beside the exe when there is one (a portable copy). Started with any
-  options, the exe works as before, though without a console window to print to.
+  Open log folder and Quit, in the admin's language for μTube, or else Windows' own. Its data and log
+  (`logs\utube.log`) are kept in `%LOCALAPPDATA%\uTube`, or in a `data` folder beside the exe when there is one (a
+  portable copy). Started with any options, the exe works as before, though without a console window to print to.
+  See "On Windows" in the README.
 - Desktop mode's Server section on the admin page (Settings… in the tray's menu): the port, "Allow other devices on
   my network" (with the addresses to open on them) and Start with Windows, kept in `server.json` in the data folder.
   Saving a new port or network setting restarts μTube, and the page follows it to its new address. When the port is
@@ -27,6 +28,12 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
 ### Changed
 
 - Settings: the Clear button sits before the control it clears, so the controls line up down the page.
+- Search: the Filters button is a funnel icon (with the number of filters on beside it), and the All, Videos,
+  Channels and Playlists tabs line up with it.
+
+### Fixed
+
+- In a bordered box (the admin page's Guests and Server sections), the last row no longer has a line under it.
 
 ## [1.3.0] - 2026-12-10
 
