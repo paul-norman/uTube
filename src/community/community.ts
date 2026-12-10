@@ -168,8 +168,8 @@ export class CommunityService {
             const res = await fetch(url, { headers: HEADERS, signal: AbortSignal.timeout(TIMEOUT_MS) });
 
             if (res.status === 404) {
-                return 404;
-            } // "nothing for this prefix / video"
+                return 404; // "nothing for this prefix / video"
+            }
 
             if (!res.ok) {
                 throw new Error(`${new URL(url).hostname} answered ${res.status}`);

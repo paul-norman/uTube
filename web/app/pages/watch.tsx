@@ -99,8 +99,8 @@ function usePlayer(
             const rate = Math.round(player.getPlaybackRate() * 100) / 100;
 
             if (!(rate >= 0.25 && rate <= 4)) {
-                return;
-            } // 0 while buffering or seeking
+                return; // 0 while buffering or seeking
+            }
 
             clearTimeout(saveTimer);
             saveTimer = setTimeout(() => void rememberSetting('playback.speed', rate).catch(() => {}), 800);
@@ -868,8 +868,8 @@ function reportLive(videoEl: HTMLVideoElement, v: Video): () => void {
         last = videoEl.currentTime;
 
         if (step > 0 && step < 5) {
-            played += step;
-        } // seeking doesn't count
+            played += step; // seeking doesn't count
+        }
 
         if (played < 30) {
             return;
@@ -1678,9 +1678,10 @@ function PlaylistPanel({ list, state }: { list: string; state: PlaylistState }):
         }
     }, [state.index, !!state.data]);
 
+    // A playlist that can't be listed (a private one, say): just play the video.
     if (state.error) {
         return null;
-    } // e.g. a mix, which can't be listed: just play the video
+    }
 
     const pl = state.data;
 

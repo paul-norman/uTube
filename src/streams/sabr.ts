@@ -967,8 +967,8 @@ export class SabrVideo {
 
                 if (done) {
                     if (f.rejected) {
-                        break;
-                    } // aborted after a rejection, not the end of the video
+                        break; // aborted after a rejection, not the end of the video
+                    }
 
                     f.done = true;
                     log.debug('fetcher reached the end', { videoId, key: f.key });
@@ -1051,8 +1051,8 @@ export class SabrVideo {
         // skipping it made that segment look like "SABR began later than asked", restarting forever.
         if (offset >= f.startByte) {
             if (f.frontier < f.startByte && offset > f.startByte) {
-                f.startByte = offset;
-            } // SABR began later than asked
+                f.startByte = offset; // SABR began later than asked
+            }
 
             if (offset <= f.frontier + 1) {
                 f.frontier = Math.max(f.frontier, offset + chunk.byteLength - 1);

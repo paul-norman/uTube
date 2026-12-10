@@ -221,8 +221,8 @@ export class MinterManager {
         }
 
         if (status === '2') {
-            return;
-        } // attestation pending: YouTube hasn't decided yet
+            return; // attestation pending: YouTube hasn't decided yet
+        }
 
         if (m.state === 'unverified') {
             if (status === '1') {
@@ -473,8 +473,8 @@ export class MinterManager {
         this.current = m;
 
         if (old) {
-            setTimeout(() => old.handle?.close(), 30_000);
-        } // let in-flight mints finish
+            setTimeout(() => old.handle?.close(), 30_000); // let in-flight mints finish
+        }
 
         return m.ready;
     }

@@ -5,13 +5,13 @@
 //   off         the plain visitor session
 //   restricted  a session with YouTube Restricted Mode on
 //   kids        the YouTube Kids client: its catalogue only
-import type { Innertube }     from 'youtubei.js';
-import { logger }             from '../log.ts';
-import type { StreamService } from '../streams/service.ts';
-import { StreamError }        from '../streams/types.ts';
-import { Limiter }            from '../util/limiter.ts';
-import { SingleFlight }       from '../util/singleflight.ts';
-import { TtlCache }           from '../util/ttl-cache.ts';
+import { Parser, type Innertube } from 'youtubei.js';
+import { logger }                 from '../log.ts';
+import type { StreamService }     from '../streams/service.ts';
+import { StreamError }            from '../streams/types.ts';
+import { Limiter }                from '../util/limiter.ts';
+import { SingleFlight }           from '../util/singleflight.ts';
+import { TtlCache }               from '../util/ttl-cache.ts';
 
 import { avatarOf, collectItems, proxyImage, text, type ChannelRef, type Item } from './normalize.ts';
 
@@ -868,6 +868,10 @@ export class ContentService {
             throw new StreamError('invalid playlist id', 400);
         }
 
+        if (id.startsWith('RD')) {
+            return this.mix(id, aud);
+        }
+
         return this.cached(`playlist:${audienceKey(aud)}:${id}`, TTL.playlist, async () => {
             const yt        = await this.session(aud);
             const pl: Any   = await this.yt(() => yt.getPlaylist(id));
@@ -888,6 +892,49 @@ export class ContentService {
                 videoCount: text(info.total_items),
                 ...page,
             };
+        });
+    }
+
+    /**
+     * A Mix (an ID starting "RD"): YouTube won't show one as a playlist ("This playlist type is unviewable"), only
+     * beside the player, so it comes from the watch page's data. A Mix goes on for ever; this is its first 25 or so
+     * videos. (The personal "My Mix", RDMM, needs a signed-in YouTube account, so it isn't found.)
+     *
+     * @param {string}   id  The Mix's ID
+     * @param {Audience} aud The viewer's content filter, language and region
+     *
+     * @return {Promise<PlaylistDetails & Page>}
+     *
+     * @throws {StreamError} 404 when YouTube has no such Mix
+     */
+    private mix(id: string, aud: Audience): Promise<PlaylistDetails & Page> {
+        return this.cached(`mix:${audienceKey(aud)}:${id}`, TTL.playlist, async () => {
+            const yt       = await this.session(aud);
+            const res: Any = await this.yt(() => yt.actions.execute('/next', { playlistId: id }));
+            const panel    = res.data?.contents?.twoColumnWatchNextResults?.playlist?.playlist;
+
+            if (!panel?.contents?.length) {
+                throw new StreamError('not found on YouTube', 404, true, 'notOnYouTube');
+            }
+
+            // youtubei.js keeps only the channel's name for these videos; the raw data has its ID too.
+            const channels = new Map<string, ChannelRef>();
+
+            for (const c of panel.contents) {
+                const v   = c.playlistPanelVideoRenderer;
+                const run = v?.longBylineText?.runs?.[0];
+                const ch  = run?.navigationEndpoint?.browseEndpoint?.browseId;
+
+                if (v?.videoId && ch) {
+                    channels.set(v.videoId, { id: ch, name: run.text });
+                }
+            }
+
+            const items = collectItems([...Parser.parseArray(panel.contents)]).map((it) =>
+                it.type === 'video' && channels.has(it.id) ? { ...it, channel: channels.get(it.id) } : it,
+            );
+
+            return { id, title: text(panel.title) ?? '', items };
         });
     }
 

@@ -79,8 +79,8 @@ export function createHistoryRoutes(store: AccountStore, history: HistoryStore):
         const id = videoId(c);
 
         if (v.kind !== 'user') {
-            return c.body(null, 204);
-        } // guests are never recorded
+            return c.body(null, 204); // guests are never recorded
+        }
 
         const s = viewerSettings(c, store);
         const b = await c.req.json().catch(() => ({}));

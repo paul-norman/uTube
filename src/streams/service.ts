@@ -438,7 +438,7 @@ export class StreamService {
                 throw new StreamError('the format changed upstream; reload the manifest', 409);
             }
 
-            const res = await fetchUpstreamRange(url, start, end, signal);
+            const res = await this.fetchRange(videoId, url, start, end, signal);
 
             if (res.ok) {
                 return res;
@@ -465,6 +465,50 @@ export class StreamService {
         }
 
         throw new StreamError('unreachable', 500);
+    }
+
+    /**
+     * A range from YouTube's video servers, tried a second time when the connection fails (a kept-alive connection the
+     * server had already closed, say), which nearly always works.
+     *
+     * @param {string}      videoId  The video's ID, for the log
+     * @param {string}      url      The format's direct link
+     * @param {number}      start    The first byte
+     * @param {number}      end      The last byte (inclusive)
+     * @param {AbortSignal} [signal] Aborts when the client goes away
+     *
+     * @return {Promise<Response>}
+     *
+     * @throws {StreamError} 502 when the second try fails too
+     */
+    private async fetchRange(
+        videoId: string,
+        url: string,
+        start: number,
+        end: number,
+        signal?: AbortSignal,
+    ): Promise<Response> {
+        try {
+            return await fetchUpstreamRange(url, start, end, signal);
+        } catch (err) {
+            if (signal?.aborted) {
+                throw err;
+            }
+
+            log.warn('googlevideo connection failed; trying again', { videoId, error: String(err) });
+        }
+
+        try {
+            return await fetchUpstreamRange(url, start, end, signal);
+        } catch (err) {
+            if (signal?.aborted) {
+                throw err;
+            }
+
+            log.warn('googlevideo connection failed again', { videoId, error: String(err) });
+
+            throw new StreamError(`could not reach YouTube's video server: ${err}`, 502);
+        }
     }
 
     /**

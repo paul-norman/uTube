@@ -143,8 +143,8 @@ export class ImageProxy {
                 const res = await fetch(url, { headers: { 'user-agent': 'uTube' }, signal: AbortSignal.timeout(8000) });
 
                 if (res.status !== 200) {
-                    return null;
-                } // 204: not generated yet
+                    return null; // 204: not generated yet
+                }
 
                 const buf = new Uint8Array(await res.arrayBuffer());
 

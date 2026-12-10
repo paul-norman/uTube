@@ -206,6 +206,46 @@ describe('StreamService.playerInfo', () => {
             svc.close();
         }
     });
+
+    test("a dropped connection to YouTube's video server is tried once more, then becomes a 502", async () => {
+        const { StreamService } = await import('../src/streams/service.ts');
+        const os                = await import('node:os');
+        const realFetch         = globalThis.fetch;
+        const svc = new StreamService({
+            sessions: {} as never,
+            minters:  {} as never,
+            cacheDir: `${os.tmpdir()}/utube-test-${process.pid}`,
+        } as never);
+        let calls = 0;
+        let fails = 1;
+
+        globalThis.fetch = (async () => {
+            calls++;
+
+            if (calls <= fails) {
+                throw new Error('The connection was closed.');
+            }
+
+            return new Response('bytes', { status: 206 });
+        }) as unknown as typeof fetch;
+
+        try {
+            const res = await (svc as any).fetchRange('J6DHc9VoWig', 'https://example.invalid/videoplayback?x=1', 0, 4);
+
+            expect(calls).toBe(2);
+            expect(await res.text()).toBe('bytes');
+
+            calls = 0;
+            fails = 2;
+            await expect((svc as any).fetchRange('J6DHc9VoWig', 'https://example.invalid/v?x=1', 0, 4)).rejects.toMatchObject({
+                status: 502,
+            });
+            expect(calls).toBe(2);
+        } finally {
+            globalThis.fetch = realFetch;
+            svc.close();
+        }
+    });
 });
 
 describe('captions', () => {

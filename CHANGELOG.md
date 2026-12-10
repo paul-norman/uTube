@@ -3,6 +3,17 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [Unreleased]
+
+### Fixed
+
+- A Mix (a playlist whose ID starts `RD`, such as YouTube's "Mix - …" beside a video) opens as a list of its first 25
+  or so videos, from the same data youtube.com shows beside the player, and appears beside the player in μTube too.
+  Before, YouTube's "This playlist type is unviewable" showed as "YouTube didn't answer properly", every time.
+- A dropped connection to YouTube's video servers is tried once more before the player is told, and logged as a
+  warning ("googlevideo connection failed") rather than an unexpected error. These were the "The connection was
+  closed." lines in the admin page's recent problems.
+
 ## [1.4.0] - 2026-12-10
 
 ### Added
@@ -34,6 +45,9 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
 ### Fixed
 
 - In a bordered box (the admin page's Guests and Server sections), the last row no longer has a line under it.
+- Search results, channel tabs and playlists: a page whose every item is hidden by the viewer's settings (all Shorts,
+  with Shorts off, as can happen with an "Under 3 minutes" search) no longer ends the list with "No results": the next
+  pages are fetched in its place, and a "Show more" button stays when there are more.
 
 ## [1.3.0] - 2026-12-10
 

@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { projectItems }           from '../src/http/content-routes.ts';
 import { builtInDefaults }        from '../src/settings/schema.ts';
+import type { StreamService }     from '../src/streams/service.ts';
+import { ContentService }         from '../src/youtube/content.ts';
+import type { YouTubeSessions }   from '../src/youtube/sessions.ts';
 
 import { collectItems, parseDuration, proxyImage } from '../src/youtube/normalize.ts';
 
@@ -153,5 +156,61 @@ describe('projection by settings', () => {
 
         expect(out.map((i) => i.id)).toEqual(['ebeNeQFUMa0', 'aaaaaaaaaaa', 'bbbbbbbbbbb']);
         expect(out[0]).toMatchObject({ views: '28M', duration: 235, channel: { name: 'BBC Earth' } });
+    });
+});
+
+describe('Mixes', () => {
+    /** One video beside the player, as YouTube's watch-next data gives it (December 2026). */
+    const panelVideo = (videoId: string, title: string, channel: string, channelId: string) => ({
+        playlistPanelVideoRenderer: {
+            videoId,
+            title:           { simpleText: title },
+            lengthText:      { simpleText: '4:13' },
+            shortBylineText: { runs: [{ text: channel }] },
+            longBylineText: {
+                runs: [{ text: channel, navigationEndpoint: { browseEndpoint: { browseId: channelId } } }],
+            },
+            thumbnail:          { thumbnails: [{ url: `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`, width: 480 }] },
+            navigationEndpoint: { watchEndpoint: { videoId } },
+        },
+    });
+
+    test("a Mix, which YouTube won't show as a playlist, comes from the watch-next data", async () => {
+        const outfield         = panelVideo('4N1iwQxiHrs', 'Your Love', 'TheOutfieldVEVO', 'UCoutfield');
+        const cutting          = panelVideo('6dOwHzCHfgA', 'Died In Your Arms', 'Cutting Crew', 'UCcuttingcrew');
+        const asked: unknown[] = [];
+        const yt = {
+            actions: {
+                execute: async (path: string, args: unknown) => {
+                    asked.push([path, args]);
+
+                    return {
+                        data: {
+                            contents: {
+                                twoColumnWatchNextResults: {
+                                    playlist: {
+                                        playlist: {
+                                            title:    'Mix - The Outfield - Your Love',
+                                            contents: [outfield, cutting],
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    };
+                },
+            },
+        };
+        const sessions = { plain: async () => yt } as unknown as YouTubeSessions;
+        const content  = new ContentService(sessions, {} as StreamService);
+        const mix      = await content.playlist('RD4N1iwQxiHrs', { filter: 'off', locale: { hl: 'en', gl: 'GB' } });
+
+        expect(asked).toEqual([['/next', { playlistId: 'RD4N1iwQxiHrs' }]]);
+        expect(mix.title).toBe('Mix - The Outfield - Your Love');
+        expect(mix.next).toBeUndefined();
+        expect(mix.items.map((it) => it.type === 'video' && [it.id, it.title, it.duration, it.channel?.id])).toEqual([
+            ['4N1iwQxiHrs', 'Your Love', 253, 'UCoutfield'],
+            ['6dOwHzCHfgA', 'Died In Your Arms', 253, 'UCcuttingcrew'],
+        ]);
     });
 });
