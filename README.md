@@ -256,7 +256,10 @@ docs/images/           the logo (the cat from web/icons, the name in Roboto Bold
 
 Code style: 4 spaces (see `.editorconfig`), lines up to 120 characters, semicolons and trailing commas, aligned `=`,
 `from` and object values, and a doc block (with types) on every named function, method, class and exported type. The
-alignment is hand-kept, so don't run a formatter such as Prettier over the code: it would undo it.
+alignment is hand-kept, so don't run a formatter such as Prettier over the code: it would undo it. `bun run lint`
+checks what can be checked by machine (CI runs it too): braces on every `if` and loop, indentation, and blank lines
+before `return`, around `if`, `switch`, `try` and loops, and after a block of declarations; `bun run lint:fix` fixes
+them.
 
 ### Releases
 
