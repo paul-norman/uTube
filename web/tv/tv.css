@@ -22,15 +22,15 @@ body {
 ::-webkit-scrollbar {
     display: none;
 }
-.masthead {
-    padding: 32px 64px 0;
-}
 .logo {
     font-size:   40px;
     font-weight: 700;
 }
+.masthead {
+    margin-bottom: 48px;
+}
 .screen {
-    padding: 48px 64px;
+    padding: 32px 64px 48px;
 }
 h1 {
     font-size:   56px;
@@ -115,8 +115,22 @@ p {
     letter-spacing: 24px;
 }
 
-/* The bar along the top, and a channel's tabs. */
-.topbar,
+/* The bar along the top: μTube, where to go, the search box (taking the room left) and who's watching. */
+.topbar {
+    display:             -webkit-flex;
+    display:             flex;
+    -webkit-align-items: center;
+    align-items:         center;
+    margin-bottom:       40px;
+}
+.topbar .logo {
+    margin-right: 40px;
+}
+.topbar .tab {
+    margin-bottom: 0;
+}
+
+/* A channel's tabs. */
 .tabs {
     display:           -webkit-flex;
     display:           flex;
@@ -139,7 +153,24 @@ p {
     color:      #f1f1f1;
 }
 .tab.account {
-    margin-left: auto;
+    display:             -webkit-flex;
+    display:             flex;
+    -webkit-align-items: center;
+    align-items:         center;
+    margin:              0;
+    padding-left:        12px;
+    white-space:         nowrap;
+}
+.avatar.small {
+    width:         48px;
+    height:        48px;
+    margin-right:  16px;
+    border-radius: 24px;
+    background:    #3ea6ff;
+    color:         #0f0f0f;
+    font-weight:   700;
+    line-height:   48px;
+    text-align:    center;
 }
 .tab:focus {
     outline:      none;
@@ -149,16 +180,18 @@ p {
 
 /* Search. */
 .search {
-    display:       -webkit-flex;
-    display:       flex;
-    margin-bottom: 40px;
+    display:      -webkit-flex;
+    display:      flex;
+    -webkit-flex: 1;
+    flex:         1;
+    margin:       0 24px 0 16px;
 }
 .search-input {
     -webkit-flex:  1;
     flex:          1;
-    max-width:     1200px;
-    margin-right:  16px;
-    padding:       16px 32px;
+    min-width:     0;
+    margin-right:  12px;
+    padding:       12px 28px;
     background:    #121212;
     border:        4px solid #3f3f3f;
     border-radius: 48px;
@@ -288,9 +321,6 @@ p {
 body.watching {
     overflow: hidden;
 }
-body.watching .masthead {
-    display: none;
-}
 body.watching .screen {
     padding: 0;
 }
@@ -391,4 +421,29 @@ body.watching .screen {
     border-radius: 16px;
     background:    rgba(30, 30, 30, 0.95);
     z-index:       10;
+}
+
+/* The account panel, over the screen. */
+.panel-shade {
+    position:   fixed;
+    top:        0;
+    right:      0;
+    bottom:     0;
+    left:       0;
+    z-index:    20;
+    background: rgba(0, 0, 0, 0.7);
+}
+.panel {
+    position:      absolute;
+    top:           120px;
+    right:         64px;
+    min-width:     600px;
+    padding:       40px 40px 16px;
+    border-radius: 24px;
+    background:    #212121;
+}
+.panel h2 {
+    margin:      0 0 32px;
+    font-size:   36px;
+    font-weight: 500;
 }

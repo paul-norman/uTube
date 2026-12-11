@@ -74,6 +74,9 @@
     /** The order screens were kept in, oldest first. */
     var keptOrder = [];
 
+    /** The account panel, while it's open: {node, close}. */
+    var panel = null;
+
     /** The open video's player and timers, while a video is open. */
     var watching = null;
 
@@ -402,6 +405,18 @@
         var arrow  = code === KEY.left || code === KEY.right || code === KEY.up || code === KEY.down;
         var active = document.activeElement;
 
+        if (panel) {
+            if (arrow) {
+                e.preventDefault();
+                moveFocus(code, panel.node);
+            } else if (code === KEY.back) {
+                e.preventDefault();
+                panel.close();
+            }
+
+            return;
+        }
+
         if (watching && watching.onKey(e)) {
             e.preventDefault();
 
@@ -458,6 +473,7 @@
     function show(title, parts) {
         var node = el('div', 'page');
 
+        node.appendChild(el('div', 'logo masthead', 'μTube'));
         node.appendChild(el('h1', '', title));
 
         for (var i = 0; i < parts.length; i++) {
@@ -559,6 +575,10 @@
     function render() {
         var r = route();
 
+        if (panel) {
+            panel.close();
+        }
+
         stopWatching();
         document.body.className = r[0] === 'watch' ? 'watching' : '';
         document.title          = 'μTube';
@@ -595,29 +615,28 @@
     // ---- the top bar and lists ----------------------------------------------------------------------------------
 
     /**
-     * The bar along the top: where to go, and who's watching.
+     * The bar along the top: μTube's name, where to go, the search box, and who's watching.
      *
      * @param {string} current Which entry is the screen's own
+     * @param {string} [query] What the search box holds
      *
      * @return {HTMLElement}
      */
-    function topBar(current) {
+    function topBar(current, query) {
         var bar = el('nav', 'topbar');
         var entry = function (id, label, hash) {
-            var b = button('tab' + (id === current ? ' on' : ''), label, function () {
+            bar.appendChild(button('tab' + (id === current ? ' on' : ''), label, function () {
                 if (id !== current) {
                     go(hash);
                 }
-            });
-
-            bar.appendChild(b);
+            }));
         };
+
+        bar.appendChild(el('span', 'logo', 'μTube'));
 
         if (me.kind === 'user' && setting('show.subscriptions')) {
             entry('home', t('nav.subscriptions'), '/');
         }
-
-        entry('search', t('search.placeholder'), '/search');
 
         if (me.kind === 'user' && setting('show.library')) {
             entry('watch-later', t('nav.watchLater'), '/saved/watch-later');
@@ -627,11 +646,93 @@
             entry('history', t('nav.history'), '/history');
         }
 
-        var who = me.kind === 'user' ? me.user.displayName || me.user.username : t('tv.guest');
+        bar.appendChild(searchBox(query || ''));
 
-        bar.appendChild(button('tab account', who, switchAccount));
+        var who = me.kind === 'user' ? me.user.displayName || me.user.username : t('tv.guest');
+        var acc = button('tab account', '', function () {
+            accountPanel(acc);
+        });
+
+        acc.appendChild(el('span', 'avatar small', initial(who)));
+        acc.appendChild(document.createTextNode(who));
+        bar.appendChild(acc);
 
         return bar;
+    }
+
+    /**
+     * The search box: a field (OK opens the TV's keyboard) and a button.
+     *
+     * @param {string} query What it holds
+     *
+     * @return {HTMLElement}
+     */
+    function searchBox(query) {
+        var form  = el('form', 'search');
+        var input = el('input', 'search-input');
+        var goBtn = button('button search-go', '', function () {
+            submit();
+        });
+        var submit = function () {
+            var q = input.value.replace(/^\s+|\s+$/g, '');
+
+            if (q && q !== query) {
+                input.blur();
+                go('/search/' + encodeURIComponent(q));
+            }
+        };
+
+        input.type        = 'text';
+        input.value       = query;
+        input.placeholder = t('search.placeholder');
+        input.setAttribute('autocomplete', 'off');
+        input.addEventListener('mouseover', function () {
+            input.focus();
+        });
+        goBtn.appendChild(icon('search'));
+        form.appendChild(input);
+        form.appendChild(goBtn);
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            submit();
+        });
+
+        return form;
+    }
+
+    /**
+     * Who's watching, with a way to switch: a panel over the screen, so a stray press doesn't sign the TV out.
+     *
+     * @param {HTMLElement} from The button that opened it, to return to
+     *
+     * @return {void}
+     */
+    function accountPanel(from) {
+        var shade = el('div', 'panel-shade');
+        var box   = el('div', 'panel');
+        var close = function () {
+            panel = null;
+            shade.parentNode.removeChild(shade);
+            from.focus();
+        };
+        var title = me.kind === 'user' ? t('tv.signedInAs', { name: me.user.displayName || me.user.username }) :
+            t('tv.asGuest');
+
+        box.appendChild(el('h2', '', title));
+        box.appendChild(button('button', t('tv.switchAccount'), function () {
+            close();
+            switchAccount();
+        }));
+        box.appendChild(button('button', t('tv.cancel'), close));
+        shade.appendChild(box);
+        shade.addEventListener('click', function (e) {
+            if (e.target === shade) {
+                close();
+            }
+        });
+        document.body.appendChild(shade);
+        panel = { node: box, close: close };
+        box.querySelector('button').focus();
     }
 
     /**
@@ -639,14 +740,15 @@
      *
      * @param {string} current Which top bar entry is its own
      * @param {string} [title] Its heading
+     * @param {string} [query] What the search box holds
      *
      * @return {HTMLElement}
      */
-    function page(current, title) {
+    function page(current, title, query) {
         var node = el('div', 'page');
 
         node.setAttribute('data-keep', '1');
-        node.appendChild(topBar(current));
+        node.appendChild(topBar(current, query));
 
         if (title) {
             node.appendChild(el('h1', '', title));
@@ -846,9 +948,13 @@
      * @return {boolean}
      */
     function isTopBarFocused() {
-        var a = document.activeElement;
+        for (var n = document.activeElement; n; n = n.parentNode) {
+            if (n.className === 'topbar') {
+                return true;
+            }
+        }
 
-        return !!a && !!a.parentNode && a.parentNode.className === 'topbar';
+        return false;
     }
 
     /**
@@ -897,46 +1003,22 @@
     }
 
     /**
-     * Search: a field, and what it found.
+     * Search: what was found, under the search box (which starts with the focus when nothing was searched yet).
      *
      * @param {string} query What was searched for ('' for nothing yet)
      *
      * @return {void}
      */
     function searchScreen(query) {
-        var node  = page('search');
-        var form  = el('form', 'search');
-        var input = el('input', 'search-input');
-        var go2   = button('button search-go', '', function () {
-            submit();
-        });
-        var submit = function () {
-            var q = input.value.replace(/^\s+|\s+$/g, '');
-
-            if (q && q !== query) {
-                input.blur();
-                go('/search/' + encodeURIComponent(q));
-            }
-        };
-
-        input.type        = 'text';
-        input.value       = query;
-        input.placeholder = t('search.placeholder');
-        input.setAttribute('autocomplete', 'off');
-        go2.appendChild(icon('search'));
-        form.appendChild(input);
-        form.appendChild(go2);
-        form.addEventListener('submit', function (e) {
-            e.preventDefault();
-            submit();
-        });
-        node.appendChild(form);
+        var node = page('search', null, query);
 
         if (query) {
-            node.appendChild(grid('/search?q=' + encodeURIComponent(query), t('search.noResults')));
+            node.appendChild(grid('/search?q=' + encodeURIComponent(query), t('search.noResults'), {
+                focusFirst: true,
+            }));
         }
 
-        place(node, input);
+        place(node, node.querySelector('.search-input'));
     }
 
     /**
