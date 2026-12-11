@@ -1,0 +1,107 @@
+/*
+ * μTube's TV view. Written for old TV browsers (webOS 3.5 is Chromium 38): flexbox, but no grid, gap or custom
+ * properties. Sized for a 1920 pixel wide screen seen from across the room.
+ */
+html,
+body {
+    margin:      0;
+    padding:     0;
+    background:  #0f0f0f;
+    color:       #f1f1f1;
+    font-family: Roboto, "LG Smart UI", Arial, sans-serif;
+}
+body {
+    font-size: 28px;
+}
+.masthead {
+    padding: 32px 64px 0;
+}
+.logo {
+    font-size:   40px;
+    font-weight: 700;
+}
+.screen {
+    padding: 48px 64px;
+}
+h1 {
+    font-size:   56px;
+    font-weight: 500;
+    margin:      0 0 48px;
+}
+p {
+    margin:    0 0 24px;
+    max-width: 1400px;
+}
+.muted {
+    color: #aaa;
+}
+.error {
+    color: #ff8a80;
+}
+
+/* The accounts to choose from, as large tiles. */
+.tiles {
+    display:           -webkit-flex;
+    display:           flex;
+    -webkit-flex-wrap: wrap;
+    flex-wrap:         wrap;
+}
+.tile {
+    width:         280px;
+    margin:        0 32px 32px 0;
+    padding:       32px 16px;
+    background:    #272727;
+    border:        4px solid transparent;
+    border-radius: 24px;
+    color:         inherit;
+    font:          inherit;
+    text-align:    center;
+    cursor:        pointer;
+}
+.tile .avatar {
+    display:       block;
+    width:         128px;
+    height:        128px;
+    margin:        0 auto 24px;
+    border-radius: 64px;
+    background:    #3ea6ff;
+    color:         #0f0f0f;
+    font-size:     64px;
+    font-weight:   700;
+    line-height:   128px;
+}
+.tile.guest .avatar {
+    background: #717171;
+}
+.tile .name {
+    display:       block;
+    overflow:      hidden;
+    white-space:   nowrap;
+    text-overflow: ellipsis;
+}
+
+/* Buttons, and whatever the remote's focus is on. */
+.button {
+    margin:        0 24px 24px 0;
+    padding:       16px 40px;
+    background:    #272727;
+    border:        4px solid transparent;
+    border-radius: 40px;
+    color:         inherit;
+    font:          inherit;
+    cursor:        pointer;
+}
+.tile:focus,
+.button:focus {
+    outline:      none;
+    border-color: #f1f1f1;
+    background:   #3f3f3f;
+}
+
+/* The code the TV shows while it waits to be allowed. */
+.code {
+    margin:         32px 0 48px;
+    font-size:      160px;
+    font-weight:    700;
+    letter-spacing: 24px;
+}

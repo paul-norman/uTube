@@ -851,4 +851,133 @@ describe('TV check', () => {
         await sam.call('POST', '/api/v1/auth/login', { username: 'sam', password: 'sam password' });
         expect((await sam.call('GET', '/api/v1/admin/tv-checks')).status).toBe(403);
     });
+    test('the TV view is served as written', async () => {
+        const { app } = setupApp();
+
+        const page   = await app.request('http://utube.local/tv', {}, { ip: LAN });
+        const script = await app.request('http://utube.local/tv/tv.js', {}, { ip: LAN });
+
+        expect(page.headers.get('content-type')).toContain('text/html');
+        expect(await page.text()).toContain('<script src="/tv/tv.js"></script>');
+        expect(await script.text()).toContain("'use strict';");
+    });
+});
+
+describe('signing a TV in', () => {
+    /**
+     * An app with an admin, two members (sam and kim) and guests allowed.
+     *
+     * @return {Promise<object>}
+     */
+    async function withAccounts() {
+        const t     = setupApp();
+        const admin = await t.adminClient();
+
+        for (const username of ['sam', 'kim']) {
+            await admin.call('POST', '/api/v1/admin/users', { username, password: `${username} password` });
+        }
+
+        await admin.call('PATCH', '/api/v1/admin/instance', { guestsEnabled: true });
+
+        const signIn = async (username: string) => {
+            const c = t.client();
+
+            await c.call('POST', '/api/v1/auth/login', { username, password: `${username} password` });
+
+            return c;
+        };
+
+        return { ...t, admin, sam: await signIn('sam'), kim: await signIn('kim') };
+    }
+
+    test('lists the accounts only on the local network', async () => {
+        const { client } = await withAccounts();
+
+        const away = await client(PUBLIC).call('GET', '/api/v1/tv/accounts');
+        const home = await client().call('GET', '/api/v1/tv/accounts', undefined, { 'accept-language': 'de-DE' });
+
+        expect(away.status).toBe(403);
+        expect(away.json.code).toBe('tvNotLocal');
+        expect((await client(PUBLIC).call('POST', '/api/v1/tv/link', { userId: 2 })).status).toBe(403);
+        expect(home.json.accounts.map((a: { displayName: string }) => a.displayName)).toEqual(['admin', 'sam', 'kim']);
+        expect(home.json.guests).toBe(true);
+        expect(home.json.locale.lang).toBe('de');
+    });
+
+    test('the account or an admin allows it; the TV gets a lasting session as a cookie, once', async () => {
+        const { client, admin, sam, kim } = await withAccounts();
+
+        const tv     = client('192.168.1.30');
+        const samId  = (await sam.call('GET', '/api/v1/me')).json.user.id;
+        const asked  = await tv.call('POST', '/api/v1/tv/link', { userId: samId, name: 'LG TV (webOS)' });
+        const secret = asked.json.secret;
+
+        expect(asked.status).toBe(201);
+        expect(asked.json.code).toMatch(/^[A-Z0-9]{3}$/);
+        expect((await tv.call('GET', `/api/v1/tv/link/${secret}`)).json.status).toBe('pending');
+
+        // Sam and the admin see it; Kim doesn't, and can't answer it.
+        const shown = (await sam.call('GET', '/api/v1/tv/requests')).json.requests;
+
+        expect(shown).toHaveLength(1);
+        expect(shown[0]).toMatchObject({ code: asked.json.code, name: 'LG TV (webOS)', user: { displayName: 'sam' } });
+        expect((await admin.call('GET', '/api/v1/tv/requests')).json.requests).toHaveLength(1);
+        expect((await kim.call('GET', '/api/v1/tv/requests')).json.requests).toEqual([]);
+        expect((await kim.call('POST', `/api/v1/tv/requests/${shown[0].id}`, { allow: true })).status).toBe(403);
+        expect((await sam.call('POST', `/api/v1/tv/requests/${shown[0].id}`, { allow: 'yes' })).status).toBe(400);
+
+        expect(
+            (await sam.call('POST', `/api/v1/tv/requests/${shown[0].id}`, { allow: true, name: 'Lounge TV' })).status,
+        ).toBe(204);
+        expect((await sam.call('GET', '/api/v1/tv/requests')).json.requests).toEqual([]);
+
+        const allowed = await tv.call('GET', `/api/v1/tv/link/${secret}`);
+
+        expect(allowed.json.status).toBe('allowed');
+        expect(allowed.headers.get('set-cookie')).toContain(`Max-Age=${400 * 86_400}`);
+        expect((await tv.call('GET', '/api/v1/me')).json.user.username).toBe('sam');
+        // Handed over once: asking again finds nothing.
+        expect((await client().call('GET', `/api/v1/tv/link/${secret}`)).json.status).toBe('expired');
+
+        const sessions = (await sam.call('GET', '/api/v1/me/sessions')).json;
+
+        expect(sessions.some((x: { kind: string; name: string }) => x.kind === 'device' && x.name === 'Lounge TV'))
+            .toBe(true);
+
+        // Switching account ends the TV's session.
+        await tv.call('POST', '/api/v1/auth/logout');
+        expect((await sam.call('GET', '/api/v1/me/sessions')).json.some((x: { kind: string }) => x.kind === 'device'))
+            .toBe(false);
+    });
+
+    test('a denied TV is told so; a TV asking again replaces its request; few may wait at once', async () => {
+        const { client, admin, sam } = await withAccounts();
+
+        const samId = (await sam.call('GET', '/api/v1/me')).json.user.id;
+        const tv    = client('192.168.1.30');
+
+        await tv.call('POST', '/api/v1/tv/link', { userId: samId });
+
+        const secret = (await tv.call('POST', '/api/v1/tv/link', { userId: samId })).json.secret;
+        const shown  = (await admin.call('GET', '/api/v1/tv/requests')).json.requests;
+
+        expect(shown).toHaveLength(1);
+        expect((await admin.call('POST', `/api/v1/tv/requests/${shown[0].id}`, { allow: false })).status).toBe(204);
+        expect((await tv.call('GET', `/api/v1/tv/link/${secret}`)).json.status).toBe('denied');
+        expect((await tv.call('GET', '/api/v1/me')).json.kind).toBe('guest');
+        expect((await admin.call('POST', `/api/v1/tv/requests/${shown[0].id}`, { allow: true })).json.code).toBe(
+            'tvRequestGone',
+        );
+        expect((await tv.call('POST', '/api/v1/tv/link', { userId: 999 })).json.code).toBe('noAccount');
+
+        for (let i = 0; i < 5; i++) {
+            expect((await client(`192.168.1.${40 + i}`).call('POST', '/api/v1/tv/link', { userId: samId })).status)
+                .toBe(201);
+        }
+
+        const sixth = await client('192.168.1.50').call('POST', '/api/v1/tv/link', { userId: samId });
+
+        expect(sixth.status).toBe(429);
+        expect(sixth.json.code).toBe('tvTooMany');
+    });
 });

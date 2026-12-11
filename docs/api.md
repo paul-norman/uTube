@@ -32,6 +32,22 @@ messages for each code are in `web/app/i18n/<language>.json`, under `error.<code
 | POST | `/api/v1/auth/login` | `{username, password}` → `{user}` and the session cookie |
 | POST | `/api/v1/auth/logout` | ends the cookie session |
 
+## Signing a TV in
+
+The TV view (`/tv`) signs a TV in without typing: it lists the accounts and asks to be one, and that account or an
+admin allows it in the web app, which shows the request at the top of every page with the code the TV shows. Requests
+are kept in memory and wait 10 minutes; at most 5 wait at once, and a TV asking again replaces its earlier request.
+
+| Method | Path | |
+|---|---|---|
+| GET | `/tv`, `/tv/tv.js`, `/tv/tv.css` | the TV view: plain ES5, for TV browsers too old for the web app |
+| GET | `/api/v1/tv/accounts` | `{accounts: [{id, displayName}], guests, locale}`; the local network only (`403 tvNotLocal` elsewhere) |
+| POST | `/api/v1/tv/link` | `{userId, name?}` → `{secret, code, expiresAt}`; the local network only. `429 tvTooMany` when 5 are waiting |
+| GET | `/api/v1/tv/link/:secret` | `{status}`: `pending`, `denied` or `expired`; once allowed, `{status: "allowed", user}` and a device session in the cookie (kept 400 days, renewed as it's used). Answered once. |
+| DELETE | `/api/v1/tv/link/:secret` | withdraw the request. `204` |
+| GET | `/api/v1/tv/requests` | `{requests: [{id, code, name, user, createdAt, expiresAt}]}`: the TVs waiting to be your account (any account, for admins) |
+| POST | `/api/v1/tv/requests/:id` | `{allow, name?}`: allow or deny one, renaming the TV. `204` |
+
 ## The viewer (user or guest)
 
 | Method | Path | |
@@ -40,7 +56,7 @@ messages for each code are in `web/app/i18n/<language>.json`, under `error.<code
 | GET | `/api/v1/me/settings` | `{values, locked, sources}`; `sources[key]` is `builtin`, `default`, `user` or `locked` |
 | PATCH | `/api/v1/me/settings` | `{key: value, …}`; `null` resets a key to its default. Users only. |
 | POST | `/api/v1/me/password` | `{currentPassword, newPassword}`; signs out your other sessions |
-| GET | `/api/v1/me/sessions` | web sessions and device tokens (`current` marks this one) |
+| GET | `/api/v1/me/sessions` | web sessions, device tokens and signed-in TVs (`current` marks this one) |
 | DELETE | `/api/v1/me/sessions/:id` | revoke one |
 | POST | `/api/v1/me/devices` | `{name}` → `{token, session}`; the token is shown only once |
 

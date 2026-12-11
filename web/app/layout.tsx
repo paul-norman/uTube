@@ -17,6 +17,7 @@ import {
     setting,
     wideScreen,
 } from './state.ts';
+import { TvRequests }               from './tv-requests.tsx';
 import { Avatar, CatMark }          from './ui.tsx';
 import { useAsync, fromYouTubeUrl } from './util.ts';
 
@@ -512,7 +513,10 @@ export function Layout({ children }: { children: ComponentChildren }): JSX.Eleme
                 {withGuide && narrowScreen.value && guideOpen.value && (
                     <div class="guide-scrim" onClick={() => (guideOpen.value = false)} aria-hidden="true" />
                 )}
-                <main>{children}</main>
+                <main>
+                    <TvRequests />
+                    {children}
+                </main>
             </div>
         </>
     );

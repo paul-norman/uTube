@@ -237,13 +237,15 @@ export function viewerMiddleware(store: AccountStore): MiddlewareHandler<AppEnv>
         if (cookie) {
             const r = store.resolveToken(cookie);
 
-            if (r && r.kind === 'web') {
+            // A device's session in a cookie is a TV's (see tv-routes.ts): its thumbnails are plain images, which can't
+            // send a token.
+            if (r) {
                 c.set('viewer', { kind: 'user', user: r.user, sessionId: r.sessionId, via: 'cookie' });
 
                 // The session was extended, so the cookie is too: otherwise the browser drops it 30 days after
                 // signing in, however often μTube is used.
                 if (r.renewed) {
-                    setSessionCookie(c, cookie);
+                    setSessionCookie(c, cookie, r.kind === 'device' ? DEVICE_COOKIE_DAYS : WEB_SESSION_DAYS);
                 }
 
                 return next();
@@ -379,21 +381,25 @@ export function requireAdmin(c: AppContext): Viewer & { kind: 'user' } {
     return v;
 }
 
+/** How long a TV's cookie lasts (the most browsers allow), renewed as it's used: its session itself never expires. */
+export const DEVICE_COOKIE_DAYS = 400;
+
 /**
- * Sets the session cookie: HTTP-only, SameSite=Lax, Secure over HTTPS, for 30 days.
+ * Sets the session cookie: HTTP-only, SameSite=Lax, Secure over HTTPS.
  *
- * @param {AppContext} c     The request context
- * @param {string}     token The session token
+ * @param {AppContext} c                       The request context
+ * @param {string}     token                   The session token
+ * @param {number}     [days=WEB_SESSION_DAYS] How long the browser keeps it
  *
  * @return {void}
  */
-export function setSessionCookie(c: AppContext, token: string): void {
+export function setSessionCookie(c: AppContext, token: string, days = WEB_SESSION_DAYS): void {
     setCookie(c, SESSION_COOKIE, token, {
         path:     '/',
         httpOnly: true,
         sameSite: 'Lax',
         secure:   isHttps(c),
-        maxAge:   WEB_SESSION_DAYS * 86_400,
+        maxAge:   days * 86_400,
     });
 }
 

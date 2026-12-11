@@ -3,6 +3,15 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [Unreleased]
+
+### Added
+
+- Signing a TV in, the next step towards the TV view: `/tv` lists the accounts (only on the local network) and Guest,
+  and asks to be the account chosen, showing a short code. That account or an admin allows or denies it from a banner
+  at the top of the web app, naming the TV, and the TV signs itself in: its session shows in the account's sessions,
+  where it can be ended, and lasts until it is. Guests need no one's say. No typing on the TV, and nothing to copy.
+
 ## [1.5.0] - 2026-12-10
 
 ### Added

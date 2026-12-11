@@ -194,6 +194,46 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
             auth:    'admin',
         },
     },
+    '/tv/accounts': {
+        get: {
+            summary: "The accounts a TV can ask to be, whether guests may watch, and the TV's language (local network)",
+            tag:     'accounts',
+            auth:    'public',
+        },
+    },
+    '/tv/link': {
+        post: {
+            summary: 'Ask, from a TV, to be signed in as an account; answers a secret to ask about it with, and a code',
+            tag:     'accounts',
+            auth:    'public',
+            body:    'TvLink',
+            status:  201,
+        },
+    },
+    '/tv/link/{secret}': {
+        get: {
+            summary: "A TV's request: pending, denied or expired; once allowed, signs the TV in with a cookie (once)",
+            tag:     'accounts',
+            auth:    'public',
+        },
+        delete: { summary: "Withdraw a TV's request", tag: 'accounts', auth: 'public', status: 204 },
+    },
+    '/tv/requests': {
+        get: {
+            summary: 'TVs waiting to be signed in as your account (any account, for admins)',
+            tag:     'accounts',
+            auth:    'user',
+        },
+    },
+    '/tv/requests/{id}': {
+        post: {
+            summary: "Allow or deny a TV's request, optionally naming it",
+            tag:     'accounts',
+            auth:    'user',
+            body:    'TvAnswer',
+            status:  204,
+        },
+    },
     '/search': {
         get: {
             summary: 'Search YouTube',
@@ -426,6 +466,8 @@ const SCHEMAS = {
     Login:          S({ username: str, password: str }, ['username', 'password']),
     PasswordChange: S({ currentPassword: str, newPassword: str }, ['currentPassword', 'newPassword']),
     DeviceName:     S({ name: str }, ['name']),
+    TvLink:         S({ userId: { type: 'integer' }, name: str }, ['userId']),
+    TvAnswer:       S({ allow: bool, name: str }, ['allow']),
     NewUser: S({ username: str, password: str, displayName: str, role: { enum: ['admin', 'member', 'child'] } }, [
         'username',
         'password',

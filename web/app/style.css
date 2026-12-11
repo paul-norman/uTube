@@ -759,6 +759,32 @@ main {
     border-radius: 12px;
     padding:       12px 16px;
 }
+
+/* A TV asking to be let in (tv-requests.tsx), at the top of every page. */
+.tv-requests {
+    display:        flex;
+    flex-direction: column;
+    gap:            8px;
+    margin-bottom:  16px;
+}
+.tv-request p {
+    margin: 0 0 8px;
+}
+.tv-request-actions {
+    display:     flex;
+    flex-wrap:   wrap;
+    align-items: center;
+    gap:         8px;
+}
+/* A plain button would vanish into the notice, which has a button's background. */
+.tv-request-actions button:not(.primary) {
+    background: var(--bg);
+}
+.tv-request-actions label {
+    display:     flex;
+    align-items: center;
+    gap:         8px;
+}
 .panel {
     border:        1px solid var(--line);
     border-radius: 12px;

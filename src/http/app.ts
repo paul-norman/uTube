@@ -25,6 +25,7 @@ import type { LibraryStore }                               from '../library/libr
 import { createLibraryRoutes }                             from './library-routes.ts';
 import { createDesktopRoutes }                             from './desktop-routes.ts';
 import { createTvRoutes }                                  from './tv-routes.ts';
+import { TvLinks }                                         from '../accounts/tv-links.ts';
 import type { DesktopControl }                             from '../desktop/server-settings.ts';
 import { logFile, logger, recentProblems }                 from '../log.ts';
 import type { MinterManager }                              from '../potoken/manager.ts';
@@ -132,7 +133,8 @@ export function createApp({
     library,
     desktop,
 }: AppDeps): Hono<AppEnv> {
-    const app = new Hono<AppEnv>();
+    const app     = new Hono<AppEnv>();
+    const tvLinks = new TvLinks();
 
     app.get('/healthz', (c) => c.json({ app: APP_NAME, version: VERSION, status: 'ok' }));
 
@@ -158,7 +160,7 @@ export function createApp({
     }
 
     app.route('/api/v1', createLibraryRoutes(store, library));
-    app.route('/', createTvRoutes());
+    app.route('/', createTvRoutes(store, tvLinks));
     app.route('/api/v1', createContentRoutes(store, content, images, community));
     app.route('/api/v1', createSubscriptionRoutes(store, subs, content, community));
 
