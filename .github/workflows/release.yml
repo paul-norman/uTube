@@ -237,7 +237,9 @@ jobs:
                   digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' \
                       | jq -r .digest)
                   echo "digest=$digest" >> "$GITHUB_OUTPUT"
+            # Signed through Sigstore, whose public log has outages: the release goes on without the signature then.
             - if: ${{ !github.event.repository.private }}
+              continue-on-error: true
               uses: actions/attest-build-provenance@v4
               with:
                   subject-name: ${{ steps.index.outputs.image }}
@@ -263,7 +265,9 @@ jobs:
                   path: notes
             # The format `sha256sum -c` reads, as scripts/build.ts writes it for a local build.
             - run: cd dist && sha256sum utube-* > SHA256SUMS && cat SHA256SUMS
+            # As for the image: best-effort.
             - if: ${{ !github.event.repository.private }}
+              continue-on-error: true
               uses: actions/attest-build-provenance@v4
               with:
                   subject-path: dist/utube-*
