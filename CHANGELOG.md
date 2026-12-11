@@ -3,7 +3,7 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
-## [Unreleased]
+## [1.6.0] - 2026-12-11
 
 ### Added
 
