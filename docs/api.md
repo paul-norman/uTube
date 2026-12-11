@@ -40,7 +40,7 @@ are kept in memory and wait 10 minutes; at most 5 wait at once, and a TV asking 
 
 | Method | Path | |
 |---|---|---|
-| GET | `/tv`, `/tv/tv.js`, `/tv/tv.css` | the TV view: plain ES5, for TV browsers too old for the web app |
+| GET | `/tv`, `/tv/tv.js`, `/tv/player.js`, `/tv/tv.css` | the TV view: plain ES5, for TV browsers too old for the web app. Its player plays the DASH manifest's H.264 and AAC through Media Source Extensions |
 | GET | `/api/v1/tv/accounts` | `{accounts: [{id, displayName}], guests, locale}`; the local network only (`403 tvNotLocal` elsewhere) |
 | POST | `/api/v1/tv/link` | `{userId, name?}` → `{secret, code, expiresAt}`; the local network only. `429 tvTooMany` when 5 are waiting |
 | GET | `/api/v1/tv/link/:secret` | `{status}`: `pending`, `denied` or `expired`; once allowed, `{status: "allowed", user}` and a device session in the cookie (kept 400 days, renewed as it's used). Answered once. |

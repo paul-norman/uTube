@@ -49,5 +49,36 @@ export default [
         // newer fails to parse here rather than on the TV.
         files:           ['web/tv/**/*.js'],
         languageOptions: { parser: espree, ecmaVersion: 5, sourceType: 'script' },
+        // What those browsers lack, as /tv/check found on an LG TV (Chromium 38), and the few newer methods most
+        // likely to slip in. Names alone: a method of the same name on something else is refused too.
+        rules: {
+            'no-restricted-globals': [
+                'error',
+                ...['fetch', 'URLSearchParams', 'Intl', 'AbortController', 'IntersectionObserver'].map((name) => ({
+                    name,
+                    message: 'old TV browsers lack this',
+                })),
+            ],
+            'no-restricted-properties': [
+                'error',
+                ...[
+                    'closest',
+                    'endsWith',
+                    'find',
+                    'findIndex',
+                    'includes',
+                    'padEnd',
+                    'padStart',
+                    'repeat',
+                    'startsWith',
+                ].map((property) => ({ property, message: 'old TV browsers lack this' })),
+                ...[
+                    ['Object', 'assign'],
+                    ['Object', 'entries'],
+                    ['Object', 'values'],
+                    ['Array', 'from'],
+                ].map(([object, property]) => ({ object, property, message: 'old TV browsers lack this' })),
+            ],
+        },
     },
 ];

@@ -7,10 +7,15 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
 
 ### Added
 
-- Signing a TV in, the next step towards the TV view: `/tv` lists the accounts (only on the local network) and Guest,
-  and asks to be the account chosen, showing a short code. That account or an admin allows or denies it from a banner
-  at the top of the web app, naming the TV, and the TV signs itself in: its session shows in the account's sessions,
-  where it can be ended, and lasts until it is. Guests need no one's say. No typing on the TV, and nothing to copy.
+- The TV view, at `/tv`: μTube on a TV's own browser, however old (an LG TV from 2017 runs it), driven by the remote.
+  Subscriptions, search, channels, playlists, Watch later and history, as cards four to a row; videos full screen in
+  H.264 and AAC up to 1080p (the playback quality setting can lower it), with resuming, history, SponsorBlock, captions
+  and the next video in a playlist. Live streams play as HLS. The arrows move, OK chooses, Back goes back; in a video,
+  OK plays and pauses and left and right jump 10 seconds. A pointer such as LG's Magic Remote works too.
+- Signing a TV in without typing: `/tv` lists the accounts (only on the local network) and Guest, and asks to be the
+  account chosen, showing a short code. That account or an admin allows or denies it from a banner at the top of the
+  web app, naming the TV, and the TV signs itself in: its session shows in the account's sessions, where it can be
+  ended, and lasts until it is. Guests need no one's say.
 
 ## [1.5.0] - 2026-12-10
 

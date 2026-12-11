@@ -211,12 +211,14 @@
             return xhr.responseType === 'arraybuffer';
         });
         out['ArrayBuffer.slice'] = typeof ArrayBuffer !== 'undefined' && !!ArrayBuffer.prototype.slice;
+        /* eslint-disable no-restricted-properties -- whether these exist is what's being found out */
         out['Object.assign']     = typeof Object.assign === 'function';
         out['Array.from']        = typeof Array.from === 'function';
         out['Array includes']    = typeof Array.prototype.includes === 'function';
         out['String startsWith'] = typeof String.prototype.startsWith === 'function';
         out['classList']         = 'classList' in root;
         out['Element.closest']   = typeof root.closest === 'function';
+        /* eslint-enable no-restricted-properties */
         out['history.pushState'] = !!(window.history && history.pushState);
         out['Fullscreen']        = !!(root.requestFullscreen || root.webkitRequestFullscreen);
 

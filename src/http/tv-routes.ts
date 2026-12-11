@@ -1,7 +1,7 @@
 // The TV view (web/tv/), for TV browsers too old for the web app (webOS 3.5 is Chromium 38), and what it needs. Its
 // pages are plain HTML, CSS and ES5, served as they are: never through Bun's bundler, which would write newer
 // JavaScript than old TV browsers read.
-//   GET  /tv, /tv/tv.js, /tv/tv.css    the TV view
+//   GET  /tv, /tv/*.js, /tv/tv.css     the TV view
 //   GET  /tv/check                     a page that finds out what a TV's browser can do (no sign-in)
 //   POST /tv/check                     that page's results; the last few are kept in memory, never written anywhere
 //   GET  /api/v1/admin/tv-checks       those results, newest first (admins)
@@ -41,6 +41,8 @@ import checkCss  from '../../web/tv/check.css' with { type: 'file' };
 import checkJs   from '../../web/tv/check.js' with { type: 'file' };
 // @ts-expect-error: a plain style sheet
 import tvCss     from '../../web/tv/tv.css' with { type: 'file' };
+// @ts-expect-error: a plain ES5 script
+import playerJs  from '../../web/tv/player.js' with { type: 'file' };
 // @ts-expect-error: a plain ES5 script
 import tvJs      from '../../web/tv/tv.js' with { type: 'file' };
 
@@ -125,6 +127,7 @@ export function createTvRoutes(store: AccountStore, links: TvLinks): Hono<AppEnv
     app.get('/tv', embedded(tvHtml as unknown as string, 'text/html'));
     app.get('/tv/tv.css', embedded(tvCss as string, 'text/css'));
     app.get('/tv/tv.js', embedded(tvJs as string, 'text/javascript'));
+    app.get('/tv/player.js', embedded(playerJs as string, 'text/javascript'));
     app.get('/tv/check', embedded(checkHtml as unknown as string, 'text/html'));
     app.get('/tv/check.css', embedded(checkCss as string, 'text/css'));
     app.get('/tv/check.js', embedded(checkJs as string, 'text/javascript'));

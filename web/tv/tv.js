@@ -1,9 +1,12 @@
 /*
  * μTube's TV view, for TV browsers too old for the web app (webOS 3.5 is Chromium 38). Plain ES5, served as it is:
- * no fetch, Object.assign, Array.from, includes or startsWith (see /tv/check).
+ * no fetch, Object.assign, Array.from, includes or startsWith (see /tv/check, and the lint rules for web/tv).
  *
  * Signing in needs no typing: the TV lists the accounts and asks to be one; that account or an admin allows it in the
  * web app (with the code the TV shows), and the TV then has a session cookie of its own. Guests need no one's say.
+ *
+ * Screens live in the address's hash (#/search/cats, #/watch/<id>...), so the remote's Back key steps back through
+ * them. The remote's arrows move the focus to the nearest button in their direction; OK presses it.
  */
 (function () {
     'use strict';
@@ -14,18 +17,70 @@
     /** How often a waiting TV asks whether it was allowed (ms). */
     var WAIT_MS = 2000;
 
+    /** How long the player's controls stay up after the last key press, while playing (ms). */
+    var CONTROLS_MS = 4000;
+
+    /** How often watching is reported, for history and resuming (ms). */
+    var REPORT_MS = 15000;
+
+    /** Seconds the arrows jump in a video. */
+    var JUMP = 10;
+
+    /** Seconds before the next video starts. */
+    var UP_NEXT = 5;
+
+    /** The screens kept for stepping back to, with their scroll and focus. */
+    var KEEP_SCREENS = 6;
+
     /** Remembers that the TV chose to watch as a guest. */
     var GUEST_KEY = 'utube-tv-guest';
 
-    /** The remote's keys (webOS). */
-    var KEY = { left: 37, up: 38, right: 39, down: 40, enter: 13, back: 461 };
+    /** The remote's keys: webOS, and the media keys other remotes have. */
+    var KEY = {
+        left:      37,
+        up:        38,
+        right:     39,
+        down:      40,
+        enter:     13,
+        back:      461,
+        play:      415,
+        pause:     19,
+        playPause: 10252,
+        stop:      413,
+        rewind:    412,
+        forward:   417,
+    };
 
-    var screen   = document.getElementById('screen');
+    /** The SVG paths of the player's buttons (24-unit squares). */
+    var ICONS = {
+        play:  'M8 5v14l11-7z',
+        pause: 'M6 19h4V5H6v14zm8-14v14h4V5h-4z',
+        next:  'M6 18l8.5-6L6 6v12zM16 6v12h2V6h-2z',
+        search: 'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28' +
+            'v.79l5 4.99L20.49 19l-4.99-5zm-6 0C7.01 14 5 11.99 5 9.5S7.01 5 9.5 5 14 7.01 14 9.5 11.99 14 9.5 14z',
+    };
+
+    var root     = document.getElementById('screen');
     var messages = {};
+    var me       = null;
     var timer    = null;
 
     /** What the waiting screen waits on: the request's secret, or null. */
     var waitingFor = null;
+
+    /** Screens kept by their hash: {node, focus, scroll}. */
+    var kept = {};
+
+    /** The order screens were kept in, oldest first. */
+    var keptOrder = [];
+
+    /** The open video's player and timers, while a video is open. */
+    var watching = null;
+
+    /** The videos to play one after another (a playlist): {ids, index}, or null. */
+    var queue = null;
+
+    // ---- basics ------------------------------------------------------------------------------------------------
 
     /**
      * A message in the TV's language, with its {placeholders} filled in.
@@ -36,11 +91,30 @@
      * @return {string}
      */
     function t(key, params) {
-        var text = messages[key] || key;
+        var text = messages[key];
+
+        if (text && typeof text === 'object') {
+            text = params && params.n === 1 && text.one ? text.one : text.other;
+        }
+
+        if (typeof text !== 'string') {
+            text = key;
+        }
 
         return text.replace(/\{(\w+)\}/g, function (all, name) {
             return params && params[name] !== undefined ? String(params[name]) : all;
         });
+    }
+
+    /**
+     * A setting of the viewer's.
+     *
+     * @param {string} key The setting's key
+     *
+     * @return {*}
+     */
+    function setting(key) {
+        return me && me.settings && me.settings.values ? me.settings.values[key] : undefined;
     }
 
     /**
@@ -51,7 +125,7 @@
      * @param {*}        body     What to send as JSON, or null
      * @param {Function} callback Called with (error, data): error is null, or {status, code, message}
      *
-     * @return {void}
+     * @return {XMLHttpRequest}
      */
     function api(method, path, body, callback) {
         var xhr = new XMLHttpRequest();
@@ -77,7 +151,7 @@
             callback({
                 status:  xhr.status,
                 code:    code,
-                message: code && messages['error.' + code] ? messages['error.' + code] : (data && data.error) || '',
+                message: code && messages['error.' + code] ? t('error.' + code) : (data && data.error) || '',
             }, data);
         };
         xhr.onerror = function () {
@@ -90,13 +164,15 @@
         } else {
             xhr.send();
         }
+
+        return xhr;
     }
 
     /**
-     * Loads the messages of a language (English when it can't), then carries on.
+     * Loads the messages of a language, then carries on.
      *
      * @param {Object}   locale   The language, as the server worked it out ({lang, dir})
-     * @param {Function} callback Called once they're loaded
+     * @param {Function} callback Called once they're loaded (or failed to)
      *
      * @return {void}
      */
@@ -143,11 +219,27 @@
             node.className = className;
         }
 
-        if (text !== undefined) {
+        if (text !== undefined && text !== null) {
             node.appendChild(document.createTextNode(text));
         }
 
         return node;
+    }
+
+    /**
+     * An icon.
+     *
+     * @param {string} name Its name in ICONS
+     *
+     * @return {HTMLElement}
+     */
+    function icon(name) {
+        var span = el('span', 'icon');
+
+        span.innerHTML = '<svg viewBox="0 0 24 24" width="40" height="40"><path fill="currentColor" d="' +
+            ICONS[name] + '"></path></svg>';
+
+        return span;
     }
 
     /**
@@ -173,63 +265,119 @@
     }
 
     /**
-     * Shows a new screen in place of the last, stopping whatever the last one was waiting on.
+     * A length of time as the player shows it: 4:05, or 1:02:03.
      *
-     * @param {string}        title The screen's heading
-     * @param {HTMLElement[]} parts What goes under it
+     * @param {number} seconds The length
+     *
+     * @return {string}
+     */
+    function clock(seconds) {
+        var s = Math.max(0, Math.floor(seconds || 0));
+        var h = Math.floor(s / 3600);
+        var m = Math.floor((s % 3600) / 60);
+        var r = s % 60;
+        var two = function (n) {
+            return n < 10 ? '0' + n : String(n);
+        };
+
+        return h ? h + ':' + two(m) + ':' + two(r) : m + ':' + two(r);
+    }
+
+    /**
+     * Shows a short message over the screen for a few seconds.
+     *
+     * @param {string} text The message
      *
      * @return {void}
      */
-    function show(title, parts) {
-        clearTimeout(timer);
-        timer = null;
-        screen.innerHTML = '';
-        screen.appendChild(el('h1', '', title));
+    function toast(text) {
+        var old  = document.getElementById('toast');
+        var node = el('div', 'toast', text);
 
-        for (var i = 0; i < parts.length; i++) {
-            screen.appendChild(parts[i]);
+        if (old) {
+            old.parentNode.removeChild(old);
         }
 
-        var first = screen.querySelector('button');
+        node.id = 'toast';
+        document.body.appendChild(node);
+        setTimeout(function () {
+            if (node.parentNode) {
+                node.parentNode.removeChild(node);
+            }
+        }, 4000);
+    }
 
-        if (first) {
-            first.focus();
+    // ---- the remote ---------------------------------------------------------------------------------------------
+
+    /**
+     * Brings an element into view, scrolling the page no more than needed.
+     *
+     * @param {HTMLElement} node The element
+     *
+     * @return {void}
+     */
+    function reveal(node) {
+        var r      = node.getBoundingClientRect();
+        var margin = 120;
+
+        if (r.bottom > window.innerHeight - margin / 2) {
+            window.scrollBy(0, r.bottom - window.innerHeight + margin);
+        } else if (r.top < margin) {
+            window.scrollBy(0, r.top - margin);
         }
     }
 
     /**
-     * Moves the focus to the nearest button in the arrow's direction.
+     * Focuses an element and brings it into view.
      *
-     * @param {number} keyCode The arrow's key code
+     * @param {HTMLElement} node The element
      *
      * @return {void}
      */
-    function moveFocus(keyCode) {
-        var buttons  = screen.querySelectorAll('button');
+    function focusOn(node) {
+        node.focus();
+        reveal(node);
+    }
+
+    /**
+     * Moves the focus to the nearest button (or field) in the arrow's direction, within an area.
+     *
+     * @param {number}      keyCode The arrow's key code
+     * @param {HTMLElement} area    Where to look
+     *
+     * @return {boolean} Whether the focus moved
+     */
+    function moveFocus(keyCode, area) {
+        var items    = area.querySelectorAll('button, input');
         var current  = document.activeElement;
         var best     = null;
         var bestCost = Infinity;
 
-        if (!current || current.tagName !== 'BUTTON') {
-            if (buttons.length) {
-                buttons[0].focus();
+        if (!current || !area.contains(current) || current === document.body) {
+            if (items.length) {
+                focusOn(items[0]);
             }
 
-            return;
+            return !!items.length;
         }
 
         var from = current.getBoundingClientRect();
         var fx   = from.left + from.width / 2;
         var fy   = from.top + from.height / 2;
 
-        for (var i = 0; i < buttons.length; i++) {
-            var r     = buttons[i].getBoundingClientRect();
+        for (var i = 0; i < items.length; i++) {
+            var r = items[i].getBoundingClientRect();
+
+            if (items[i] === current || !r.width) {
+                continue;
+            }
+
             var dx    = r.left + r.width / 2 - fx;
             var dy    = r.top + r.height / 2 - fy;
             var ahead = keyCode === KEY.left ? -dx : keyCode === KEY.right ? dx : keyCode === KEY.up ? -dy : dy;
             var aside = keyCode === KEY.left || keyCode === KEY.right ? Math.abs(dy) : Math.abs(dx);
 
-            if (buttons[i] === current || ahead <= 1) {
+            if (ahead <= 1) {
                 continue;
             }
 
@@ -237,27 +385,1288 @@
             var cost = ahead + aside * 3;
 
             if (cost < bestCost) {
-                best     = buttons[i];
+                best     = items[i];
                 bestCost = cost;
             }
         }
 
         if (best) {
-            best.focus();
+            focusOn(best);
         }
+
+        return !!best;
     }
 
     document.addEventListener('keydown', function (e) {
-        var code = e.keyCode;
+        var code   = e.keyCode;
+        var arrow  = code === KEY.left || code === KEY.right || code === KEY.up || code === KEY.down;
+        var active = document.activeElement;
 
-        if (code === KEY.left || code === KEY.right || code === KEY.up || code === KEY.down) {
+        if (watching && watching.onKey(e)) {
             e.preventDefault();
-            moveFocus(code);
+
+            return;
+        }
+
+        // In a text field, left and right move along the text.
+        if (active && active.tagName === 'INPUT' && (code === KEY.left || code === KEY.right)) {
+            return;
+        }
+
+        if (arrow) {
+            e.preventDefault();
+            moveFocus(code, root);
         } else if (code === KEY.back && waitingFor) {
             e.preventDefault();
             cancelWaiting();
         }
     });
+
+    // ---- screens ------------------------------------------------------------------------------------------------
+
+    /**
+     * Puts a screen in place of the last, stopping whatever the last one was waiting on.
+     *
+     * @param {HTMLElement} node  The screen
+     * @param {HTMLElement} [focus] What to focus (else its first button)
+     *
+     * @return {void}
+     */
+    function place(node, focus) {
+        clearTimeout(timer);
+        timer = null;
+        root.innerHTML = '';
+        root.appendChild(node);
+
+        var first = focus || node.querySelector('button, input');
+
+        window.scrollTo(0, 0);
+
+        if (first) {
+            first.focus();
+        }
+    }
+
+    /**
+     * Shows a simple screen: a heading and what goes under it.
+     *
+     * @param {string}        title The heading
+     * @param {HTMLElement[]} parts What goes under it
+     *
+     * @return {HTMLElement} The screen
+     */
+    function show(title, parts) {
+        var node = el('div', 'page');
+
+        node.appendChild(el('h1', '', title));
+
+        for (var i = 0; i < parts.length; i++) {
+            node.appendChild(parts[i]);
+        }
+
+        place(node);
+
+        return node;
+    }
+
+    /**
+     * Keeps the screen on show, so stepping back to it finds it as it was.
+     *
+     * @return {void}
+     */
+    function keepScreen() {
+        var hash = location.hash;
+        var node = root.firstChild;
+
+        if (!node || !node.getAttribute || !node.getAttribute('data-keep')) {
+            return;
+        }
+
+        if (!kept[hash]) {
+            keptOrder.push(hash);
+        }
+
+        kept[hash] = { node: node, focus: document.activeElement, scroll: window.pageYOffset };
+
+        while (keptOrder.length > KEEP_SCREENS) {
+            delete kept[keptOrder.shift()];
+        }
+    }
+
+    /**
+     * Shows a kept screen again, as it was left.
+     *
+     * @param {string} hash The screen's hash
+     *
+     * @return {boolean} Whether there was one
+     */
+    function restoreScreen(hash) {
+        var k = kept[hash];
+
+        if (!k) {
+            return false;
+        }
+
+        root.innerHTML = '';
+        root.appendChild(k.node);
+        window.scrollTo(0, k.scroll);
+
+        if (k.focus && k.node.contains(k.focus)) {
+            k.focus.focus();
+        }
+
+        return true;
+    }
+
+    /**
+     * Where the screens go: the hash's parts.
+     *
+     * @return {string[]}
+     */
+    function route() {
+        var parts = location.hash.replace(/^#\/?/, '').split('/');
+
+        for (var i = 0; i < parts.length; i++) {
+            parts[i] = decodeURIComponent(parts[i]);
+        }
+
+        return parts;
+    }
+
+    /**
+     * Opens a screen, adding it to the history (so Back returns).
+     *
+     * @param {string}  hash      The screen's hash, without the #
+     * @param {boolean} [replace] Replace the current screen in the history instead
+     *
+     * @return {void}
+     */
+    function go(hash, replace) {
+        keepScreen();
+
+        if (replace) {
+            location.replace('#' + hash);
+        } else {
+            location.hash = hash;
+        }
+    }
+
+    /**
+     * Shows the screen the hash names.
+     *
+     * @return {void}
+     */
+    function render() {
+        var r = route();
+
+        stopWatching();
+        document.body.className = r[0] === 'watch' ? 'watching' : '';
+        document.title          = 'μTube';
+
+        if (r[0] !== 'watch' && restoreScreen(location.hash)) {
+            return;
+        }
+
+        if (r[0] === 'watch' && r[1]) {
+            watch(r[1]);
+        } else if (r[0] === 'search') {
+            searchScreen(r[1] || '');
+        } else if (r[0] === 'channel' && r[1]) {
+            channelScreen(r[1], r[2] || 'videos');
+        } else if (r[0] === 'playlist' && r[1]) {
+            playlistScreen(r[1], false);
+        } else if (r[0] === 'saved' && r[1]) {
+            playlistScreen(r[1], true);
+        } else if (r[0] === 'history') {
+            listScreen('history', t('nav.history'), '/history', t('history.empty'));
+        } else if (setting('show.subscriptions') && me.kind === 'user') {
+            listScreen('home', t('nav.subscriptions'), '/feed', t('feed.empty'));
+        } else {
+            searchScreen('');
+        }
+    }
+
+    window.addEventListener('hashchange', function () {
+        if (me) {
+            render();
+        }
+    });
+
+    // ---- the top bar and lists ----------------------------------------------------------------------------------
+
+    /**
+     * The bar along the top: where to go, and who's watching.
+     *
+     * @param {string} current Which entry is the screen's own
+     *
+     * @return {HTMLElement}
+     */
+    function topBar(current) {
+        var bar = el('nav', 'topbar');
+        var entry = function (id, label, hash) {
+            var b = button('tab' + (id === current ? ' on' : ''), label, function () {
+                if (id !== current) {
+                    go(hash);
+                }
+            });
+
+            bar.appendChild(b);
+        };
+
+        if (me.kind === 'user' && setting('show.subscriptions')) {
+            entry('home', t('nav.subscriptions'), '/');
+        }
+
+        entry('search', t('search.placeholder'), '/search');
+
+        if (me.kind === 'user' && setting('show.library')) {
+            entry('watch-later', t('nav.watchLater'), '/saved/watch-later');
+        }
+
+        if (me.kind === 'user' && setting('privacy.history')) {
+            entry('history', t('nav.history'), '/history');
+        }
+
+        var who = me.kind === 'user' ? me.user.displayName || me.user.username : t('tv.guest');
+
+        bar.appendChild(button('tab account', who, switchAccount));
+
+        return bar;
+    }
+
+    /**
+     * A screen with the top bar, kept for stepping back to.
+     *
+     * @param {string} current Which top bar entry is its own
+     * @param {string} [title] Its heading
+     *
+     * @return {HTMLElement}
+     */
+    function page(current, title) {
+        var node = el('div', 'page');
+
+        node.setAttribute('data-keep', '1');
+        node.appendChild(topBar(current));
+
+        if (title) {
+            node.appendChild(el('h1', '', title));
+        }
+
+        return node;
+    }
+
+    /**
+     * One item of a list, as a card: a video, channel or playlist.
+     *
+     * @param {Object}   item     The item
+     * @param {Function} [onOpen] What opening it does (else: open it)
+     *
+     * @return {HTMLElement}
+     */
+    function card(item, onOpen) {
+        var node  = button('card card-' + item.type, '', onOpen || function () {
+            open(item);
+        });
+        var thumb = el('span', 'thumb');
+        var image = item.type === 'channel' ? item.avatar : item.thumbnail;
+
+        if (image) {
+            var img = document.createElement('img');
+
+            img.src = image;
+            img.alt = '';
+            thumb.appendChild(img);
+        }
+
+        if (item.live) {
+            thumb.appendChild(el('span', 'badge live', t('card.live')));
+        } else if (item.duration) {
+            thumb.appendChild(el('span', 'badge', clock(item.duration)));
+        } else if (item.type === 'playlist') {
+            thumb.appendChild(el('span', 'badge', t('card.playlist')));
+        }
+
+        if (item.progress) {
+            var bar = el('span', 'progress');
+
+            bar.style.width = Math.round(Math.min(1, item.progress) * 100) + '%';
+            thumb.appendChild(bar);
+        }
+
+        node.appendChild(thumb);
+        node.appendChild(el('span', 'title', item.type === 'channel' ? item.name : item.title));
+
+        var meta = [];
+
+        if (item.channel && item.channel.name) {
+            meta.push(item.channel.name);
+        }
+
+        // The feed words these in English (see docs/api.md): shown in English only.
+        if (item.views && (!item.publishedAt || messages._lang === 'en')) {
+            meta.push(t('card.views', { views: item.views }));
+        }
+
+        if (item.published && (!item.publishedAt || messages._lang === 'en')) {
+            meta.push(item.published);
+        }
+
+        if (item.subscribers) {
+            meta.push(item.subscribers);
+        }
+
+        if (meta.length) {
+            node.appendChild(el('span', 'meta', meta.join(' · ')));
+        }
+
+        return node;
+    }
+
+    /**
+     * Opens an item: a video plays; a channel or playlist shows.
+     *
+     * @param {Object} item The item
+     *
+     * @return {void}
+     */
+    function open(item) {
+        if (item.type === 'channel') {
+            go('/channel/' + encodeURIComponent(item.id));
+        } else if (item.type === 'playlist') {
+            go('/playlist/' + encodeURIComponent(item.id));
+        } else {
+            queue = null;
+            go('/watch/' + encodeURIComponent(item.id));
+        }
+    }
+
+    /**
+     * A grid of items filled from the API, page by page: the next page comes when the focus reaches the end.
+     *
+     * @param {string}   path      The list's API path
+     * @param {string}   empty     What to say when there's nothing
+     * @param {Object}   [options] {inQueue: play its videos one after another; onItems(items): told of each page;
+     *                             focusFirst: focus the first item once it's there}
+     *
+     * @return {HTMLElement}
+     */
+    function grid(path, empty, options) {
+        var node    = el('div', 'grid');
+        var all     = [];
+        var loading = null;
+        var more    = null;
+
+        options = options || {};
+
+        var load = function (next) {
+            var status = el('p', 'muted', t('common.loading'));
+
+            node.appendChild(status);
+            loading = api('GET', path + (next ? (path.indexOf('?') < 0 ? '?' : '&') + 'next=' +
+                encodeURIComponent(next) : ''), null, function (err, data) {
+                loading = null;
+                node.removeChild(status);
+
+                if (err) {
+                    if (err.status === 401) {
+                        start();
+
+                        return;
+                    }
+
+                    node.appendChild(el('p', 'error', err.message));
+                    node.appendChild(button('button', t('common.tryAgain'), function () {
+                        node.removeChild(this.previousSibling);
+                        node.removeChild(this);
+                        load(next);
+                    }));
+
+                    return;
+                }
+
+                var items   = data.items || [];
+                var hadNone = !all.length;
+                var first   = null;
+
+                for (var i = 0; i < items.length; i++) {
+                    var item  = items[i];
+                    var index = all.length;
+                    var c     = card(item, options.inQueue && item.type === 'video' ? playFrom(all, index) : null);
+
+                    all.push(item);
+                    node.appendChild(c);
+                    first = first || c;
+                }
+
+                if (options.onItems) {
+                    options.onItems(items);
+                }
+
+                if (!all.length && !data.next) {
+                    node.appendChild(el('p', 'muted', empty));
+                }
+
+                if (data.next) {
+                    more = button('button more', t('common.showMore'), function () {
+                        node.removeChild(more);
+                        more = null;
+                        load(data.next);
+                    });
+                    // Reaching it with the arrows is enough.
+                    more.addEventListener('focus', function () {
+                        if (more && !loading) {
+                            var gone = more;
+
+                            more = null;
+                            node.removeChild(gone);
+                            load(data.next);
+                        }
+                    });
+                    node.appendChild(more);
+                }
+
+                // A further page carries on from where Show more was; the first starts on the top bar, unless the
+                // screen asks for its first item (a channel).
+                var idle = document.activeElement === document.body || isTopBarFocused();
+
+                if (first && (!hadNone || options.focusFirst && idle)) {
+                    focusOn(first);
+                }
+            });
+        };
+
+        load(null);
+
+        return node;
+    }
+
+    /**
+     * Whether the focus is on the top bar.
+     *
+     * @return {boolean}
+     */
+    function isTopBarFocused() {
+        var a = document.activeElement;
+
+        return !!a && !!a.parentNode && a.parentNode.className === 'topbar';
+    }
+
+    /**
+     * What opening a video of a list does when its videos play one after another.
+     *
+     * @param {Object[]} items The list's items, as loaded so far
+     * @param {number}   index The video's place in it
+     *
+     * @return {Function}
+     */
+    function playFrom(items, index) {
+        return function () {
+            var ids = [];
+            var at  = 0;
+
+            for (var i = 0; i < items.length; i++) {
+                if (items[i].type === 'video') {
+                    if (i === index) {
+                        at = ids.length;
+                    }
+
+                    ids.push(items[i].id);
+                }
+            }
+
+            queue = { ids: ids, index: at };
+            go('/watch/' + encodeURIComponent(ids[at]));
+        };
+    }
+
+    /**
+     * A screen of one list under the top bar: the feed, or the history.
+     *
+     * @param {string} current Its top bar entry
+     * @param {string} title   Its heading
+     * @param {string} path    The list's API path
+     * @param {string} empty   What to say when there's nothing
+     *
+     * @return {void}
+     */
+    function listScreen(current, title, path, empty) {
+        var node = page(current, title);
+
+        node.appendChild(grid(path, empty));
+        place(node, node.querySelector('.tab.on'));
+    }
+
+    /**
+     * Search: a field, and what it found.
+     *
+     * @param {string} query What was searched for ('' for nothing yet)
+     *
+     * @return {void}
+     */
+    function searchScreen(query) {
+        var node  = page('search');
+        var form  = el('form', 'search');
+        var input = el('input', 'search-input');
+        var go2   = button('button search-go', '', function () {
+            submit();
+        });
+        var submit = function () {
+            var q = input.value.replace(/^\s+|\s+$/g, '');
+
+            if (q && q !== query) {
+                input.blur();
+                go('/search/' + encodeURIComponent(q));
+            }
+        };
+
+        input.type        = 'text';
+        input.value       = query;
+        input.placeholder = t('search.placeholder');
+        input.setAttribute('autocomplete', 'off');
+        go2.appendChild(icon('search'));
+        form.appendChild(input);
+        form.appendChild(go2);
+        form.addEventListener('submit', function (e) {
+            e.preventDefault();
+            submit();
+        });
+        node.appendChild(form);
+
+        if (query) {
+            node.appendChild(grid('/search?q=' + encodeURIComponent(query), t('search.noResults')));
+        }
+
+        place(node, input);
+    }
+
+    /**
+     * A channel: its name, its tabs, and the chosen tab's list.
+     *
+     * @param {string} id  The channel
+     * @param {string} tab Which tab
+     *
+     * @return {void}
+     */
+    function channelScreen(id, tab) {
+        var node   = page('');
+        var header = el('div', 'channel-head');
+        var path   = '/channels/' + encodeURIComponent(id);
+
+        node.appendChild(header);
+        node.appendChild(grid(path + '/' + tab, t('channel.nothing'), { focusFirst: true }));
+        place(node);
+
+        api('GET', path, null, function (err, ch) {
+            if (err || !ch) {
+                return;
+            }
+
+            if (ch.avatar) {
+                var img = document.createElement('img');
+
+                img.src       = ch.avatar;
+                img.alt       = '';
+                img.className = 'avatar';
+                header.appendChild(img);
+            }
+
+            header.appendChild(el('h1', '', ch.name));
+
+            var tabs = el('div', 'tabs');
+
+            for (var i = 0; i < ch.tabs.length; i++) {
+                (function (name) {
+                    tabs.appendChild(button('tab' + (name === tab ? ' on' : ''), t('channel.tab.' + name), function () {
+                        if (name !== tab) {
+                            go('/channel/' + encodeURIComponent(id) + '/' + name, true);
+                        }
+                    }));
+                })(ch.tabs[i]);
+            }
+
+            if (ch.tabs.length > 1) {
+                header.appendChild(tabs);
+            }
+        });
+    }
+
+    /**
+     * A playlist (YouTube's, or one of the account's own): Play all, and its videos.
+     *
+     * @param {string}  id    The playlist
+     * @param {boolean} saved Whether it's the account's own ('watch-later', or a number)
+     *
+     * @return {void}
+     */
+    function playlistScreen(id, saved) {
+        var node  = page(saved && id === 'watch-later' ? 'watch-later' : '');
+        var title = el('h1', '', '');
+        var items = [];
+        var all   = button('button play-all', t('playlist.playAll'), function () {
+            if (items.length) {
+                playFrom(items, 0)();
+            }
+        });
+        var path = saved ? '/me/playlists/' + encodeURIComponent(id) : '/playlists/' + encodeURIComponent(id);
+        var list  = grid(path, saved && id === 'watch-later' ? t('library.emptyWatchLater') : t('common.nothingHere'), {
+            inQueue: true,
+            onItems: function (page) {
+                for (var i = 0; i < page.length; i++) {
+                    items.push(page[i]);
+                }
+            },
+        });
+
+        node.appendChild(title);
+        node.appendChild(all);
+        node.appendChild(list);
+        place(node, all);
+
+        api('GET', path, null, function (err, p) {
+            if (!err && p) {
+                title.appendChild(document.createTextNode(saved && id === 'watch-later' ? t('nav.watchLater') :
+                    p.title || p.name || ''));
+            }
+        });
+    }
+
+    // ---- watching -----------------------------------------------------------------------------------------------
+
+    /**
+     * Stops the open video, saying where it got to.
+     *
+     * @return {void}
+     */
+    function stopWatching() {
+        if (!watching) {
+            return;
+        }
+
+        var w = watching;
+
+        watching = null;
+        w.stop();
+    }
+
+    /**
+     * Plays a video: full screen, with controls that come up with the remote's keys or the pointer.
+     *
+     * @param {string} id The video
+     *
+     * @return {void}
+     */
+    function watch(id) {
+        var node     = el('div', 'watch');
+        var video    = document.createElement('video');
+        var shade    = el('div', 'controls');
+        var titleBox = el('div', 'video-title', t('common.loading'));
+        var channel  = el('div', 'video-channel', '');
+        var seekbar  = button('seekbar', '', function () {
+            togglePlay();
+        });
+        var fill  = el('span', 'seek-fill');
+        var times = el('div', 'times', '');
+        var row   = el('div', 'buttons');
+        var playBtn  = button('button round', '', function () {
+            togglePlay();
+        });
+        var details   = null;
+        var player    = null;
+        var hideAt    = null;
+        var reported  = 0;
+        var liveSent  = false;
+        var nextTimer = null;
+        var muted     = false;
+        var track     = null;
+        var ccBtn     = null;
+
+        var state = {
+            stop: function () {
+                clearTimeout(hideAt);
+                clearInterval(nextTimer);
+                clearInterval(reportTimer);
+                report();
+
+                if (player) {
+                    player.destroy();
+                } else {
+                    video.pause();
+                    video.removeAttribute('src');
+                }
+            },
+            onKey: onKey,
+        };
+
+        watching = state;
+
+        seekbar.appendChild(fill);
+        shade.appendChild(titleBox);
+        shade.appendChild(channel);
+        shade.appendChild(seekbar);
+        shade.appendChild(times);
+        shade.appendChild(row);
+        node.appendChild(video);
+        node.appendChild(shade);
+        place(node, playBtn);
+
+        playBtn.appendChild(icon('play'));
+        row.appendChild(button('button', '−' + t('watch.seconds', { n: JUMP }), function () {
+            jump(-JUMP);
+        }));
+        row.appendChild(playBtn);
+        row.appendChild(button('button', '+' + t('watch.seconds', { n: JUMP }), function () {
+            jump(JUMP);
+        }));
+
+        var reportTimer = setInterval(report, REPORT_MS);
+
+        video.addEventListener('click', function () {
+            togglePlay();
+        });
+        node.addEventListener('mousemove', function () {
+            showControls();
+        });
+        video.addEventListener('play', updateButtons);
+        video.addEventListener('pause', function () {
+            updateButtons();
+            showControls();
+            report();
+        });
+        video.addEventListener('timeupdate', onTime);
+        video.addEventListener('ended', onEnded);
+        video.addEventListener('error', function () {
+            if (!player) {
+                failed(video.error ? 'media error ' + video.error.code : '');
+            }
+        });
+
+        showControls();
+
+        api('GET', '/videos/' + encodeURIComponent(id), null, function (err, v) {
+            if (watching !== state) {
+                return;
+            }
+
+            if (err) {
+                if (err.status === 401) {
+                    start();
+
+                    return;
+                }
+
+                titleBox.innerHTML = '';
+                titleBox.appendChild(document.createTextNode(err.message || t('watch.cannotPlay')));
+
+                return;
+            }
+
+            details = v;
+            onTime();
+            titleBox.innerHTML = '';
+            titleBox.appendChild(document.createTextNode(v.title));
+            document.title = v.title + ' - μTube';
+
+            if (v.channel && v.channel.name) {
+                channel.appendChild(document.createTextNode(v.channel.name));
+                row.appendChild(button('button', t('watch.channel'), function () {
+                    go('/channel/' + encodeURIComponent(v.channel.id));
+                }));
+            }
+
+            if (nextId()) {
+                var nb = button('button round', '', function () {
+                    playNext();
+                });
+
+                nb.appendChild(icon('next'));
+                row.appendChild(nb);
+            }
+
+            if (!v.playable || v.upcoming) {
+                titleBox.appendChild(el('div', 'error', v.reason && messages['error.' + v.reason] ?
+                    t('error.' + v.reason) : t('watch.cannotPlay')));
+
+                return;
+            }
+
+            begin(v);
+        });
+
+        /**
+         * Starts playback, at the point last left when resuming is on.
+         *
+         * @param {Object} v The video's details
+         *
+         * @return {void}
+         */
+        function begin(v) {
+            var speed = Number(setting('playback.speed')) || 1;
+            var start = function (at) {
+                video.addEventListener('loadedmetadata', function once() {
+                    video.removeEventListener('loadedmetadata', once);
+                    video.playbackRate = speed;
+
+                    if (at) {
+                        video.currentTime = at;
+                        toast(t('watch.resumed', { time: clock(at) }));
+                    }
+                });
+                video.addEventListener('canplay', function once() {
+                    video.removeEventListener('canplay', once);
+                    tryPlay();
+                });
+
+                if (v.live) {
+                    video.src = '/api/v0/live/' + encodeURIComponent(id) + '/master.m3u8';
+                } else {
+                    var quality = Number(setting('playback.quality')) || 1080;
+
+                    player = new window.UtubePlayer(video, {
+                        videoId:   id,
+                        maxHeight: Math.min(quality, 1080),
+                        audioOnly: !!setting('playback.audioOnly'),
+                        onError:    function (e) {
+                            failed(e && e.code && messages['error.' + e.code] ? t('error.' + e.code) : e && e.message);
+                        },
+                        onCaptions: captions,
+                    });
+                }
+            };
+
+            if (me.kind === 'user' && setting('privacy.resume') && !v.live) {
+                api('GET', '/history/' + encodeURIComponent(id), null, function (err, h) {
+                    if (watching === state) {
+                        start(!err && h && h.position ? h.position : 0);
+                    }
+                });
+            } else {
+                start(0);
+            }
+        }
+
+        /**
+         * Says playback failed.
+         *
+         * @param {string} [why] What went wrong
+         *
+         * @return {void}
+         */
+        function failed(why) {
+            titleBox.appendChild(el('div', 'error', t('watch.playbackFailed', { error: why || '' })));
+            updateButtons();
+            showControls();
+        }
+
+        /**
+         * Adds the captions the viewer reads best, shown when they have captions on.
+         *
+         * @param {Array<{lang: string, label: string, auto: boolean, url: string}>} tracks What the video has
+         *
+         * @return {void}
+         */
+        function captions(tracks) {
+            var lang = (messages._lang || 'en').split('-')[0];
+            var best = null;
+            var rank = function (tr) {
+                return (tr.lang.split('-')[0] === lang ? 2 : 0) + (tr.auto ? 0 : 1);
+            };
+
+            for (var i = 0; i < tracks.length; i++) {
+                if (!best || rank(tracks[i]) > rank(best)) {
+                    best = tracks[i];
+                }
+            }
+
+            if (!best) {
+                return;
+            }
+
+            var el2 = document.createElement('track');
+
+            el2.kind    = 'subtitles';
+            el2.src     = best.url;
+            el2.srclang = best.lang;
+            el2.label   = best.label;
+            video.appendChild(el2);
+            track = el2.track || null;
+            setCaptions(!!setting('playback.captions'));
+
+            ccBtn = button('button', '', function () {
+                setCaptions(!(track && track.mode === 'showing'));
+            });
+            row.appendChild(ccBtn);
+            updateButtons();
+        }
+
+        /**
+         * Shows or hides the captions.
+         *
+         * @param {boolean} on Show them
+         *
+         * @return {void}
+         */
+        function setCaptions(on) {
+            var tr = track || (video.textTracks && video.textTracks[0]);
+
+            if (tr) {
+                track    = tr;
+                tr.mode  = on ? 'showing' : 'hidden';
+            }
+
+            updateButtons();
+        }
+
+        /**
+         * Brings the controls up, hiding them again after a while if playing.
+         *
+         * @return {void}
+         */
+        function showControls() {
+            node.className = 'watch show';
+            clearTimeout(hideAt);
+            hideAt = setTimeout(function () {
+                if (!video.paused) {
+                    node.className = 'watch';
+                }
+            }, CONTROLS_MS);
+        }
+
+        /**
+         * Whether the controls are up.
+         *
+         * @return {boolean}
+         */
+        function controlsShown() {
+            return node.className.indexOf('show') >= 0;
+        }
+
+        /**
+         * Plays, showing the controls paused if the browser won't (newer browsers wait for a key press first).
+         *
+         * @return {void}
+         */
+        function tryPlay() {
+            var p = video.play();
+
+            if (p && p.then) {
+                p.then(null, function () {
+                    updateButtons();
+                    showControls();
+                });
+            }
+        }
+
+        /**
+         * Plays or pauses.
+         *
+         * @return {void}
+         */
+        function togglePlay() {
+            if (video.paused) {
+                tryPlay();
+            } else {
+                video.pause();
+            }
+
+            showControls();
+        }
+
+        /**
+         * Jumps forward or back.
+         *
+         * @param {number} by Seconds (back when negative)
+         *
+         * @return {void}
+         */
+        function jump(by) {
+            var end = video.duration || (details && details.duration) || 0;
+
+            video.currentTime = Math.max(0, Math.min(end ? end - 1 : Infinity, video.currentTime + by));
+            showControls();
+            onTime();
+        }
+
+        /**
+         * Keeps the buttons' faces in step with playback.
+         *
+         * @return {void}
+         */
+        function updateButtons() {
+            playBtn.innerHTML = '';
+            playBtn.appendChild(icon(video.paused ? 'play' : 'pause'));
+
+            if (ccBtn) {
+                ccBtn.innerHTML = '';
+                ccBtn.appendChild(document.createTextNode(track && track.mode === 'showing' ?
+                    t('watch.captionsOn') : t('watch.captionsOff')));
+            }
+        }
+
+        /**
+         * Follows playback: the bar and times, SponsorBlock's skips and mutes, and live watching's one report.
+         *
+         * @return {void}
+         */
+        function onTime() {
+            var now = video.currentTime;
+            var end = video.duration && isFinite(video.duration) ? video.duration : details && details.duration;
+
+            fill.style.width = end ? Math.min(100, (now / end) * 100) + '%' : '0';
+            times.innerHTML  = '';
+            times.appendChild(document.createTextNode(clock(now) + (end ? ' / ' + clock(end) : '')));
+
+            var segs = (details && details.segments) || [];
+            var mute = false;
+
+            for (var i = 0; i < segs.length; i++) {
+                var s = segs[i];
+
+                if (s.start === undefined || s.end === undefined || now < s.start || now >= s.end - 0.3) {
+                    continue;
+                }
+
+                if (s.action === 'skip') {
+                    video.currentTime = s.end;
+                    toast(t('watch.skipped', {
+                        category: t('setting.sponsorblock.' + s.category),
+                        from:     clock(s.start),
+                        to:       clock(s.end),
+                    }));
+
+                    return;
+                }
+
+                if (s.action === 'mute') {
+                    mute = true;
+                }
+            }
+
+            if (mute !== muted) {
+                muted       = mute;
+                video.muted = mute;
+            }
+
+            if (details && details.live && !liveSent && now > 30) {
+                liveSent = true;
+                record({ live: true });
+            }
+        }
+
+        /**
+         * Says where watching got to, for history and resuming (the server ignores it unless they're on).
+         *
+         * @return {void}
+         */
+        function report() {
+            if (!details || details.live || me.kind !== 'user' || !video.currentTime) {
+                return;
+            }
+
+            if (Math.abs(video.currentTime - reported) < 1) {
+                return;
+            }
+
+            reported = video.currentTime;
+            record({ position: video.currentTime, duration: video.duration || details.duration });
+        }
+
+        /**
+         * Sends a history report.
+         *
+         * @param {Object} fields What to report
+         *
+         * @return {void}
+         */
+        function record(fields) {
+            if (me.kind !== 'user') {
+                return;
+            }
+
+            fields.title       = details.title;
+            fields.channelId   = details.channel && details.channel.id;
+            fields.channelName = details.channel && details.channel.name;
+            api('POST', '/history/' + encodeURIComponent(id), fields, function () {});
+        }
+
+        /**
+         * The video to play next: the queue's next, or with "always", the first related video.
+         *
+         * @return {string|null}
+         */
+        function nextId() {
+            var mode = setting('playback.next') || 'playlists';
+
+            if (mode === 'never') {
+                return null;
+            }
+
+            if (queue && queue.ids[queue.index] === id && queue.index + 1 < queue.ids.length) {
+                return queue.ids[queue.index + 1];
+            }
+
+            if (mode === 'always' && details && details.related) {
+                for (var i = 0; i < details.related.length; i++) {
+                    if (details.related[i].type === 'video' && !details.related[i].live) {
+                        return details.related[i].id;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        /**
+         * Plays the next video, in place of this one (Back still returns to the list).
+         *
+         * @return {void}
+         */
+        function playNext() {
+            var next = nextId();
+
+            if (!next) {
+                return;
+            }
+
+            if (queue && queue.ids[queue.index + 1] === next) {
+                queue.index++;
+            } else {
+                queue = null;
+            }
+
+            go('/watch/' + encodeURIComponent(next), true);
+        }
+
+        /**
+         * At the end: counts down to the next video, if there is one.
+         *
+         * @return {void}
+         */
+        function onEnded() {
+            report();
+
+            if (!nextId()) {
+                showControls();
+
+                return;
+            }
+
+            var left = UP_NEXT;
+
+            toast(t('watch.upNextIn', { n: left }));
+            nextTimer = setInterval(function () {
+                left--;
+
+                if (left <= 0) {
+                    clearInterval(nextTimer);
+                    playNext();
+                } else {
+                    toast(t('watch.upNextIn', { n: left }));
+                }
+            }, 1000);
+        }
+
+        /**
+         * The remote, while a video is open. With the controls down, OK plays or pauses and left and right jump;
+         * with them up, the arrows move between the buttons (left and right jump on the bar).
+         *
+         * @param {KeyboardEvent} e The key press
+         *
+         * @return {boolean} Whether it was handled
+         */
+        function onKey(e) {
+            var code = e.keyCode;
+
+            if (code === KEY.play || code === KEY.pause || code === KEY.playPause) {
+                if (code === KEY.play && video.paused || code === KEY.pause && !video.paused ||
+                    code === KEY.playPause) {
+                    togglePlay();
+                }
+
+                return true;
+            }
+
+            if (code === KEY.rewind || code === KEY.forward) {
+                jump(code === KEY.rewind ? -JUMP : JUMP);
+
+                return true;
+            }
+
+            if (code === KEY.stop) {
+                history.back();
+
+                return true;
+            }
+
+            var arrow = code === KEY.left || code === KEY.right || code === KEY.up || code === KEY.down;
+
+            if (!controlsShown()) {
+                if (code === KEY.enter) {
+                    togglePlay();
+
+                    return true;
+                }
+
+                if (code === KEY.left || code === KEY.right) {
+                    jump(code === KEY.left ? -JUMP : JUMP);
+                    seekbar.focus();
+
+                    return true;
+                }
+
+                if (arrow) {
+                    showControls();
+                    playBtn.focus();
+
+                    return true;
+                }
+
+                return false;
+            }
+
+            showControls();
+
+            if (document.activeElement === seekbar && (code === KEY.left || code === KEY.right)) {
+                jump(code === KEY.left ? -JUMP : JUMP);
+
+                return true;
+            }
+
+            if (arrow) {
+                moveFocus(code, shade);
+
+                return true;
+            }
+
+            return false;
+        }
+    }
+
+    // ---- signing in ---------------------------------------------------------------------------------------------
+
+    /**
+     * Starts: signed in already, a guest by choice, or someone to choose.
+     *
+     * @return {void}
+     */
+    function start() {
+        stopWatching();
+        me = null;
+        api('GET', '/me', null, function (err, data) {
+            var guestChosen = !!localStorage.getItem(GUEST_KEY);
+
+            if (!err && data && (data.kind === 'user' || data.kind === 'guest' && guestChosen)) {
+                loadLanguage(data.locale, function () {
+                    me = data;
+                    document.body.className = '';
+                    render();
+                });
+
+                return;
+            }
+
+            chooseAccount();
+        });
+    }
 
     /**
      * What the TV calls itself in a request (the person allowing it can change it).
@@ -293,35 +1702,6 @@
         return name ? name.charAt(0).toUpperCase() : '?';
     }
 
-    // ---- screens ------------------------------------------------------------------------------------------------
-
-    /**
-     * Starts: signed in already, a guest by choice, or someone to choose.
-     *
-     * @return {void}
-     */
-    function start() {
-        api('GET', '/me', null, function (err, me) {
-            if (!err && me && me.kind === 'user') {
-                loadLanguage(me.locale, function () {
-                    signedIn(me.user.displayName || me.user.username);
-                });
-
-                return;
-            }
-
-            if (!err && me && me.kind === 'guest' && localStorage.getItem(GUEST_KEY)) {
-                loadLanguage(me.locale, function () {
-                    signedIn(null);
-                });
-
-                return;
-            }
-
-            chooseAccount();
-        });
-    }
-
     /**
      * The accounts to choose from, and Guest when guests may watch. Looked at again every few seconds, keeping the
      * focus on the same tile.
@@ -330,6 +1710,8 @@
      */
     function chooseAccount() {
         waitingFor = null;
+        me         = null;
+        document.body.className = '';
         api('GET', '/tv/accounts', null, function (err, data) {
             if (err) {
                 loadLanguage(null, function () {
@@ -369,7 +1751,7 @@
 
         show(t('tv.whoIsWatching'), [tiles]);
 
-        var again = focused && screen.querySelector('[data-id="' + focused + '"]');
+        var again = focused && root.querySelector('[data-id="' + focused + '"]');
 
         if (again) {
             again.focus();
@@ -377,7 +1759,7 @@
 
         timer = setTimeout(function () {
             api('GET', '/tv/accounts', null, function (err, fresh) {
-                if (!err && !waitingFor && screen.querySelector('.tiles')) {
+                if (!err && !waitingFor && !me && root.querySelector('.tiles')) {
                     showAccounts(fresh);
                 }
             });
@@ -502,26 +1884,14 @@
     }
 
     /**
-     * Signed in (or a guest): for now, who it is and a way to switch.
-     *
-     * @param {string|null} name The account's name, or null for a guest
-     *
-     * @return {void}
-     */
-    function signedIn(name) {
-        show(name ? t('tv.signedInAs', { name: name }) : t('tv.asGuest'), [
-            el('p', 'muted', t('tv.comingSoon')),
-            button('button', t('tv.switchAccount'), switchAccount),
-        ]);
-    }
-
-    /**
      * Signs out (ending the TV's session, so it leaves the account's list of sessions) and lists the accounts again.
      *
      * @return {void}
      */
     function switchAccount() {
         localStorage.removeItem(GUEST_KEY);
+        kept      = {};
+        keptOrder = [];
         api('POST', '/auth/logout', null, function () {
             chooseAccount();
         });

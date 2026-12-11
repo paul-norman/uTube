@@ -856,10 +856,16 @@ describe('TV check', () => {
 
         const page   = await app.request('http://utube.local/tv', {}, { ip: LAN });
         const script = await app.request('http://utube.local/tv/tv.js', {}, { ip: LAN });
+        const player = await app.request('http://utube.local/tv/player.js', {}, { ip: LAN });
+        const styles = await app.request('http://utube.local/tv/tv.css', {}, { ip: LAN });
+        const html   = await page.text();
 
         expect(page.headers.get('content-type')).toContain('text/html');
-        expect(await page.text()).toContain('<script src="/tv/tv.js"></script>');
+        expect(html).toContain('<script src="/tv/player.js"></script>');
+        expect(html).toContain('<script src="/tv/tv.js"></script>');
         expect(await script.text()).toContain("'use strict';");
+        expect(await player.text()).toContain('window.UtubePlayer');
+        expect(styles.headers.get('content-type')).toContain('text/css');
     });
 });
 

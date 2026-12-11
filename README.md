@@ -236,6 +236,24 @@ server {
 }
 ```
 
+## On a TV
+
+The web app needs a recent browser; most TVs' built-in browsers are years older. Open **`/tv`** on the TV instead
+(for example `http://nas.local:8095/tv`, or your own domain followed by `/tv`): a view made for a remote, in plain old
+JavaScript that browsers as old as an LG TV's from 2017 run.
+
+- **Signing in needs no typing.** The TV lists the accounts (only on your home network) and Guest. Choose one, and the
+  TV shows a short code; that account, or an admin, allows it from the banner at the top of μTube on a phone or
+  computer. The TV then stays signed in, and shows in that account's sessions, where it can be signed out.
+- **Subscriptions, search, channels, playlists, Watch later and history**, with the account's own settings.
+- **The remote:** the arrows move between things and OK chooses; Back goes back. In a video, OK plays and pauses and
+  left and right jump 10 seconds; up or down bring up the buttons (captions, the channel, the next video). A pointer,
+  such as LG's Magic Remote, works too.
+- Videos play in H.264 up to 1080p, which TVs decode in hardware; live streams play as HLS.
+
+`/tv/check` shows what a TV's browser can do, and sends it to μTube for admins (`/api/v1/admin/tv-checks`): useful
+if a TV doesn't get on with `/tv`.
+
 ## Keyboard shortcuts (as on YouTube)
 
 | Key | | Key | |
