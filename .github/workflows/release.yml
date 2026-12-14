@@ -2,7 +2,10 @@
 #   1. check     the version is new, and CHANGELOG.md has a "## [<version>]" section for the release notes
 #   2. build     the binaries: Linux and macOS on one Linux runner (Bun cross-compiles), Windows on a Windows runner
 #                (Bun only gives an exe its icon and version details when building on Windows)
-#   3. smoke     each binary on its own platform: --version, and --doctor offline (both workers start)
+#   3. smoke     each binary on its own platform: --version, and --doctor offline (both workers start); the macOS
+#                ones in smoke-macos, which may go without: GitHub sometimes has no Mac runner free and cancels the
+#                job after a while in the queue. A cancelled smoke-macos lets the release go on (its notes say so);
+#                a failed one stops it, like any other test
 #      image     the Docker image for amd64 and arm64, each on its own runner, pushed to ghcr.io untagged (by digest)
 #                and checked with --doctor offline
 #   4. publish-image (once everything above passed) one multi-arch image, tagged <version>, <major>.<minor> and latest
@@ -114,8 +117,6 @@ jobs:
                     - { runner: ubuntu-24.04-arm, binary: utube-linux-arm64 }
                     - { runner: ubuntu-24.04,     binary: utube-linux-x64-musl,   alpine: true }
                     - { runner: ubuntu-24.04-arm, binary: utube-linux-arm64-musl, alpine: true }
-                    - { runner: macos-15-intel,   binary: utube-darwin-x64 }
-                    - { runner: macos-15,         binary: utube-darwin-arm64 }
                     - { runner: windows-2025,     binary: utube-windows-x64.exe }
                     - { runner: windows-11-arm,   binary: utube-windows-arm64.exe }
         runs-on: ${{ matrix.runner }}
@@ -142,6 +143,29 @@ jobs:
                       apk add --no-cache -q libstdc++ libgcc &&
                       /dist/${{ matrix.binary }} --version &&
                       /dist/${{ matrix.binary }} --doctor --data-dir /tmp/data'
+
+    # As smoke, for macOS: see the top of this file for why it's a job of its own.
+    smoke-macos:
+        needs: build
+        strategy:
+            fail-fast: false
+            matrix:
+                include:
+                    - { runner: macos-15-intel, binary: utube-darwin-x64 }
+                    - { runner: macos-15,       binary: utube-darwin-arm64 }
+        runs-on: ${{ matrix.runner }}
+        env:
+            UTUBE_DOCTOR_OFFLINE: '1'
+        steps:
+            - uses: actions/download-artifact@v8
+              with:
+                  pattern: dist-*
+                  path: dist
+                  merge-multiple: true
+            - run: |
+                  chmod +x "dist/${{ matrix.binary }}"
+                  "dist/${{ matrix.binary }}" --version
+                  "dist/${{ matrix.binary }}" --doctor --data-dir "$RUNNER_TEMP/data"
 
     image:
         needs: check
@@ -194,7 +218,14 @@ jobs:
                   path: digests/
 
     publish-image:
-        needs: [check, smoke, image]
+        needs: [check, smoke, smoke-macos, image]
+        # Everything passed, except that smoke-macos may have been cancelled for want of a Mac.
+        if: >-
+            ${{
+                !cancelled() && needs.check.result == 'success' && needs.smoke.result == 'success' &&
+                needs.image.result == 'success' &&
+                (needs.smoke-macos.result == 'success' || needs.smoke-macos.result == 'cancelled')
+            }}
         runs-on: ubuntu-latest
         permissions:
             contents: read
@@ -247,7 +278,8 @@ jobs:
                   push-to-registry: true
 
     release:
-        needs: [check, smoke, publish-image]
+        needs: [check, smoke, smoke-macos, publish-image]
+        if: ${{ !cancelled() && needs.publish-image.result == 'success' }}
         runs-on: ubuntu-latest
         permissions:
             contents: write
@@ -263,6 +295,11 @@ jobs:
               with:
                   name: notes
                   path: notes
+            - if: needs.smoke-macos.result != 'success'
+              run: |
+                  note='The macOS binaries were not smoke-tested for this release: GitHub had no Mac runner free.'
+                  echo "::warning::$note"
+                  printf '\n> %s\n' "$note" >> notes/notes.md
             # The format `sha256sum -c` reads, as scripts/build.ts writes it for a local build.
             - run: cd dist && sha256sum utube-* > SHA256SUMS && cat SHA256SUMS
             # As for the image: best-effort.
