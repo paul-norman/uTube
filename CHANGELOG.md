@@ -5,8 +5,17 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
 
 ## [Unreleased]
 
+### Added
+
+- Next and previous track buttons in the phone's media notification and on the lock screen (and media keys and
+  headphones elsewhere), shown while there is a next or previous video: the same as Shift+N and Shift+P.
+
 ### Fixed
 
+- On Android, playlists carry on with the app minimised: the browser pauses a video with a picture in the
+  background, and let it go on (once play was pressed in the notification) only for that video. While the app is
+  hidden, the video plays as sound only from where it was, the playlist moves on without its countdown, and the
+  picture comes back with the app. The same is tried on iPhone and iPad, untested there.
 - The account menu closes on a click or tap anywhere outside it. Menus that already closed that way (Save to playlist,
   Download) now do on a phone's tap too, not only a mouse click.
 

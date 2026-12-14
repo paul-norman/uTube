@@ -33,8 +33,96 @@ interface Player {
 
 // ---- player -----------------------------------------------------------------------------------
 
-/** Set just before moving on to the next video, so it starts even with "start playing" off. */
+/**
+ * Set just before moving on to the next video, or switching to sound only in the background, so it starts even with
+ * "start playing" off.
+ */
 let startNextAutomatically = false;
+
+/**
+ * Android and iOS / iPadOS (which says it's a Mac, but has a touch screen), whose browsers pause a hidden page's video
+ * but not its sound alone: see useBackgroundSound.
+ */
+const MOBILE =
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+/**
+ * Whether to play the sound only because the app is in the background on a phone or tablet. There, the browser pauses
+ * a video with a picture when the app is minimised (Chrome on Android lets it carry on only after play is pressed in
+ * the notification, for that one video: the next in a playlist is paused again). Sound alone is allowed to play. So
+ * while the app is hidden, a video that was playing (or is started from the notification) switches to sound only,
+ * where it was, and gets its picture back when the app returns, or when it goes into picture-in-picture (which iOS
+ * can do on its own as the app is minimised). On desktops (and when sound only is on anyway) this is always false.
+ *
+ * Android's behaviour is known; iOS's is a best guess (Safari may still pause, or stop the page's scripts once
+ * nothing plays).
+ *
+ * @param {RefObject<HTMLVideoElement | null>} el        The video element
+ * @param {boolean}                            audioOnly Whether sound only is on already
+ *
+ * @return {boolean}
+ */
+function useBackgroundSound(el: RefObject<HTMLVideoElement | null>, audioOnly: boolean): boolean {
+    const [on, setOn] = useState(() => MOBILE && document.visibilityState === 'hidden');
+    const state       = useRef({ on, audioOnly });
+
+    state.current = { on, audioOnly };
+
+    useEffect(() => {
+        const videoEl = el.current;
+
+        if (!MOBILE || !videoEl) {
+            return;
+        }
+
+        // The browser's own pause may come just before the page is reported hidden.
+        let pausedAt = 0;
+
+        const inPip  = () =>
+            !!document.pictureInPictureElement ||
+            (videoEl as { webkitPresentationMode?: string }).webkitPresentationMode === 'picture-in-picture';
+        const hidden = () => document.visibilityState === 'hidden' && !inPip();
+        const toSound = () => {
+            if (!state.current.on && !state.current.audioOnly && !videoEl.ended) {
+                state.current.on       = true;
+                startNextAutomatically = true;
+                setOn(true);
+            }
+        };
+        const onPause = () => (pausedAt = Date.now());
+        const onPlay  = () => hidden() && toSound();
+        const onVisibility = () => {
+            if (!hidden()) {
+                setOn(false);
+            } else if (!videoEl.paused || Date.now() - pausedAt < 1000) {
+                toSound();
+            }
+        };
+        // Picture-in-picture shows the picture, so it comes back (with the video playing on).
+        const onPip = () => {
+            if (inPip() && state.current.on) {
+                setOn(false);
+            }
+        };
+
+        videoEl.addEventListener('pause', onPause);
+        videoEl.addEventListener('play', onPlay);
+        videoEl.addEventListener('enterpictureinpicture', onPip);
+        videoEl.addEventListener('webkitpresentationmodechanged', onPip);
+        document.addEventListener('visibilitychange', onVisibility);
+
+        return () => {
+            videoEl.removeEventListener('pause', onPause);
+            videoEl.removeEventListener('play', onPlay);
+            videoEl.removeEventListener('enterpictureinpicture', onPip);
+            videoEl.removeEventListener('webkitpresentationmodechanged', onPip);
+            document.removeEventListener('visibilitychange', onVisibility);
+        };
+    }, []);
+
+    return on && !audioOnly;
+}
 
 /**
  * One shaka player for as long as the watch page is open; each video is loaded into it. Moving to another video (a
@@ -64,6 +152,8 @@ function usePlayer(
 
     const [error, setError] = useState<string>();
     const loadedId          = useRef('');
+    const background        = useBackgroundSound(el, audioOnly);
+    const soundOnly         = audioOnly || background;
 
     // The player itself: created once.
     useEffect(() => {
@@ -130,7 +220,8 @@ function usePlayer(
 
         const { player } = s;
         const videoEl    = el.current!;
-        // Switching sound-only on or off reloads the same video: carry on where it was.
+        // Switching sound only on or off (or the app going to or from the background) reloads the same video: carry on
+        // where it was.
         const switching  = loadedId.current === video.id;
         const carryOn    = switching ? { at: videoEl.currentTime, playing: !videoEl.paused } : undefined;
 
@@ -175,7 +266,7 @@ function usePlayer(
                 }
             }
 
-            const sound = audioOnly ? '?audio=1' : '';
+            const sound = soundOnly ? '?audio=1' : '';
             const src   = live
                 ? `/api/v0/live/${video.id}/master.m3u8${sound}`
                 : `/api/v0/manifest/${video.id}${sound}`;
@@ -263,7 +354,7 @@ function usePlayer(
             cancelled = true;
             cleanups.forEach((f) => f());
         };
-    }, [video.id, audioOnly]);
+    }, [video.id, soundOnly]);
 
     const seek: Seek = (secs) => {
         if (!el.current) {
@@ -471,6 +562,44 @@ function mediaSession(videoEl: HTMLVideoElement, v: Video): () => void {
             }
         }
     };
+}
+
+/**
+ * The next and previous track buttons in the media notification (and on the lock screen, headphones and keyboard
+ * media keys), shown only while there is somewhere to go.
+ *
+ * @param {{ next: () => void; prev: () => void }} nav     Moves to the next or previous video
+ * @param {boolean}                                hasNext Whether there is a next video
+ * @param {boolean}                                hasPrev Whether there is a previous video
+ *
+ * @return {void}
+ */
+function useTrackButtons(nav: { next: () => void; prev: () => void }, hasNext: boolean, hasPrev: boolean): void {
+    const navRef = useRef(nav);
+
+    navRef.current = nav;
+
+    useEffect(() => {
+        if (!('mediaSession' in navigator)) {
+            return;
+        }
+
+        const set = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+            try {
+                navigator.mediaSession.setActionHandler(action, handler);
+            } catch {
+                // Not supported by this browser.
+            }
+        };
+
+        set('nexttrack', hasNext ? () => navRef.current.next() : null);
+        set('previoustrack', hasPrev ? () => navRef.current.prev() : null);
+
+        return () => {
+            set('nexttrack', null);
+            set('previoustrack', null);
+        };
+    }, [hasNext, hasPrev]);
 }
 
 /**
@@ -1176,8 +1305,9 @@ function WatchView(props: WatchViewProps): JSX.Element {
         video,
         start,
         setNote,
-        // The small player moves on at once: its corner has no room for the countdown.
-        () => nextRef.current && (mini ? go(nextRef.current.href) : setUpNext(nextRef.current)),
+        // The small player moves on at once: its corner has no room for the countdown. So does a hidden page: no one
+        // sees it, and the browser slows its timer down.
+        () => nextRef.current && (mini || document.hidden ? go(nextRef.current.href) : setUpNext(nextRef.current)),
         audioOnly,
     );
     const toggleSound = () => {
@@ -1205,7 +1335,8 @@ function WatchView(props: WatchViewProps): JSX.Element {
 
         onSwitch({ id: u.searchParams.get('v') ?? '', list: u.searchParams.get('list') ?? undefined });
     };
-    const flash = useShortcuts(el, box, {
+    // The next and previous videos, for the keyboard (Shift+N, Shift+P) and the media notification's buttons.
+    const nav = {
         next: () => {
             const n = nextRef.current ?? (relatedNext && { href: `/watch?v=${relatedNext.id}` });
 
@@ -1218,7 +1349,10 @@ function WatchView(props: WatchViewProps): JSX.Element {
                 go(`/watch?v=${playlist.prev.id}&list=${list}`);
             }
         },
-    }, !mini);
+    };
+    const flash = useShortcuts(el, box, nav, !mini);
+
+    useTrackButtons(nav, !!(next || relatedNext), !!(list && playlist.prev));
 
     // A new video: fresh page state, back to the top.
     useEffect(() => {
@@ -1258,7 +1392,11 @@ function WatchView(props: WatchViewProps): JSX.Element {
     // In a playlist, skip past videos that can't be played (after the same countdown).
     useEffect(() => {
         if (!video.playable && list && next && !loadingNext) {
-            setUpNext(next);
+            if (document.hidden) {
+                go(next.href);
+            } else {
+                setUpNext(next);
+            }
         }
     }, [video.id, !!next, loadingNext]);
     useEffect(() => {
