@@ -5,7 +5,8 @@
 #   3. smoke     each binary on its own platform: --version, and --doctor offline (both workers start); the macOS
 #                ones in smoke-macos, which may go without: GitHub sometimes has no Mac runner free and cancels the
 #                job after a while in the queue. A cancelled smoke-macos lets the release go on (its notes say so);
-#                a failed one stops it, like any other test
+#                a failed one stops it, like any other test. CI's macOS tests are treated the same way: a CI run
+#                that failed only because they were cancelled still releases
 #      image     the Docker image for amd64 and arm64, each on its own runner, pushed to ghcr.io untagged (by digest)
 #                and checked with --doctor offline
 #   4. publish-image (once everything above passed) one multi-arch image, tagged <version>, <major>.<minor> and latest
@@ -31,16 +32,52 @@ permissions:
 
 jobs:
     check:
-        if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+        # CI passed; or it failed only because GitHub cancelled its macOS tests for want of a Mac (checked below).
+        if: >-
+            ${{
+                github.event.workflow_run.event == 'push' &&
+                (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')
+            }}
         runs-on: ubuntu-latest
+        permissions:
+            actions: read
+            contents: read
         outputs:
-            version: ${{ steps.version.outputs.version }}
-            release: ${{ steps.version.outputs.release }}
+            version:       ${{ steps.version.outputs.version }}
+            release:       ${{ steps.version.outputs.release }}
+            ci-macos-skip: ${{ steps.ci.outputs.macos-skipped }}
         steps:
-            - uses: actions/checkout@v7
+            - id: ci
+              env:
+                  GH_TOKEN:   ${{ github.token }}
+                  CI_RUN:     ${{ github.event.workflow_run.id }}
+                  CI_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+              run: |
+                  others=$(gh api --paginate \
+                      "repos/$GITHUB_REPOSITORY/actions/runs/$CI_RUN/attempts/$CI_ATTEMPT/jobs" \
+                      -q '.jobs[] | select(.conclusion != "success") | "\(.conclusion) \(.name)"')
+
+                  if [ -z "$others" ]; then
+                      echo "macos-skipped=false" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+
+                  echo "$others"
+
+                  if grep -v -E '^cancelled .*macos' <<< "$others"; then
+                      echo "CI failed: nothing to release"
+                      echo "failed=true" >> "$GITHUB_OUTPUT"
+                      exit 0
+                  fi
+
+                  echo "::warning::CI's macOS tests were cancelled (no Mac runner free); releasing without them"
+                  echo "macos-skipped=true" >> "$GITHUB_OUTPUT"
+            - if: steps.ci.outputs.failed != 'true'
+              uses: actions/checkout@v7
               with:
                   ref: ${{ github.event.workflow_run.head_sha }}
             - id: version
+              if: steps.ci.outputs.failed != 'true'
               run: |
                   version=$(jq -r .version package.json)
 
@@ -308,9 +345,9 @@ jobs:
               with:
                   name: notes
                   path: notes
-            - if: needs.smoke-macos.result != 'success'
+            - if: needs.smoke-macos.result != 'success' || needs.check.outputs.ci-macos-skip == 'true'
               run: |
-                  note='The macOS binaries were not smoke-tested for this release: GitHub had no Mac runner free.'
+                  note='The macOS tests did not all run for this release: GitHub had no Mac runner free.'
                   echo "::warning::$note"
                   printf '\n> %s\n' "$note" >> notes/notes.md
             # The format `sha256sum -c` reads, as scripts/build.ts writes it for a local build.
