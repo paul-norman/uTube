@@ -3,6 +3,15 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [Unreleased]
+
+### Fixed
+
+- When YouTube refused a video's direct links, every retry from the player (several formats, several tries each)
+  asked YouTube for new links twice more: about 100 requests in 12 minutes while YouTube was already refusing, which
+  keeps it refusing for longer. Once a video's direct links have failed, its requests now fail at once until the page
+  reloads it through SABR.
+
 ## [1.7.0] - 2026-12-14
 
 ### Added

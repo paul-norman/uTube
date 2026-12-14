@@ -408,7 +408,9 @@ export class StreamService {
 
     /**
      * One chunk of a direct link, refreshing the link once if it has expired and marking the video broken if it still
-     * fails.
+     * fails. Once broken, the video's chunks fail at once without asking YouTube: the player's retries (several
+     * formats, several attempts each) would otherwise each fetch new links twice, and hammering YouTube while it
+     * refuses this address is what keeps it refusing.
      *
      * @param {string}       videoId  The video's ID
      * @param {StreamFormat} fmt      The format
@@ -427,6 +429,10 @@ export class StreamService {
         end: number,
         signal?: AbortSignal,
     ): Promise<Response> {
+        if (this.isPlainBroken(videoId)) {
+            throw new StreamError('the direct links failed for this video; reload to switch to SABR', 502);
+        }
+
         for (let attempt = 1; attempt <= 2; attempt++) {
             const set     = await this.getPlain(videoId, attempt === 2);
             const url     = set.urls.get(fmt.key);

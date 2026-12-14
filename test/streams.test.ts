@@ -248,6 +248,57 @@ describe('StreamService.playerInfo', () => {
     });
 });
 
+describe('StreamService direct links refused', () => {
+    test("a video whose links YouTube refused fails at once, without asking YouTube for new links again", async () => {
+        const { StreamService } = await import('../src/streams/service.ts');
+        const os                = await import('node:os');
+        const realFetch         = globalThis.fetch;
+        const svc = new StreamService({
+            sessions: {} as never,
+            minters:  {} as never,
+            cacheDir: `${os.tmpdir()}/utube-test-${process.pid}`,
+        } as never);
+        const fmt    = { key: '249', lmt: '1' };
+        let resolves = 0;
+        let ranges   = 0;
+
+        (svc as any).plain.resolve = async () => {
+            resolves++;
+
+            return {
+                videoId:   'J6DHc9VoWig',
+                source:    'plain',
+                formats:   [fmt],
+                urls:      new Map([['249', 'https://example.invalid/videoplayback?x=1']]),
+                expiresAt: Date.now() + 3600_000,
+            };
+        };
+        globalThis.fetch = (async () => {
+            ranges++;
+
+            return new Response('no', { status: 403 });
+        }) as unknown as typeof fetch;
+
+        try {
+            const chunk = () => (svc as any).fetchPlainChunk('J6DHc9VoWig', fmt, 0, 99);
+
+            await expect(chunk()).rejects.toMatchObject({ status: 502 });
+            // The first request: the cached set, then one refresh, both refused.
+            expect(resolves).toBe(2);
+            expect(ranges).toBe(2);
+
+            // The player's retries: refused here, YouTube isn't asked.
+            await expect(chunk()).rejects.toMatchObject({ status: 502 });
+            await expect(chunk()).rejects.toMatchObject({ status: 502 });
+            expect(resolves).toBe(2);
+            expect(ranges).toBe(2);
+        } finally {
+            globalThis.fetch = realFetch;
+            svc.close();
+        }
+    });
+});
+
 describe('captions', () => {
     test('auto-generated json3 becomes a rolling two-line WebVTT without overlaps', async () => {
         const { json3ToVtt } = await import('../src/streams/captions.ts');
