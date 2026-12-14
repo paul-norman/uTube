@@ -17,9 +17,9 @@ import {
     setting,
     wideScreen,
 } from './state.ts';
-import { TvRequests }               from './tv-requests.tsx';
-import { Avatar, CatMark }          from './ui.tsx';
-import { useAsync, fromYouTubeUrl } from './util.ts';
+import { TvRequests }                  from './tv-requests.tsx';
+import { Avatar, CatMark, usePopover } from './ui.tsx';
+import { useAsync, fromYouTubeUrl }    from './util.ts';
 
 const Icon = {
     menu: <path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" />,
@@ -290,9 +290,9 @@ function SearchBox(): JSX.Element {
  * @return {JSX.Element}
  */
 function AccountMenu(): JSX.Element {
-    const [open, setOpen] = useState(false);
-    const { route }       = useLocation();
-    const user            = me.value?.user;
+    const { open, setOpen, ref } = usePopover();
+    const { route }              = useLocation();
+    const user                   = me.value?.user;
 
     if (!user) {
         return (
@@ -315,7 +315,7 @@ function AccountMenu(): JSX.Element {
     };
 
     return (
-        <div class="account">
+        <div class="account" ref={ref}>
             <button
                 class="initial"
                 onClick={() => setOpen(!open)}

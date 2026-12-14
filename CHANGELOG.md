@@ -3,6 +3,13 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [Unreleased]
+
+### Fixed
+
+- The account menu closes on a click or tap anywhere outside it. Menus that already closed that way (Save to playlist,
+  Download) now do on a phone's tap too, not only a mouse click.
+
 ## [1.6.0] - 2026-12-11
 
 ### Added

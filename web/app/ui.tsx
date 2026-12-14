@@ -112,13 +112,14 @@ export function usePopover(): Popover {
             return;
         }
 
-        const close = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+        // Pointer events, not mouse ones: a phone doesn't send mousedown for a tap on the bare page.
+        const close = (e: PointerEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
         const esc   = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
 
-        document.addEventListener('mousedown', close);
+        document.addEventListener('pointerdown', close);
         document.addEventListener('keydown', esc);
 
-        return () => (document.removeEventListener('mousedown', close), document.removeEventListener('keydown', esc));
+        return () => (document.removeEventListener('pointerdown', close), document.removeEventListener('keydown', esc));
     }, [open]);
 
     return { open, setOpen, ref };
