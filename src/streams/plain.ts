@@ -1,6 +1,9 @@
 // The fast path: YouTube clients whose player responses carry plain googlevideo URLs that need
-// no PO token (VISIONOS, then ANDROID_VR). One request, ~0.2 s. Refusals are read, not guessed:
-// a "not a bot" wall gets one fresh visitor ID; an age check stops everything.
+// no PO token. One request, ~0.2 s. VISIONOS's URLs play; ANDROID_VR is still asked (its
+// response gives a video's details, and a live stream's HLS URL, which needs no token), but its
+// on-demand URLs aren't used: since August 2026 YouTube refuses them after the first few hundred
+// KB without a PO token. Refusals are read, not guessed: a "not a bot" wall gets one fresh
+// visitor ID; an age check stops everything.
 import { captionTracks }        from './captions.ts';
 import type { Innertube }       from 'youtubei.js';
 import { logger }               from '../log.ts';
@@ -15,6 +18,9 @@ import { StreamError, type StreamSet } from './types.ts';
 
 const log     = logger('plain');
 const CLIENTS = ['VISIONOS', 'ANDROID_VR'] as const;
+
+/** The clients whose on-demand direct links play without a PO token. */
+const MEDIA_CLIENTS: ReadonlySet<string> = new Set(['VISIONOS']);
 
 /** A video's formats over direct links, with each format's URL and when they expire. */
 export interface PlainSet extends StreamSet {
@@ -95,10 +101,19 @@ export class PlainSource {
             for (const client of CLIENTS) {
                 let info: Info;
 
+                // The reason the client that plays gave for not playing: the Status page shows it.
+                const refuse = (why: string) => {
+                    refusals.push(`${client}: ${why}`);
+
+                    if (MEDIA_CLIENTS.has(client)) {
+                        log.warn('VISIONOS refused this video', { videoId, why });
+                    }
+                };
+
                 try {
                     info = await yt.getBasicInfo(videoId, { client });
                 } catch (err) {
-                    refusals.push(`${client}: ${err instanceof Error ? err.message : String(err)}`);
+                    refuse(err instanceof Error ? err.message : String(err));
 
                     continue;
                 }
@@ -127,7 +142,7 @@ export class PlainSource {
                         return set;
                     }
 
-                    refusals.push(`${client}: no usable formats`);
+                    refuse(MEDIA_CLIENTS.has(client) ? 'no usable formats' : 'its direct links need a PO token');
 
                     continue;
                 }
@@ -135,7 +150,7 @@ export class PlainSource {
                 if (status === 'LOGIN_REQUIRED' && /bot/i.test(reason)) {
                     walled = true;
                     stats.plain.walls++;
-                    refusals.push(`${client}: "not a bot" wall`);
+                    refuse('"not a bot" wall');
 
                     continue;
                 }
@@ -152,7 +167,7 @@ export class PlainSource {
                     );
                 }
 
-                refusals.push(`${client}: ${status}${reason ? ` (${reason})` : ''}`);
+                refuse(`${status}${reason ? ` (${reason})` : ''}`);
             }
 
             if (walled && pass === 1) {
@@ -215,7 +230,8 @@ export class PlainSource {
     }
 
     /**
-     * Turns a player response into a format set, or null if it has no usable direct links.
+     * Turns a player response into a format set, or null if it has no usable direct links (or comes from a client
+     * whose direct links need a PO token).
      *
      * @param {string} videoId The video's ID
      * @param {string} client  The client that got it
@@ -224,6 +240,10 @@ export class PlainSource {
      * @return {PlainSet | null}
      */
     private toSet(videoId: string, client: string, info: Info): PlainSet | null {
+        if (!MEDIA_CLIENTS.has(client)) {
+            return null;
+        }
+
         const raw     = (info.streaming_data?.adaptive_formats ?? []).filter((f) => f.url);
         const formats = toStreamFormats(raw);
 

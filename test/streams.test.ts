@@ -175,6 +175,61 @@ describe('pickUrls (plain source)', () => {
     });
 });
 
+describe('PlainSource clients', () => {
+    const format = (itag: number, video: boolean) => ({
+        itag,
+        has_audio:        !video,
+        has_video:        video,
+        mime_type:        video ? 'video/mp4; codecs="avc1.640028"' : 'audio/mp4; codecs="mp4a.40.2"',
+        bitrate:          video ? 4_000_000 : 130_000,
+        width:            video ? 1920 : undefined,
+        height:           video ? 1080 : undefined,
+        fps:              video ? 30 : undefined,
+        content_length:   5_000_000,
+        last_modified_ms: '1',
+        init_range:       { start: 0, end: 631 },
+        index_range:      { start: 632, end: 1000 },
+        url:              `https://rr1---sn-x.googlevideo.com/videoplayback?itag=${itag}&expire=9999999999`,
+    });
+    const playable = {
+        playability_status: { status: 'OK' },
+        basic_info:         { duration: 10 },
+        streaming_data:     { adaptive_formats: [format(137, true), format(140, false)] },
+    };
+    const source = async (answers: Record<string, unknown>) => {
+        const { PlainSource } = await import('../src/streams/plain.ts');
+        const asked: string[] = [];
+        const yt = {
+            getBasicInfo: async (_id: string, { client }: { client: string }) => {
+                asked.push(client);
+
+                return answers[client];
+            },
+        };
+
+        return { plain: new PlainSource({ plain: async () => yt, rerollPlain: async () => {} } as never), asked };
+    };
+
+    test('plays VISIONOS links', async () => {
+        const { plain, asked } = await source({ VISIONOS: playable });
+        const set              = await plain.resolve('J6DHc9VoWig');
+
+        expect(set.client).toBe('VISIONOS');
+        expect(set.formats.length).toBe(2);
+        expect(asked).toEqual(['VISIONOS']);
+    });
+
+    test("doesn't play ANDROID_VR links (they need a PO token), but keeps its details", async () => {
+        const unplayable = { playability_status: { status: 'UNPLAYABLE', reason: 'This video is not available' } };
+        const { plain }  = await source({ VISIONOS: unplayable, ANDROID_VR: playable });
+
+        await expect(plain.resolve('J6DHc9VoWig')).rejects.toThrow(
+            /VISIONOS: UNPLAYABLE \(This video is not available\); ANDROID_VR: its direct links need a PO token/,
+        );
+        expect(plain.recentInfo('J6DHc9VoWig')?.client).toBe('ANDROID_VR');
+    });
+});
+
 describe('StreamService.playerInfo', () => {
     test('still has the details after the short-lived response cache expires, while the URLs are cached', async () => {
         const { StreamService } = await import('../src/streams/service.ts');

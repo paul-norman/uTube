@@ -3,6 +3,17 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [Unreleased]
+
+### Fixed
+
+- Videos that YouTube's VISIONOS client refuses no longer play through ANDROID_VR's direct links, which YouTube has
+  cut off after the first few hundred KB since August (they now need a PO token): a few seconds played, then the
+  video failed and fell back to SABR. Such videos now go to SABR straight away. ANDROID_VR still gives a video's
+  details and a live stream's HLS address, which need no token.
+- Why VISIONOS refused a video is now logged as a warning (it shows under Recent problems on the Status page);
+  before, it was only kept when every client failed.
+
 ## [1.7.1] - 2026-12-14
 
 ### Fixed
