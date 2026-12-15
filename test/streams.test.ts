@@ -304,6 +304,44 @@ describe('StreamService.playerInfo', () => {
 });
 
 describe('StreamService direct links refused', () => {
+    test('a client that goes away mid-request is a 499 (not logged as an error), and nothing is retried', async () => {
+        const { StreamService } = await import('../src/streams/service.ts');
+        const os                = await import('node:os');
+        const realFetch         = globalThis.fetch;
+        const svc = new StreamService({
+            sessions: {} as never,
+            minters:  {} as never,
+            cacheDir: `${os.tmpdir()}/utube-test-${process.pid}`,
+        } as never);
+        const fmt  = { key: '140', lmt: '1' };
+        const gone = new AbortController();
+        let ranges = 0;
+
+        (svc as any).plain.resolve = async () => ({
+            videoId:   'J6DHc9VoWig',
+            source:    'plain',
+            formats:   [fmt],
+            urls:      new Map([['140', 'https://example.invalid/videoplayback?x=1']]),
+            expiresAt: Date.now() + 3600_000,
+        });
+        globalThis.fetch = (async () => {
+            ranges++;
+            gone.abort();
+
+            throw new Error('The connection was closed.');
+        }) as unknown as typeof fetch;
+
+        try {
+            await expect((svc as any).fetchPlainChunk('J6DHc9VoWig', fmt, 0, 99, gone.signal)).rejects.toMatchObject({
+                status: 499,
+            });
+            expect(ranges).toBe(1);
+        } finally {
+            globalThis.fetch = realFetch;
+            svc.close();
+        }
+    });
+
     test("a video whose links YouTube refused fails at once, without asking YouTube for new links again", async () => {
         const { StreamService } = await import('../src/streams/service.ts');
         const os                = await import('node:os');

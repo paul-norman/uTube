@@ -3,6 +3,29 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [Unreleased]
+
+### Changed
+
+- On a phone or tablet, the Sound only button asks whether to switch permanently or once. Once lasts until the app
+  has been left and is back on screen, when the picture returns at the same place; sound only keeps playing in the
+  background, with the notification's buttons, where a video with a picture is paused. Pressing the button while
+  sound only is on brings the picture back. On narrow screens the button is now always in sight, beside "⋮".
+
+### Fixed
+
+- 1.7.0's background playing didn't work on Android: as the app was minimised, the video reloaded as sound only,
+  which removed the notification and failed in the background, so playback stopped and, back in the app, restarted
+  from the beginning. Minimising no longer reloads anything: the browser pauses the video as before, with the
+  notification kept. Once play is pressed there, the videos that follow in a playlist play as sound only, and the
+  picture comes back with the app.
+- A reload of the video playing (sound only on or off, the picture coming back) no longer starts it from the
+  beginning when the load before it failed: it carries on from where it last played.
+- On a phone or tablet, a video with a picture asks to go into picture-in-picture by itself when the app is left,
+  where the browser offers that (others ignore it).
+- A video request the browser abandoned part-way was logged as an unexpected error ("The connection was closed.");
+  it is no longer logged.
+
 ## [1.7.2] - 2026-12-15
 
 ### Fixed

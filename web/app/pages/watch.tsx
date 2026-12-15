@@ -10,7 +10,7 @@ import { api, q, type Comment, type Item, type Page, type Segment, type Video, t
 import { fmtDate, fmtNumber, hasMessage, t }            from '../i18n.ts';
 import { isUser, playerOpen, rememberSetting, setting } from '../state.ts';
 
-import { Avatar, Card, ErrorBox, RichText, SB_COLOURS, Spinner, useWatched } from '../ui.tsx';
+import { Avatar, Card, ErrorBox, RichText, SB_COLOURS, Spinner, usePopover, useWatched } from '../ui.tsx';
 
 import { fmtCount, fmtTime, parseStartTime, useAsync } from '../util.ts';
 
@@ -34,40 +34,45 @@ interface Player {
 // ---- player -----------------------------------------------------------------------------------
 
 /**
- * Set just before moving on to the next video, or switching to sound only in the background, so it starts even with
- * "start playing" off.
+ * Set just before moving on to the next video, so it starts even with "start playing" off.
  */
 let startNextAutomatically = false;
 
 /**
  * Android and iOS / iPadOS (which says it's a Mac, but has a touch screen), whose browsers pause a hidden page's video
- * but not its sound alone: see useBackgroundSound.
+ * but not its sound alone: see useBackgroundSound and the sound-only button.
  */
 const MOBILE =
     /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
     (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 /**
- * Whether to play the sound only because the app is in the background on a phone or tablet. There, the browser pauses
- * a video with a picture when the app is minimised (Chrome on Android lets it carry on only after play is pressed in
- * the notification, for that one video: the next in a playlist is paused again). Sound alone is allowed to play. So
- * while the app is hidden, a video that was playing (or is started from the notification) switches to sound only,
- * where it was, and gets its picture back when the app returns, or when it goes into picture-in-picture (which iOS
- * can do on its own as the app is minimised). On desktops (and when sound only is on anyway) this is always false.
- *
- * Android's behaviour is known; iOS's is a best guess (Safari may still pause, or stop the page's scripts once
- * nothing plays).
- *
- * @param {RefObject<HTMLVideoElement | null>} el        The video element
- * @param {boolean}                            audioOnly Whether sound only is on already
- *
- * @return {boolean}
+ * Sound only "once", from the sound-only button's menu on a phone or tablet: kept from one video to the next until the
+ * app has been left and is back on screen, when the picture returns. `left` is set once the app has been left.
  */
-function useBackgroundSound(el: RefObject<HTMLVideoElement | null>, audioOnly: boolean): boolean {
-    const [on, setOn] = useState(() => MOBILE && document.visibilityState === 'hidden');
-    const state       = useRef({ on, audioOnly });
+const soundOnce = { on: false, left: false };
 
-    state.current = { on, audioOnly };
+/**
+ * Whether the app is playing on in the background on a phone or tablet. There, the browser pauses a video with a
+ * picture when the app is left, and play in the media notification lets it carry on, but only that video: the next in
+ * a playlist is paused again. Sound alone plays on. So once play is pressed (or playback goes on) with the app hidden,
+ * the videos that follow load as sound only (the one playing is left alone: reloading it in the background fails), and
+ * the picture comes back when the app does. Picture-in-picture shows the picture, so it doesn't count. On desktops
+ * this is always false.
+ *
+ * Read when a video loads; `pictureBack` is called when the app returns, for the player to reload with the picture
+ * if the video loaded is sound only because of it.
+ *
+ * @param {RefObject<HTMLVideoElement | null>} el          The video element
+ * @param {() => void}                         pictureBack Called when the app is back on screen
+ *
+ * @return {RefObject<boolean>}
+ */
+function useBackgroundSound(el: RefObject<HTMLVideoElement | null>, pictureBack: () => void): RefObject<boolean> {
+    const on   = useRef(false);
+    const back = useRef(pictureBack);
+
+    back.current = pictureBack;
 
     useEffect(() => {
         const videoEl = el.current;
@@ -76,52 +81,31 @@ function useBackgroundSound(el: RefObject<HTMLVideoElement | null>, audioOnly: b
             return;
         }
 
-        // The browser's own pause may come just before the page is reported hidden.
-        let pausedAt = 0;
-
         const inPip  = () =>
             !!document.pictureInPictureElement ||
             (videoEl as { webkitPresentationMode?: string }).webkitPresentationMode === 'picture-in-picture';
-        const hidden = () => document.visibilityState === 'hidden' && !inPip();
-        const toSound = () => {
-            if (!state.current.on && !state.current.audioOnly && !videoEl.ended) {
-                state.current.on       = true;
-                startNextAutomatically = true;
-                setOn(true);
+        const onPlay = () => {
+            if (document.visibilityState === 'hidden' && !inPip()) {
+                on.current = true;
             }
         };
-        const onPause = () => (pausedAt = Date.now());
-        const onPlay  = () => hidden() && toSound();
         const onVisibility = () => {
-            if (!hidden()) {
-                setOn(false);
-            } else if (!videoEl.paused || Date.now() - pausedAt < 1000) {
-                toSound();
-            }
-        };
-        // Picture-in-picture shows the picture, so it comes back (with the video playing on).
-        const onPip = () => {
-            if (inPip() && state.current.on) {
-                setOn(false);
+            if (document.visibilityState === 'visible' && on.current) {
+                on.current = false;
+                back.current();
             }
         };
 
-        videoEl.addEventListener('pause', onPause);
         videoEl.addEventListener('play', onPlay);
-        videoEl.addEventListener('enterpictureinpicture', onPip);
-        videoEl.addEventListener('webkitpresentationmodechanged', onPip);
         document.addEventListener('visibilitychange', onVisibility);
 
         return () => {
-            videoEl.removeEventListener('pause', onPause);
             videoEl.removeEventListener('play', onPlay);
-            videoEl.removeEventListener('enterpictureinpicture', onPip);
-            videoEl.removeEventListener('webkitpresentationmodechanged', onPip);
             document.removeEventListener('visibilitychange', onVisibility);
         };
     }, []);
 
-    return on && !audioOnly;
+    return on;
 }
 
 /**
@@ -150,10 +134,18 @@ function usePlayer(
 
     endedRef.current = onEnded;
 
-    const [error, setError] = useState<string>();
-    const loadedId          = useRef('');
-    const background        = useBackgroundSound(el, audioOnly);
-    const soundOnly         = audioOnly || background;
+    const [error, setError]     = useState<string>();
+    const [reloads, setReloads] = useState(0);
+    const loadedId              = useRef('');
+    // Whether the video loaded is sound only, and the last position a video played at (for reloads): kept only while
+    // it's loaded (`ready`), as the old video plays on while the next one loads.
+    const loadedSound           = useRef(false);
+    const lastAt                = useRef({ id: '', at: 0, ready: false });
+    const background            = useBackgroundSound(el, () => {
+        if (loadedSound.current && !audioOnly) {
+            setReloads((n) => n + 1);
+        }
+    });
 
     // The player itself: created once.
     useEffect(() => {
@@ -199,12 +191,19 @@ function usePlayer(
         player.addEventListener('ratechange', onRate);
 
         const ended = () => endedRef.current();
+        const played = () => {
+            if (videoEl.currentTime > 0 && lastAt.current.ready) {
+                lastAt.current.at = videoEl.currentTime;
+            }
+        };
 
         videoEl.addEventListener('ended', ended);
+        videoEl.addEventListener('timeupdate', played);
 
         return () => {
             clearTimeout(saveTimer);
             videoEl.removeEventListener('ended', ended);
+            videoEl.removeEventListener('timeupdate', played);
             shakaRef.current = null;
             void ui.destroy();
         };
@@ -220,12 +219,16 @@ function usePlayer(
 
         const { player } = s;
         const videoEl    = el.current!;
-        // Switching sound only on or off (or the app going to or from the background) reloads the same video: carry on
-        // where it was.
+        // Switching sound only on or off (or the picture coming back with the app) reloads the same video: carry on
+        // where it was. A load that failed leaves the position at 0: then where it last played.
         const switching  = loadedId.current === video.id;
-        const carryOn    = switching ? { at: videoEl.currentTime, playing: !videoEl.paused } : undefined;
+        const lastPlayed = lastAt.current.id === video.id ? lastAt.current.at : 0;
+        const carryOn    = switching ? { at: videoEl.currentTime || lastPlayed, playing: !videoEl.paused } : undefined;
+        const soundOnly  = audioOnly || background.current;
 
-        loadedId.current = video.id;
+        loadedId.current    = video.id;
+        loadedSound.current = soundOnly;
+        lastAt.current      = { id: video.id, at: lastPlayed, ready: false };
 
         const autoStart = startNextAutomatically || !!carryOn?.playing;
 
@@ -285,10 +288,12 @@ function usePlayer(
                 return;
             }
 
+            lastAt.current.ready = true;
+
             const fail = (msg: string) => setError(t('watch.playbackFailed', { error: msg }));
 
             cleanups.push(selfHeal(player, videoEl, src, live, fail));
-            cleanups.push(mediaSession(videoEl, video));
+            cleanups.push(mediaSession(videoEl, video, soundOnly));
 
             if (live) {
                 applyQuality(player);
@@ -354,7 +359,7 @@ function usePlayer(
             cancelled = true;
             cleanups.forEach((f) => f());
         };
-    }, [video.id, soundOnly]);
+    }, [video.id, audioOnly, reloads]);
 
     const seek: Seek = (secs) => {
         if (!el.current) {
@@ -498,14 +503,17 @@ function selfHeal(
 }
 
 /**
- * Title, channel and picture on the lock screen and in media notifications, with their buttons.
+ * Title, channel and picture on the lock screen and in media notifications, with their buttons. On a phone or tablet,
+ * a video with a picture also asks to go into picture-in-picture by itself when the app is left (where the browser
+ * offers that; others ignore it), so it plays on there.
  *
- * @param {HTMLVideoElement} videoEl The video element
- * @param {Video}            v       The video playing
+ * @param {HTMLVideoElement} videoEl   The video element
+ * @param {Video}            v         The video playing
+ * @param {boolean}          soundOnly Whether it's loaded as sound only (with no picture to show)
  *
  * @return {() => void} A cleanup that removes the handlers
  */
-function mediaSession(videoEl: HTMLVideoElement, v: Video): () => void {
+function mediaSession(videoEl: HTMLVideoElement, v: Video, soundOnly: boolean): () => void {
     if (!('mediaSession' in navigator)) {
         return () => {};
     }
@@ -544,6 +552,13 @@ function mediaSession(videoEl: HTMLVideoElement, v: Video): () => void {
             },
         ],
     ];
+
+    if (MOBILE && !soundOnly && document.pictureInPictureEnabled) {
+        handlers.push([
+            'enterpictureinpicture' as MediaSessionAction,
+            () => void videoEl.requestPictureInPicture().catch(() => {}),
+        ]);
+    }
 
     for (const [action, handler] of handlers) {
         try {
@@ -1300,7 +1315,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
 
     nextRef.current = next;
 
-    const [audioOnly, setAudioOnly] = useState(() => !!setting('playback.audioOnly'));
+    const [audioOnly, setAudioOnly] = useState(() => soundOnce.on || !!setting('playback.audioOnly'));
     const { box, el, error, seek } = usePlayer(
         video,
         start,
@@ -1310,13 +1325,38 @@ function WatchView(props: WatchViewProps): JSX.Element {
         () => nextRef.current && (mini || document.hidden ? go(nextRef.current.href) : setUpNext(nextRef.current)),
         audioOnly,
     );
-    const toggleSound = () => {
-        const on = !audioOnly;
+    // Sound only: off (the picture back), always (the account's setting) or once (until the app is left and back).
+    const setSound = (mode: SoundMode) => {
+        const notes = { off: 'watch.pictureBack', once: 'watch.soundOnlyOnceOn', always: 'watch.soundOnlyOn' } as const;
 
-        setAudioOnly(on);
-        setNote(on ? t('watch.soundOnlyOn') : t('watch.pictureBack'));
-        void rememberSetting('playback.audioOnly', on).catch(() => {});
+        soundOnce.on   = mode === 'once';
+        soundOnce.left = false;
+        setAudioOnly(mode !== 'off');
+        setNote(t(notes[mode]));
+
+        if (mode !== 'once' && !!setting('playback.audioOnly') !== (mode === 'always')) {
+            void rememberSetting('playback.audioOnly', mode === 'always').catch(() => {});
+        }
     };
+
+    // Sound only once ends when the app is back on screen after being left.
+    useEffect(() => {
+        const onVisibility = () => {
+            if (!soundOnce.on) {
+                return;
+            }
+
+            if (document.visibilityState === 'hidden') {
+                soundOnce.left = true;
+            } else if (soundOnce.left) {
+                setSound(setting('playback.audioOnly') ? 'always' : 'off');
+            }
+        };
+
+        document.addEventListener('visibilitychange', onVisibility);
+
+        return () => document.removeEventListener('visibilitychange', onVisibility);
+    }, []);
 
     if (!mini) {
         document.title = `${video.title} - μTube`;
@@ -1484,6 +1524,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
                     >
                         {video.title}
                     </h1>
+                    {video.playable && <SoundButton on={audioOnly} onSet={setSound} />}
                     {/* Narrow screens: the buttons wait behind "⋮", so the title keeps the width. */}
                     <button
                         class={`pill icon-pill more-actions ${actionsOpen ? 'on' : ''}`}
@@ -1504,17 +1545,6 @@ function WatchView(props: WatchViewProps): JSX.Element {
                                 aria-label={t('watch.description')}
                             >
                                 <Svg d="description" />
-                            </button>
-                        )}
-                        {video.playable && (
-                            <button
-                                class={`pill icon-pill ${audioOnly ? 'on' : ''}`}
-                                aria-pressed={audioOnly}
-                                onClick={toggleSound}
-                                title={audioOnly ? t('watch.soundOnlyTitleOn') : t('watch.soundOnlyTitleOff')}
-                                aria-label={t('watch.soundOnly')}
-                            >
-                                <Svg d="headphones" />
                             </button>
                         )}
                         {video.playable && (
@@ -1554,6 +1584,67 @@ function WatchView(props: WatchViewProps): JSX.Element {
                         <Card key={`${it.type}:${it.id}`} it={it} layout="compact" mark={marks[it.id]} />
                     ))}
                 </aside>
+            )}
+        </div>
+    );
+}
+
+/** How sound only is set: off, always (the account's setting) or once (until the app is left and back). */
+type SoundMode = 'off' | 'always' | 'once';
+
+/** Whether sound only is on, and how to change it. */
+interface SoundButtonProps {
+    on:    boolean;
+    onSet: (mode: SoundMode) => void;
+}
+
+/**
+ * The sound-only button, beside "⋮" (always in sight, on narrow screens too). On a desktop it switches sound only on
+ * and off for good. On a phone or tablet, switching it on asks whether for good or once, which lasts until the app is
+ * left and back: sound only keeps playing in the background, where a video with a picture is paused.
+ *
+ * @param {SoundButtonProps} props Whether it's on, and how to change it
+ *
+ * @return {JSX.Element}
+ */
+function SoundButton({ on, onSet }: SoundButtonProps): JSX.Element {
+    const { open, setOpen, ref } = usePopover();
+    const press = () => {
+        if (on) {
+            onSet('off');
+        } else if (MOBILE) {
+            setOpen(!open);
+        } else {
+            onSet('always');
+        }
+    };
+    const pick = (mode: SoundMode) => {
+        setOpen(false);
+        onSet(mode);
+    };
+
+    return (
+        <div class="sound-only" ref={ref}>
+            <button
+                class={`pill icon-pill ${on ? 'on' : ''}`}
+                aria-pressed={on}
+                aria-expanded={MOBILE && !on ? open : undefined}
+                onClick={press}
+                title={on ? t('watch.soundOnlyTitleOn') : t('watch.soundOnlyTitleOff')}
+                aria-label={t('watch.soundOnly')}
+            >
+                <Svg d="headphones" />
+            </button>
+            {open && !on && (
+                <div class="menu" role="menu">
+                    <div class="menu-head">{t('watch.soundOnlyAsk')}</div>
+                    <button role="menuitem" onClick={() => pick('always')}>
+                        {t('watch.soundOnlyAlways')}
+                    </button>
+                    <button role="menuitem" onClick={() => pick('once')}>
+                        {t('watch.soundOnlyOnce')}
+                    </button>
+                </div>
             )}
         </div>
     );

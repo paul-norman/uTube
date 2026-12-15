@@ -1158,6 +1158,15 @@ main {
 .more-actions {
     display: none;
 }
+/* The sound-only button, and on phones its "for good or once?" menu. */
+.sound-only {
+    position: relative;
+    flex:     none;
+}
+.sound-only .menu {
+    width:   max-content;
+    z-index: 20;
+}
 /* Narrow screens: the title takes the row, beside a "⋮" that opens the buttons as a row of their own underneath, at
    the end (so the Save, Download and Share menus, which open towards the start, stay on screen). */
 @media (max-width: 800px) {

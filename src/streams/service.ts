@@ -485,7 +485,7 @@ export class StreamService {
      *
      * @return {Promise<Response>}
      *
-     * @throws {StreamError} 502 when the second try fails too
+     * @throws {StreamError} 502 when the second try fails too, 499 when the client went away (not an error to log)
      */
     private async fetchRange(
         videoId: string,
@@ -498,7 +498,7 @@ export class StreamService {
             return await fetchUpstreamRange(url, start, end, signal);
         } catch (err) {
             if (signal?.aborted) {
-                throw err;
+                throw new StreamError('client went away', 499);
             }
 
             log.warn('googlevideo connection failed; trying again', { videoId, error: String(err) });
@@ -508,7 +508,7 @@ export class StreamService {
             return await fetchUpstreamRange(url, start, end, signal);
         } catch (err) {
             if (signal?.aborted) {
-                throw err;
+                throw new StreamError('client went away', 499);
             }
 
             log.warn('googlevideo connection failed again', { videoId, error: String(err) });
