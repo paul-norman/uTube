@@ -8,7 +8,17 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { useLocation } from 'preact-iso';
 
-import { api, q, type Comment, type Item, type Page, type Segment, type Video, type VideoItem } from '../api.ts';
+import {
+    api,
+    ApiError,
+    q,
+    type Comment,
+    type Item,
+    type Page,
+    type Segment,
+    type Video,
+    type VideoItem,
+} from '../api.ts';
 
 import { fmtDate, fmtNumber, hasMessage, t }            from '../i18n.ts';
 import { isUser, playerOpen, rememberSetting, setting } from '../state.ts';
@@ -122,6 +132,142 @@ function useBackgroundSound(el: RefObject<HTMLVideoElement | null>, pictureBack:
 }
 
 /**
+ * The next video, readied near the end of the one before it when that moves straight on (in the background, or in
+ * the small player): its details, where this account left it, and the start of its stream. A phone stops a hidden
+ * page's network once it plays nothing, so the next video must start without waiting on μTube's server.
+ */
+interface Ahead {
+    /** The video's ID. */
+    id: string;
+
+    /** When it was readied (ms): details kept too long go stale. */
+    made: number;
+
+    /** Its details. */
+    video: Promise<Video>;
+
+    /** Where this account left it, if anywhere. */
+    position: Promise<number | undefined>;
+
+    /** The manifest preloaded, and shaka's preload of it (null if it failed). */
+    src?:       string;
+    preloaded?: Promise<shaka.media.PreloadManager | null>;
+}
+
+/** How long before the end the next video is readied (seconds), and how long that lasts (ms). */
+const AHEAD_SECS  = 45;
+const AHEAD_FRESH = 10 * 60_000;
+
+let ahead: Ahead | null = null;
+
+/**
+ * The address of a video's manifest.
+ *
+ * @param {string}  id        The video's ID
+ * @param {boolean} soundOnly Sound only (no picture)
+ *
+ * @return {string}
+ */
+function manifestSrc(id: string, soundOnly: boolean): string {
+    return `/api/v0/manifest/${id}${soundOnly ? '?audio=1' : ''}`;
+}
+
+/**
+ * Readies the next video (once): fetches its details and where this account left it, then has shaka preload the
+ * start of its stream. Anything readied for another video is dropped.
+ *
+ * @param {string}       id        The next video's ID
+ * @param {shaka.Player} player    The player it will play in
+ * @param {boolean}      soundOnly Whether it will load as sound only
+ *
+ * @return {void}
+ */
+function readyNext(id: string, player: shaka.Player, soundOnly: boolean): void {
+    if (ahead?.id === id) {
+        return;
+    }
+
+    dropAhead();
+
+    const resume = isUser.value && !!setting('privacy.resume');
+    const mine: Ahead = {
+        id,
+        made:  Date.now(),
+        video: api<Video>(`/videos/${id}`),
+        position: resume
+            ? api<{ position?: number }>(`/history/${id}`).then((r) => r.position, () => undefined)
+            : Promise.resolve(undefined),
+    };
+
+    mine.video.catch(() => {}); // a failure is seen (and fetched again) when it's used
+    ahead = mine;
+
+    void (async () => {
+        const v = await mine.video.catch(() => undefined);
+
+        if (!v?.playable || v.live) {
+            return;
+        }
+
+        const at = await mine.position;
+
+        if (ahead === mine) {
+            mine.src       = manifestSrc(id, soundOnly);
+            mine.preloaded = player.preload(mine.src, at || null, 'application/dash+xml').catch(() => null);
+        }
+    })();
+}
+
+/**
+ * Takes what was readied for a video, if it was this one and is still fresh. Anything else readied is kept (the
+ * video playing may just be reloading).
+ *
+ * @param {string} id The video's ID
+ *
+ * @return {Ahead | null}
+ */
+function takeAhead(id: string): Ahead | null {
+    const mine = ahead;
+
+    if (mine?.id !== id) {
+        return null;
+    }
+
+    ahead = null;
+
+    if (Date.now() - mine.made > AHEAD_FRESH) {
+        void mine.preloaded?.then((m) => m?.destroy());
+
+        return null;
+    }
+
+    return mine;
+}
+
+/**
+ * Drops what was readied, freeing its preload.
+ *
+ * @return {void}
+ */
+function dropAhead(): void {
+    void ahead?.preloaded?.then((m) => m?.destroy());
+    ahead = null;
+}
+
+/**
+ * A video's details: those readied in advance if there are any (and they arrived), else fetched now.
+ *
+ * @param {string} id The video's ID
+ *
+ * @return {Promise<Video>}
+ */
+function videoDetails(id: string): Promise<Video> {
+    const early = ahead?.id === id && Date.now() - ahead.made <= AHEAD_FRESH ? ahead.video : undefined;
+
+    return early ? early.catch(() => api<Video>(`/videos/${id}`)) : api<Video>(`/videos/${id}`);
+}
+
+/**
  * One shaka player for as long as the watch page is open; each video is loaded into it. Moving to another video (a
  * related one, the next in a playlist) keeps full screen, volume and speed.
  *
@@ -131,6 +277,7 @@ function useBackgroundSound(el: RefObject<HTMLVideoElement | null>, pictureBack:
  * @param {() => void}          onEnded   Called when the video ends
  * @param {boolean}             audioOnly Play the sound only (no video is fetched)
  * @param {RefObject<PlaylistPlay | undefined>} playingIn The playlist it plays in, if any (kept in the History)
+ * @param {RefObject<() => string | undefined>} upcoming  The video that follows straight on at the end, if one does
  *
  * @return {Player}
  */
@@ -141,6 +288,7 @@ function usePlayer(
     onEnded: () => void,
     audioOnly: boolean,
     playingIn: RefObject<PlaylistPlay | undefined>,
+    upcoming: RefObject<() => string | undefined>,
 ): Player {
     const box      = useRef<HTMLDivElement>(null);
     const el       = useRef<HTMLVideoElement>(null);
@@ -220,6 +368,7 @@ function usePlayer(
             videoEl.removeEventListener('ended', ended);
             videoEl.removeEventListener('timeupdate', played);
             shakaRef.current = null;
+            dropAhead();
             void ui.destroy();
         };
     }, []);
@@ -240,6 +389,7 @@ function usePlayer(
         const lastPlayed = lastAt.current.id === video.id ? lastAt.current.at : 0;
         const carryOn    = switching ? { at: videoEl.currentTime || lastPlayed, playing: !videoEl.paused } : undefined;
         const soundOnly  = audioOnly || background.current;
+        const early      = takeAhead(video.id);
 
         loadedId.current    = video.id;
         loadedSound.current = soundOnly;
@@ -270,27 +420,44 @@ function usePlayer(
             let at     = live ? undefined : carryOn ? carryOn.at : start;
 
             if (!live && at === undefined && isUser.value && setting('privacy.resume')) {
-                const r = await api<{ position?: number }>(`/history/${video.id}`).catch(
-                    () => ({}) as { position?: number },
-                );
+                const position = early
+                    ? await early.position
+                    : await api<{ position?: number }>(`/history/${video.id}`).then((r) => r.position, () => undefined);
 
                 if (cancelled) {
                     return;
                 }
 
-                if (r.position) {
-                    at = r.position;
-                    onNote(t('watch.resumed', { time: fmtTime(r.position) }));
+                if (position) {
+                    at = position;
+                    onNote(t('watch.resumed', { time: fmtTime(position) }));
                 }
             }
 
-            const sound = soundOnly ? '?audio=1' : '';
-            const src   = live
-                ? `/api/v0/live/${video.id}/master.m3u8${sound}`
-                : `/api/v0/manifest/${video.id}${sound}`;
+            const src = live
+                ? `/api/v0/live/${video.id}/master.m3u8${soundOnly ? '?audio=1' : ''}`
+                : manifestSrc(video.id, soundOnly);
+            // Its start preloaded near the end of the video before (if it was readied the way it now loads).
+            const preloaded = early?.src === src ? await early.preloaded : null;
+
+            if (!preloaded) {
+                void early?.preloaded?.then((m) => m?.destroy());
+            }
+
+            if (cancelled) {
+                void preloaded?.destroy();
+
+                return;
+            }
 
             try {
-                await player.load(src, at || undefined);
+                await player.load(preloaded ?? src, at || undefined).catch((e) => {
+                    if (!preloaded) {
+                        throw e;
+                    }
+
+                    return player.load(src, at || undefined); // the preload failed: load it afresh
+                });
             } catch (e: any) {
                 if (!cancelled) {
                     setError(t('watch.playbackFailed', { error: String(e?.data?.[1] ?? e?.message ?? e?.code ?? e) }));
@@ -364,6 +531,19 @@ function usePlayer(
             if (isUser.value && (setting('privacy.history') || setting('privacy.resume'))) {
                 cleanups.push(reportProgress(videoEl, video, playingIn));
             }
+
+            // Near the end, ready the video that follows straight on (if one does).
+            const nearEnd = () => {
+                const left = (videoEl.duration || 0) - videoEl.currentTime;
+                const next = left > 0 && left < AHEAD_SECS ? upcoming.current!() : undefined;
+
+                if (next) {
+                    readyNext(next, player, audioOnly || background.current);
+                }
+            };
+
+            videoEl.addEventListener('timeupdate', nearEnd);
+            cleanups.push(() => videoEl.removeEventListener('timeupdate', nearEnd));
 
             if (autoStart || setting('playback.autoplay')) {
                 await videoEl.play().catch(() => {});
@@ -1223,15 +1403,34 @@ function Watch({ current: c, mini, onSwitch, onExpand, onShrink, onClose }: Watc
     const { route } = useLocation();
     const id        = c.id;
 
-    const { data: video, error, reload } = useAsync(() => api<Video>(`/videos/${id}`), [id]);
+    const { data: video, error, reload } = useAsync(() => videoDetails(id), [id]);
+
+    // μTube's server couldn't be reached: as when a phone cuts a hidden app off just as it moves on to the next video.
+    // Tried again as soon as the app is back on screen or the connection returns; until then, the page stays put.
+    const unreachable = error instanceof ApiError && error.status === 0;
 
     useEffect(() => {
         if (!mini && !/^[\w-]{11}$/.test(id)) {
             route('/', true);
         }
     }, [id]);
+    useEffect(() => {
+        if (!unreachable) {
+            return;
+        }
 
-    if (error) {
+        const onVisible = () => document.visibilityState === 'visible' && reload();
+
+        document.addEventListener('visibilitychange', onVisible);
+        window.addEventListener('online', reload);
+
+        return () => {
+            document.removeEventListener('visibilitychange', onVisible);
+            window.removeEventListener('online', reload);
+        };
+    }, [unreachable]);
+
+    if (error && !(unreachable && document.hidden)) {
         return mini ? <></> : <ErrorBox error={error} retry={reload} />;
     }
 
@@ -1366,7 +1565,19 @@ function WatchView(props: WatchViewProps): JSX.Element {
             }
         }
     };
-    const { box, el, error, seek } = usePlayer(video, start, setNote, ended, audioOnly, playingIn);
+    // The video that follows straight on at the end, readied near it: in the small player or with the app hidden.
+    const followsOn = () => {
+        const n = nextRef.current;
+
+        return n && (mini || document.hidden) && playingIn.current?.repeat !== 'one' && n.id !== video.id
+            ? n.id
+            : undefined;
+    };
+    const upcoming = useRef(followsOn);
+
+    upcoming.current = followsOn;
+
+    const { box, el, error, seek } = usePlayer(video, start, setNote, ended, audioOnly, playingIn, upcoming);
     // Sound only: off (the picture back), always (the account's setting) or once (until the app is left and back).
     const setSound = (mode: SoundMode) => {
         const notes = { off: 'watch.pictureBack', once: 'watch.soundOnlyOnceOn', always: 'watch.soundOnlyOn' } as const;

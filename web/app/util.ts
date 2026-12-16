@@ -6,7 +6,8 @@ import type { Order, PlaylistPlay, Repeat } from '../../src/history/history.ts';
 export type { Order, PlaylistPlay, Repeat };
 
 /**
- * Load data for a component; re-runs when `deps` change. Stale responses are ignored.
+ * Load data for a component; re-runs when `deps` change. Stale responses are ignored. `reload` clears an error at once
+ * (not a render later), so a page that shows its last data while it retries never flashes its error in between.
  *
  * @template T What `fn` resolves to
  * @param {(signal: AbortSignal) => Promise<T>} fn   Loads the data; gets a signal that aborts when the inputs change
@@ -33,7 +34,12 @@ export function useAsync<T>(
         return () => ctl.abort();
     }, [...deps, tick]);
 
-    return { ...state, reload: () => setTick((t) => t + 1) };
+    const reload = () => {
+        setState((s) => ({ data: s.data, loading: true }));
+        setTick((t) => t + 1);
+    };
+
+    return { ...state, reload };
 }
 
 /**

@@ -3,6 +3,17 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.8.1] - 2026-12-16
+
+### Fixed
+
+- A playlist playing in the background on a phone (with the app minimised) stopped at the end of a video, and the
+  app then said μTube's server couldn't be reached. Phones cut a hidden app off from the network once it plays
+  nothing, just when it fetched the next video. Now the next video is readied in the last 45 seconds of the one
+  before (its details, where you left it and the start of its stream), so it starts without waiting on the server.
+  If the server still can't be reached, the page stays as it was and tries again as soon as the app is back on
+  screen or the connection returns, then plays on.
+
 ## [1.8.0] - 2026-12-16
 
 ### Added
