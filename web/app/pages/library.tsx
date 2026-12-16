@@ -1,13 +1,17 @@
-// Saved videos: the Save menu on the watch page, the Playlists page, and your own playlists
+// Saved videos: the Save menu on the watch page (with "Save to device", the downloads, last), the Playlists page, and
+// your own playlists
 // (Watch later among them). Your playlists use the address /playlist?list=my-<id>, so playing
 // one works just like a YouTube playlist (Play all, the panel beside the player, autoplay).
-import type { JSX }                                      from 'preact';
+import type { ComponentChildren, JSX }                   from 'preact';
 import { useEffect, useState }                           from 'preact/hooks';
 import { useLocation }                                   from 'preact-iso';
 import { api, q, type Page, type Video, type VideoItem } from '../api.ts';
 import { fmtDate, t, tj }                                from '../i18n.ts';
+import { setting }                                       from '../state.ts';
 import { ErrorBox, ItemList, Spinner, usePopover }       from '../ui.tsx';
 import { useAsync }                                      from '../util.ts';
+import { DownloadMenu }                                  from './download.tsx';
+import { Svg }                                           from '../layout.tsx';
 
 /** One of the viewer's own playlists. */
 export interface MyPlaylist {
@@ -49,6 +53,15 @@ export const myPlaylistHref = (p: Pick<MyPlaylist, 'id' | 'watchLater'>): string
 export const playlistName = (p: Pick<MyPlaylist, 'name' | 'watchLater'>): string =>
     p.watchLater ? t('nav.watchLater') : p.name;
 
+/**
+ * Whether a playlist is shown: all of the viewer's own, and Watch later unless it's switched off (show.watchLater).
+ *
+ * @param {Pick<MyPlaylist, 'watchLater'>} p The playlist
+ *
+ * @return {boolean}
+ */
+const shown = (p: Pick<MyPlaylist, 'watchLater'>): boolean => !p.watchLater || setting('show.watchLater') !== false;
+
 /** What the server stores about a saved video. */
 interface AboutVideo {
     title:        string;
@@ -73,39 +86,82 @@ const aboutVideo = (v: Video): AboutVideo => ({
 
 // ---- Save menu ---------------------------------------------------------------------------------
 
+/** The video, and where it can be saved. */
+interface SaveButtonProps {
+    /** The video. */
+    video: Video;
+
+    /** To the viewer's playlists (an account with saved videos on). */
+    playlists: boolean;
+
+    /** To the viewer's device: downloads are on and the video isn't live. */
+    download: boolean;
+}
+
 /**
- * The save button beside a video, which opens the playlist menu.
+ * The save button (a floppy disk) beside a video. Its menu has the viewer's playlists and, last, "Save to device",
+ * which turns it into the download menu. With only one of the two, the button opens that one.
  *
- * @param {{ video: Video }} props The video
+ * @param {SaveButtonProps} props The video, and where it can be saved
  *
  * @return {JSX.Element}
  */
-export function SaveButton({ video }: { video: Video }): JSX.Element {
+export function SaveButton({ video, playlists, download }: SaveButtonProps): JSX.Element {
     const { open, setOpen, ref: box } = usePopover();
+    const [device, setDevice]         = useState(false);
+    const title                       = playlists ? t('library.save') : t('download.button');
+    const toggle = () => {
+        setDevice(!playlists);
+        setOpen(!open);
+    };
+    const toDevice = download && (
+        <>
+            <div class="menu-line" />
+            <button class="save-row save-device" onClick={() => setDevice(true)}>
+                {t('library.saveToDevice')}
+            </button>
+        </>
+    );
 
     return (
         <div class="save" ref={box}>
             <button
-                class={`pill ${open ? 'on' : ''}`}
-                onClick={() => setOpen(!open)}
-                aria-haspopup="dialog"
+                class={`pill icon-pill ${open ? 'on' : ''}`}
+                onClick={toggle}
+                aria-haspopup="menu"
                 aria-expanded={open}
+                title={title}
+                aria-label={title}
             >
-                {t('library.save')}
+                <Svg d="download" />
             </button>
-            {open && <SaveMenu video={video} />}
+            {open &&
+                (device ? (
+                    <DownloadMenu videoId={video.id} done={() => setOpen(false)} />
+                ) : (
+                    <SaveMenu video={video}>{toDevice}</SaveMenu>
+                ))}
         </div>
     );
+}
+
+/** The video, and what goes below its playlists. */
+interface SaveMenuProps {
+    /** The video. */
+    video: Video;
+
+    /** Shown at the bottom, whatever the state ("Save to device"). */
+    children?: ComponentChildren;
 }
 
 /**
  * The viewer's playlists, ticked where the video is in them, and a box to make a new one.
  *
- * @param {{ video: Video }} props The video
+ * @param {SaveMenuProps} props The video, and what goes below its playlists
  *
  * @return {JSX.Element}
  */
-function SaveMenu({ video }: { video: Video }): JSX.Element {
+function SaveMenu({ video, children }: SaveMenuProps): JSX.Element {
     const { data, error, reload } = useAsync(
         () => Promise.all([api<MyPlaylist[]>('/me/playlists'), api<{ playlists: number[] }>(`/me/saved/${video.id}`)]),
         [video.id],
@@ -117,6 +173,7 @@ function SaveMenu({ video }: { video: Video }): JSX.Element {
         return (
             <div class="save-menu">
                 <ErrorBox error={error} retry={reload} />
+                {children}
             </div>
         );
     }
@@ -125,6 +182,7 @@ function SaveMenu({ video }: { video: Video }): JSX.Element {
         return (
             <div class="save-menu">
                 <Spinner />
+                {children}
             </div>
         );
     }
@@ -158,7 +216,7 @@ function SaveMenu({ video }: { video: Video }): JSX.Element {
     return (
         <div class="save-menu" role="dialog" aria-label={t('library.saveDialog')}>
             <div class="save-title">{t('library.saveTo')}</div>
-            {lists.map((p) => {
+            {lists.filter(shown).map((p) => {
                 const on = saved.playlists.includes(p.id);
 
                 return (
@@ -183,6 +241,7 @@ function SaveMenu({ video }: { video: Video }): JSX.Element {
                 />
                 <button disabled={!name.trim()}>{t('library.create')}</button>
             </form>
+            {children}
         </div>
     );
 }
@@ -254,7 +313,7 @@ export function PlaylistsPage(): JSX.Element {
         <div class="library">
             <h1 class="page-title">{t('nav.playlists')}</h1>
             <div class="items grid">
-                {data.map((p) => (
+                {data.filter(shown).map((p) => (
                     <a key={p.id} href={myPlaylistHref(p)} class="card grid playlist">
                         <div class="thumb">
                             {p.thumbnail ? (
@@ -302,6 +361,105 @@ export function PlaylistsPage(): JSX.Element {
 }
 
 // ---- one of your playlists ---------------------------------------------------------------------
+
+/** How near the top or bottom of the window a dragged row scrolls the page, and how fast (pixels a frame). */
+const AUTOSCROLL_EDGE  = 80;
+const AUTOSCROLL_SPEED = 12;
+
+/**
+ * Drags a playlist's row to a new place, by its handle: with a mouse, a finger or a pen alike (pointer events: the
+ * browser's own drag and drop doesn't work on phones). The row follows the pointer, the rows it passes slide out of its
+ * way, and the page scrolls when it's held near the top or bottom of the window. Nothing changes until it's let go.
+ *
+ * @param {PointerEvent}                       e      The press on the handle
+ * @param {number}                             from   The row's place in the list
+ * @param {number}                             count  How many rows can be reordered (the videos loaded)
+ * @param {(from: number, to: number) => void} onDrop Called with the new place, if it moved
+ *
+ * @return {void}
+ */
+function dragRow(e: PointerEvent, from: number, count: number, onDrop: (from: number, to: number) => void): void {
+    const handle = e.currentTarget as HTMLElement;
+    const row    = handle.closest<HTMLElement>('.card');
+    const list   = row?.parentElement;
+
+    if (!row || !list || from < 0 || e.button !== 0) {
+        return;
+    }
+
+    e.preventDefault();
+
+    try {
+        handle.setPointerCapture(e.pointerId); // the moves keep coming to the handle when the pointer leaves it
+    } catch {
+        // Not a pointer the browser knows as pressed: the drag still works while over the handle.
+    }
+
+    const rows = [...list.children].filter((el) => el.classList.contains('card')).slice(0, count) as HTMLElement[];
+    // Where each row sits in the page (not the window, which may scroll), and how far a row moves to make room.
+    const tops = rows.map((r) => r.getBoundingClientRect().top + window.scrollY);
+    const mids = rows.map((r, i) => tops[i]! + r.offsetHeight / 2);
+    const gap  = rows.length > 1 ? tops[1]! - tops[0]! - rows[0]!.offsetHeight : 0;
+    const step = row.offsetHeight + gap;
+
+    const startY = e.clientY + window.scrollY;
+    let pointerY = e.clientY;
+    let to       = from;
+    let frame    = 0;
+
+    const layout = () => {
+        const dy     = pointerY + window.scrollY - startY;
+        const centre = mids[from]! + dy;
+
+        to = mids.filter((m, i) => i !== from && m < centre).length;
+        row.style.transform = `translateY(${dy}px)`;
+        rows.forEach((r, i) => {
+            if (i === from) {
+                return;
+            }
+
+            const shift = from < to && i > from && i <= to ? -step : from > to && i >= to && i < from ? step : 0;
+
+            r.style.transform = shift ? `translateY(${shift}px)` : '';
+        });
+    };
+    const tick = () => {
+        const edge = pointerY < AUTOSCROLL_EDGE ? -1 : pointerY > window.innerHeight - AUTOSCROLL_EDGE ? 1 : 0;
+
+        if (edge) {
+            window.scrollBy(0, edge * AUTOSCROLL_SPEED);
+            layout();
+        }
+
+        frame = requestAnimationFrame(tick);
+    };
+    const onMove = (ev: PointerEvent) => {
+        pointerY = ev.clientY;
+        layout();
+    };
+    const onEnd = () => {
+        cancelAnimationFrame(frame);
+        handle.removeEventListener('pointermove', onMove);
+        handle.removeEventListener('pointerup', onEnd);
+        handle.removeEventListener('pointercancel', onEnd);
+        list.classList.remove('sorting');
+        row.classList.remove('dragging');
+        document.body.classList.remove('dragging-row');
+        rows.forEach((r) => (r.style.transform = ''));
+
+        if (to !== from) {
+            onDrop(from, to);
+        }
+    };
+
+    list.classList.add('sorting');
+    row.classList.add('dragging');
+    document.body.classList.add('dragging-row');
+    handle.addEventListener('pointermove', onMove);
+    handle.addEventListener('pointerup', onEnd);
+    handle.addEventListener('pointercancel', onEnd);
+    frame = requestAnimationFrame(tick);
+}
 
 /**
  * One of the viewer's own playlists: play it, reorder its videos, or remove them.
@@ -396,7 +554,7 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
                 key={items.map((i) => i.id).join()}
                 first={{ items, next: data.next }}
                 more={(n) => `/me/playlists/${data.id}?next=${q(n)}`}
-                layout="row"
+                layout="compact"
                 list={list}
                 empty={
                     data.watchLater
@@ -409,23 +567,39 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
                     return (
                         <div class="row-actions">
                             <button
-                                class="link"
+                                class="pill icon-pill drag-handle"
+                                disabled={i < 0 || items.length < 2}
+                                onPointerDown={(e) => dragRow(e, i, items.length, move)}
+                                title={t('library.dragToMove')}
+                                aria-label={t('library.dragToMove')}
+                            >
+                                <Svg d="drag" />
+                            </button>
+                            <button
+                                class="pill icon-pill"
                                 disabled={i <= 0}
                                 onClick={() => move(i, i - 1)}
                                 title={t('library.moveUp')}
+                                aria-label={t('library.moveUp')}
                             >
-                                ↑
+                                <Svg d="orderUp" />
                             </button>
                             <button
-                                class="link"
+                                class="pill icon-pill"
                                 disabled={i < 0 || i >= items.length - 1}
                                 onClick={() => move(i, i + 1)}
                                 title={t('library.moveDown')}
+                                aria-label={t('library.moveDown')}
                             >
-                                ↓
+                                <Svg d="orderDown" />
                             </button>
-                            <button class="link" onClick={() => remove(it.id)}>
-                                {t('common.remove')}
+                            <button
+                                class="pill icon-pill row-remove"
+                                onClick={() => remove(it.id)}
+                                title={t('common.remove')}
+                                aria-label={t('common.remove')}
+                            >
+                                <Svg d="close" />
                             </button>
                         </div>
                     );

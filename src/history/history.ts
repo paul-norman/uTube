@@ -9,6 +9,59 @@ const PAGE              = 30;
 const RESUME_MIN        = 10;
 const RESUME_END_MARGIN = 30;
 
+/** How a playlist plays: again from the start after the last video, or one video over and over. */
+export type Repeat = 'all' | 'one';
+
+/** The order a playlist plays in, when not top to bottom: bottom to top, or shuffled. */
+export type Order = 'up' | 'shuffle';
+
+/** The playlist a video was watched in, and how it was playing. */
+export interface PlaylistPlay {
+    /** The playlist's ID: YouTube's, or `my-…` for one of the viewer's own. */
+    id:      string;
+    repeat?: Repeat;
+    order?:  Order;
+    /** With `order: 'shuffle'`: what the shuffled order is made from (`<random>.<first video's ID>`). */
+    seed?:   string;
+}
+
+const LIST_ID = /^[\w-]{2,80}$/;
+const SEED    = /^[a-z0-9]{1,12}\.[\w-]{11}$/;
+
+/**
+ * A playlist a video was watched in, as sent by the player or stored, checked; anything unexpected is left out.
+ *
+ * @param {unknown} v The value
+ *
+ * @return {PlaylistPlay | undefined}
+ */
+export function playlistPlay(v: unknown): PlaylistPlay | undefined {
+    if (!v || typeof v !== 'object') {
+        return undefined;
+    }
+
+    const { id, repeat, order, seed } = v as Record<string, unknown>;
+
+    if (typeof id !== 'string' || !LIST_ID.test(id)) {
+        return undefined;
+    }
+
+    const out: PlaylistPlay = { id };
+
+    if (repeat === 'all' || repeat === 'one') {
+        out.repeat = repeat;
+    }
+
+    if (order === 'up') {
+        out.order = order;
+    } else if (order === 'shuffle' && typeof seed === 'string' && SEED.test(seed)) {
+        out.order = order;
+        out.seed  = seed;
+    }
+
+    return out;
+}
+
 /** What the player reports about a video being watched. */
 export interface Progress {
     position:     number;
@@ -18,6 +71,8 @@ export interface Progress {
     channelName?: string;
     /** Watched while live: kept in the history only (a live position means nothing later). */
     live?:        boolean;
+    /** The playlist it's being watched in, if any. */
+    playlist?:    PlaylistPlay;
 }
 
 /** What the viewer's privacy settings let μTube keep: the history, the resume positions, or both. */
@@ -31,6 +86,8 @@ export interface HistoryItem extends VideoItem {
     watchedAt: string;
     /** 0..1 of the video watched, when known. */
     progress?: number;
+    /** The playlist it was last watched in, if any. */
+    playlist?: PlaylistPlay;
 }
 
 /**
@@ -115,8 +172,9 @@ export class HistoryStore {
         // Watching the recording afterwards turns the entry into an ordinary one (live = 0).
         this.db.run(
             `INSERT INTO watch_history
-       (user_id, video_id, title, channel_id, channel_name, duration, position, in_history, live, watched_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       (user_id, video_id, title, channel_id, channel_name, duration, position, in_history, live, playlist,
+        watched_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id, video_id) DO UPDATE SET
          title = CASE WHEN excluded.title != '' THEN excluded.title ELSE title END,
          channel_id = CASE WHEN excluded.channel_id != '' THEN excluded.channel_id ELSE channel_id END,
@@ -125,6 +183,7 @@ export class HistoryStore {
          position = excluded.position,
          in_history = max(in_history, excluded.in_history),
          live = excluded.live,
+         playlist = excluded.playlist,
          watched_at = excluded.watched_at`,
             [
                 userId,
@@ -136,6 +195,7 @@ export class HistoryStore {
                 position,
                 rec.history ? 1 : 0,
                 p.live ? 1 : 0,
+                p.playlist && !p.live ? JSON.stringify(playlistPlay(p.playlist) ?? null) : null,
                 Date.now(),
             ],
         );
@@ -178,7 +238,7 @@ export class HistoryStore {
         const before = cursor ? Number(Buffer.from(cursor, 'base64url').toString()) : Number.MAX_SAFE_INTEGER;
         const rows = this.db
             .query(
-                `SELECT video_id, title, channel_id, channel_name, duration, position, live, watched_at
+                `SELECT video_id, title, channel_id, channel_name, duration, position, live, playlist, watched_at
                     FROM watch_history
          WHERE user_id = ? AND in_history = 1 AND watched_at < ? ORDER BY watched_at DESC LIMIT ?`,
             )
@@ -190,6 +250,7 @@ export class HistoryStore {
             duration:     number | null;
             position:     number | null;
             live:         number;
+            playlist:     string | null;
             watched_at:   number;
         }>;
         const page = rows.slice(0, PAGE);
@@ -203,6 +264,7 @@ export class HistoryStore {
             streamed:  r.live ? true : undefined,
             watchedAt: new Date(r.watched_at).toISOString(),
             progress:  r.duration && r.position != null ? Math.min(1, r.position / r.duration) : undefined,
+            playlist:  r.playlist ? playlistPlay(JSON.parse(r.playlist)) : undefined,
         }));
         const last = page.at(-1);
 

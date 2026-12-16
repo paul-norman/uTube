@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'preact/hooks';
 import { fmtNumber }           from './i18n.ts';
 
+import type { Order, PlaylistPlay, Repeat } from '../../src/history/history.ts';
+
+export type { Order, PlaylistPlay, Repeat };
+
 /**
  * Load data for a component; re-runs when `deps` change. Stale responses are ignored.
  *
@@ -167,4 +171,111 @@ export function linkParts(text: string): Array<{ text: string; href?: string; se
     }
 
     return out;
+}
+
+/**
+ * A video's watch page address, in a playlist with its repeat and order when given.
+ *
+ * @param {string}       id   The video's ID
+ * @param {PlaylistPlay} [pl] The playlist it plays in
+ *
+ * @return {string}
+ */
+export function watchHref(id: string, pl?: PlaylistPlay): string {
+    if (!pl) {
+        return `/watch?v=${id}`;
+    }
+
+    const parts = [`v=${id}`, `list=${encodeURIComponent(pl.id)}`];
+
+    if (pl.repeat) {
+        parts.push(`repeat=${pl.repeat}`);
+    }
+
+    if (pl.order === 'up') {
+        parts.push('order=up');
+    } else if (pl.order === 'shuffle' && pl.seed) {
+        parts.push('order=shuffle', `seed=${pl.seed}`);
+    }
+
+    return `/watch?${parts.join('&')}`;
+}
+
+/**
+ * The playlist a watch page address plays in (`list`, `repeat`, `order` and `seed`), if any.
+ *
+ * @param {Record<string, string | undefined>} query The address's parameters
+ *
+ * @return {PlaylistPlay | undefined}
+ */
+export function playlistFromQuery(query: Record<string, string | undefined>): PlaylistPlay | undefined {
+    if (!query.list) {
+        return undefined;
+    }
+
+    const repeat = query.repeat === 'all' || query.repeat === 'one' ? (query.repeat as Repeat) : undefined;
+    const order: Order | undefined =
+        query.order === 'up' ? 'up' : query.order === 'shuffle' && query.seed ? 'shuffle' : undefined;
+
+    return { id: query.list, repeat, order, seed: order === 'shuffle' ? query.seed : undefined };
+}
+
+/**
+ * A new shuffle's seed: a random part and the video it starts from, which plays first.
+ *
+ * @param {string} firstId The video playing when shuffle was switched on
+ *
+ * @return {string}
+ */
+export const newShuffleSeed = (firstId: string): string =>
+    `${Math.floor(Math.random() * 36 ** 8).toString(36)}.${firstId}`;
+
+/**
+ * The order to play a playlist's videos in: their positions in the list, top to bottom, bottom to top, or shuffled. A
+ * shuffle is the same every time for the same seed and videos, and starts with the seed's video.
+ *
+ * @param {string[]}     ids The playlist's videos, as listed
+ * @param {PlaylistPlay} pl  How it plays
+ *
+ * @return {number[]}
+ */
+export function playOrder(ids: string[], pl: PlaylistPlay): number[] {
+    const order = ids.map((_, i) => i);
+
+    if (pl.order === 'up') {
+        return order.reverse();
+    }
+
+    if (pl.order !== 'shuffle' || !pl.seed) {
+        return order;
+    }
+
+    const [random = '', first = ''] = pl.seed.split('.');
+
+    // mulberry32, seeded from the random part.
+    let state = [...random].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 2654435761) >>> 0, 2166136261);
+    const next = () => {
+        state  = (state + 0x6d2b79f5) >>> 0;
+
+        let x = state;
+
+        x = Math.imul(x ^ (x >>> 15), x | 1);
+        x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
+
+        return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+    };
+
+    for (let i = order.length - 1; i > 0; i--) {
+        const j = Math.floor(next() * (i + 1));
+
+        [order[i], order[j]] = [order[j]!, order[i]!];
+    }
+
+    const start = order.findIndex((i) => ids[i] === first);
+
+    if (start > 0) {
+        order.unshift(...order.splice(start, 1));
+    }
+
+    return order;
 }

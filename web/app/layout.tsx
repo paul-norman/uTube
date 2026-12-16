@@ -21,6 +21,22 @@ import { TvRequests }                  from './tv-requests.tsx';
 import { Avatar, CatMark, usePopover } from './ui.tsx';
 import { useAsync, fromYouTubeUrl }    from './util.ts';
 
+/** Outline icons: a 2-pixel line with round ends. */
+const STROKED = {
+    'fill':            'none',
+    'stroke':          'currentColor',
+    'stroke-width':    '2',
+    'stroke-linecap':  'round',
+    'stroke-linejoin': 'round',
+} as const;
+
+/** The loop of two arrows around the repeat icons. */
+const REPEAT_LOOP = (
+    <g {...STROKED}>
+        <path d="M3 11V9a4 4 0 0 1 4-4h13.5M17.5 2l3 3-3 3M21 13v2a4 4 0 0 1-4 4H3.5M6.5 22l-3-3 3-3" />
+    </g>
+);
+
 const Icon = {
     menu: <path d="M3 6h18v2H3zm0 5h18v2H3zm0 5h18v2H3z" />,
     search: (
@@ -113,17 +129,52 @@ const Icon = {
     expand: <path d="M14 3h7v7h-2V6.4l-5.3 5.3-1.4-1.4L17.6 5H14zM3 14h2v3.6l5.3-5.3 1.4 1.4L6.4 19H10v2H3z" />,
     close:  <path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z" />,
     play:   <path d="M8 5v14l11-7z" />,
-    // Search filters: a funnel, drawn as an outline.
+    // Search filters: three sliders, as on YouTube.
     filter: (
-        <path
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linejoin="round"
-            d="M3.5 5h17l-6.75 7.75V19l-3.5 1.75v-8z"
-        />
+        <g fill="none" stroke="currentColor" stroke-width="1.5">
+            <path d="M3 5h9.75m4.5 0H21M3 12h3.75m4.5 0H21M3 19h9.75m4.5 0H21" />
+            <circle cx="15" cy="5" r="2.25" />
+            <circle cx="9" cy="12" r="2.25" />
+            <circle cx="15" cy="19" r="2.25" />
+        </g>
+    ),
+    // A playlist's repeat: a loop of two arrows with, in the middle, a stop square (off), a play triangle (the whole
+    // playlist) or a 1 (one video).
+    repeatOff: (
+        <>
+            {REPEAT_LOOP}
+            <path d="M9.5 9.5h5v5h-5z" />
+        </>
+    ),
+    repeatAll: (
+        <>
+            {REPEAT_LOOP}
+            <path d="M10 8.75v6.5L15.25 12z" />
+        </>
+    ),
+    repeatOne: (
+        <>
+            {REPEAT_LOOP}
+            <path fill="none" stroke="currentColor" stroke-width="1.75" d="M10.25 10.5 12.5 9v6.5" />
+        </>
+    ),
+    // A playlist's order: top to bottom, bottom to top, or shuffled (two crossing arrows).
+    orderDown: <g {...STROKED}><path d="M12 4v15m-6-6 6 6 6-6" /></g>,
+    orderUp:   <g {...STROKED}><path d="M12 20V5m-6 6 6-6 6 6" /></g>,
+    shuffle: (
+        <g {...STROKED}>
+            <path d="M3 7h1.5c5.5 0 8.5 10 14 10H21M3 17h1.5c5.5 0 8.5-10 14-10H21M18 4l3 3-3 3m0 4 3 3-3 3" />
+        </g>
     ),
     pause: <path d="M6 5h4v14H6zm8 0h4v14h-4z" />,
+    // A handle to drag by: six dots.
+    drag: (
+        <path
+            d={`M7.4 6a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0m6 0a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M7.4 12
+                a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0m6 0a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0M7.4 18
+                a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0m6 0a1.6 1.6 0 1 0 3.2 0 1.6 1.6 0 1 0-3.2 0`}
+        />
+    ),
 };
 
 /**
@@ -415,6 +466,14 @@ export function guideHasContent(): boolean {
 }
 
 /**
+ * Whether the side guide waits behind the ☰ button and opens over the page: on narrow screens, and on any screen with
+ * `appearance.menuButton` on.
+ *
+ * @return {boolean}
+ */
+const guideBehindButton = (): boolean => narrowScreen.value || !!setting('appearance.menuButton');
+
+/**
  * The side guide: home, subscriptions, history, playlists, and the subscribed channels.
  *
  * @return {JSX.Element}
@@ -422,17 +481,22 @@ export function guideHasContent(): boolean {
 function Guide(): JSX.Element {
     const subs    = isUser.value && setting('show.subscriptions');
     const history = isUser.value && setting('privacy.history');
-    const full    = narrowScreen.value ? guideOpen.value : wideScreen.value;
+    const overlay = guideBehindButton();
+    const full    = overlay ? guideOpen.value : wideScreen.value;
 
-    // On narrow screens the open guide lies over the page, so choosing anything in it closes it again.
+    // Behind ☰, the open guide lies over the page, so choosing anything in it closes it again.
     const onClick = (e: MouseEvent) => {
-        if (narrowScreen.value && e.target instanceof Element && e.target.closest('a')) {
+        if (overlay && e.target instanceof Element && e.target.closest('a')) {
             guideOpen.value = false;
         }
     };
 
     return (
-        <nav class={`guide ${full ? 'open' : 'mini'}`} aria-label={t('nav.main')} onClick={onClick}>
+        <nav
+            class={`guide ${full ? 'open' : 'mini'} ${overlay ? 'overlay' : ''}`}
+            aria-label={t('nav.main')}
+            onClick={onClick}
+        >
             <GuideLink href="/" icon="home">
                 {t('nav.home')}
             </GuideLink>
@@ -451,9 +515,11 @@ function Guide(): JSX.Element {
                     <GuideLink href="/feed/playlists" icon="playlists">
                         {t('nav.playlists')}
                     </GuideLink>
-                    <GuideLink href="/playlist?list=my-watch-later" icon="later">
-                        {t('nav.watchLater')}
-                    </GuideLink>
+                    {setting('show.watchLater') !== false && (
+                        <GuideLink href="/playlist?list=my-watch-later" icon="later">
+                            {t('nav.watchLater')}
+                        </GuideLink>
+                    )}
                 </>
             )}
             {full && subs && (
@@ -486,12 +552,13 @@ export function Layout({ children }: { children: ComponentChildren }): JSX.Eleme
     const { path }     = useLocation();
     const setupPending = !!instance.value?.setupRequired;
     const withGuide    = !setupPending && guideHasContent() && path !== '/watch';
+    const overlay      = withGuide && guideBehindButton();
 
     return (
         <>
             <header class="masthead">
                 <div class="start">
-                    {withGuide && narrowScreen.value && (
+                    {overlay && (
                         <button
                             class="icon-btn"
                             onClick={() => (guideOpen.value = !guideOpen.value)}
@@ -510,7 +577,7 @@ export function Layout({ children }: { children: ComponentChildren }): JSX.Eleme
             </header>
             <div class="shell">
                 {withGuide && <Guide />}
-                {withGuide && narrowScreen.value && guideOpen.value && (
+                {overlay && guideOpen.value && (
                     <div class="guide-scrim" onClick={() => (guideOpen.value = false)} aria-hidden="true" />
                 )}
                 <main>

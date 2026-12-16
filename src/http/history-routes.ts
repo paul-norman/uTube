@@ -1,8 +1,9 @@
 // /api/v1/history: opt-in watch history and resume positions (accounts only).
 import { Hono }              from 'hono';
 import type { AccountStore } from '../accounts/store.ts';
-import type { HistoryStore } from '../history/history.ts';
 import { StreamError }       from '../streams/types.ts';
+
+import { playlistPlay, type HistoryStore } from '../history/history.ts';
 
 import { requireUser, requireViewer, type AppContext, type AppEnv } from './auth.ts';
 
@@ -95,6 +96,7 @@ export function createHistoryRoutes(store: AccountStore, history: HistoryStore):
                 channelId:   b.channelId,
                 channelName: b.channelName,
                 live:        b.live === true,
+                playlist:    playlistPlay(b.playlist),
             },
             {
                 history: !!s['privacy.history'],
@@ -133,6 +135,7 @@ export function createHistoryRoutes(store: AccountStore, history: HistoryStore):
                 watchedAt: page.items[i]!.watchedAt,
                 progress:  page.items[i]!.progress,
                 streamed:  page.items[i]!.streamed,
+                playlist:  page.items[i]!.playlist,
             })),
             next: page.next,
         });

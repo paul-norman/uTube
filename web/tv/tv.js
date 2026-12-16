@@ -638,7 +638,7 @@
             entry('home', t('nav.subscriptions'), '/');
         }
 
-        if (me.kind === 'user' && setting('show.library')) {
+        if (me.kind === 'user' && setting('show.library') && setting('show.watchLater') !== false) {
             entry('watch-later', t('nav.watchLater'), '/saved/watch-later');
         }
 

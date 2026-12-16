@@ -1,11 +1,9 @@
-// The Download menu below a video: a quality as MP4, or the sound alone. The file comes from
-// μTube (which fetches it from YouTube); the browser saves it like any other download.
-import type { JSX } from 'preact';
-import { api }      from '../api.ts';
-import { t }        from '../i18n.ts';
-import { Svg }      from '../layout.tsx';
-
-import { ErrorBox, Spinner, usePopover } from '../ui.tsx';
+// The download menu ("Save to device" in the Save menu below a video): a quality as MP4, or the sound alone. The file
+// comes from μTube (which fetches it from YouTube); the browser saves it like any other download.
+import type { JSX }          from 'preact';
+import { api }               from '../api.ts';
+import { t }                 from '../i18n.ts';
+import { ErrorBox, Spinner } from '../ui.tsx';
 
 import { useAsync } from '../util.ts';
 
@@ -46,40 +44,13 @@ const detailOf = (o: DownloadOption): string =>
     ].join(' · ');
 
 /**
- * The download button beside a video, which opens the download menu.
- *
- * @param {{ videoId: string }} props The video's ID
- *
- * @return {JSX.Element}
- */
-export function DownloadButton({ videoId }: { videoId: string }): JSX.Element {
-    const { open, setOpen, ref } = usePopover();
-
-    return (
-        <div class="save" ref={ref}>
-            <button
-                class={`pill icon-pill ${open ? 'on' : ''}`}
-                onClick={() => setOpen(!open)}
-                aria-haspopup="menu"
-                aria-expanded={open}
-                title={t('download.button')}
-                aria-label={t('download.title')}
-            >
-                <Svg d="download" />
-            </button>
-            {open && <DownloadMenu videoId={videoId} done={() => setOpen(false)} />}
-        </div>
-    );
-}
-
-/**
  * The ways a video can be downloaded, each a link that starts the download.
  *
  * @param {{ videoId: string; done: () => void }} props The video's ID, and what to call once a download starts
  *
  * @return {JSX.Element}
  */
-function DownloadMenu({ videoId, done }: { videoId: string; done: () => void }): JSX.Element {
+export function DownloadMenu({ videoId, done }: { videoId: string; done: () => void }): JSX.Element {
     const { data, error, reload } = useAsync(() => api<DownloadOption[]>(`/api/v0/download/${videoId}`), [videoId]);
 
     if (error) {

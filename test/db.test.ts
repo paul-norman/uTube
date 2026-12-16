@@ -24,15 +24,16 @@ test('an upgrade copies the database first; a new database is not copied', () =>
         const latest = version(db);
 
         expect(fs.existsSync(path.join(dir, 'backups'))).toBe(false);
-        // Pretend it was made by the release before the last migration (which turned "show.comments" from on / off
-        // into expanded / collapsed / hidden).
+        // Pretend it was made by the release before the last two migrations (which turned "show.comments" from on /
+        // off into expanded / collapsed / hidden, and gave the history its playlists).
         db.run(
             `INSERT INTO users (username, password_hash, display_name, role, created_at, updated_at)
                 VALUES ('kept', 'x', 'kept', 'member', 1, 1)`,
         );
         db.run(`INSERT INTO user_settings (user_id, key, value) VALUES (1, 'show.comments', 'true')`);
         db.run(`INSERT INTO default_settings (key, value) VALUES ('show.comments', 'false')`);
-        db.run(`PRAGMA user_version = ${latest - 1}`);
+        db.run('ALTER TABLE watch_history DROP COLUMN playlist');
+        db.run(`PRAGMA user_version = ${latest - 2}`);
         db.close();
 
         db = openDatabase(file);
@@ -44,16 +45,17 @@ test('an upgrade copies the database first; a new database is not copied', () =>
         expect(db.query("SELECT value FROM default_settings WHERE key = 'show.comments'").get()).toEqual({
             value: '"hidden"',
         });
+        expect(db.query("SELECT 1 FROM pragma_table_info('watch_history') WHERE name = 'playlist'").get()).toBeTruthy();
         db.close();
 
         const copies = fs.readdirSync(path.join(dir, 'backups'));
 
         expect(copies).toHaveLength(1);
-        expect(copies[0]).toMatch(new RegExp(`^utube-schema${latest - 1}-\\d{8}-\\d{6}\\.db$`));
+        expect(copies[0]).toMatch(new RegExp(`^utube-schema${latest - 2}-\\d{8}-\\d{6}\\.db$`));
 
         const copy = new Database(path.join(dir, 'backups', copies[0]!), { readonly: true });
 
-        expect(version(copy)).toBe(latest - 1);
+        expect(version(copy)).toBe(latest - 2);
         expect(copy.query("SELECT username FROM users WHERE username = 'kept'").get()).toEqual({ username: 'kept' });
         copy.close();
 

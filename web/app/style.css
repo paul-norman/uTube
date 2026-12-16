@@ -150,9 +150,13 @@ button.link {
     color:       var(--link);
     font-weight: 500;
 }
+/* A round icon button. It never shrinks in a crowded row (the top bar between 800 and 1300 pixels): squeezed, its
+   hover circle became an oval. */
 .icon-btn {
+    flex:          none;
     background:    none;
     border:        0;
+    padding:       0;
     width:         40px;
     height:        40px;
     border-radius: 50%;
@@ -199,8 +203,11 @@ select.sb-colour {
     gap:             16px;
     padding:         0 16px;
 }
+/* The bar's two ends never shrink below what they hold (squeezed, the logo ran under the search box and the round
+   buttons became ovals): the search box between them gives way instead. */
 .masthead .start {
     display:     flex;
+    flex:        none;
     align-items: center;
     gap:         8px;
     min-width:   140px;
@@ -313,12 +320,14 @@ select.sb-colour {
 .account {
     position:        relative;
     display:         flex;
+    flex:            none;
     align-items:     center;
     gap:             8px;
     min-width:       140px;
     justify-content: flex-end;
 }
 .initial {
+    flex:          none;
     width:         32px;
     height:        32px;
     border-radius: 50%;
@@ -338,6 +347,16 @@ select.sb-colour {
     padding:          8px 0;
     display:          flex;
     flex-direction:   column;
+}
+/* A popover's menu (see usePopover): never taller than the room on its side of the button, and above the button
+   when there's more room there. */
+:is(.menu, .save-menu) {
+    max-height: var(--pop-room, none);
+    overflow-y: auto;
+}
+.pop-up > :is(.menu, .save-menu) {
+    top:    auto;
+    bottom: calc(100% + 8px);
 }
 .menu-head {
     padding:        8px 16px 12px;
@@ -388,6 +407,7 @@ main {
     font-size: 16px;
     padding:   6px 12px;
 }
+/* A little space between the links, so their highlights don't touch. */
 .guide-link {
     display:       flex;
     align-items:   center;
@@ -395,6 +415,7 @@ main {
     padding:       0 12px;
     height:        40px;
     border-radius: 10px;
+    margin-block:  2px;
 }
 .guide-link:hover {
     background: var(--hover);
@@ -420,9 +441,23 @@ main {
 .guide.mini h3 {
     display: none;
 }
-/* Behind the open guide on narrow screens: a tap on the page closes it. */
-.guide-scrim {
+/* Behind ☰ (narrow screens, or appearance.menuButton): hidden until opened, then over the page, with a scrim behind
+   it that closes it when tapped. */
+.guide.overlay.open {
+    position:           fixed;
+    z-index:            9;
+    inset-inline-start: 0;
+    background:         var(--bg);
+    box-shadow:         var(--shadow);
+}
+.guide.overlay.mini {
     display: none;
+}
+.guide-scrim {
+    position:   fixed;
+    inset:      var(--head) 0 0 0;
+    z-index:    8;
+    background: rgb(0 0 0 / 0.3);
 }
 .guide .dot {
     width:         24px;
@@ -436,23 +471,6 @@ main {
     font-weight:   600;
 }
 @media (max-width: 800px) {
-    .guide.open {
-        position:           fixed;
-        z-index:            9;
-        inset-inline-start: 0;
-        background:         var(--bg);
-        box-shadow:         var(--shadow);
-    }
-    .guide.mini {
-        display: none;
-    }
-    .guide-scrim {
-        display:    block;
-        position:   fixed;
-        inset:      var(--head) 0 0 0;
-        z-index:    8;
-        background: rgb(0 0 0 / 0.3);
-    }
     .masthead .start,
     .account {
         min-width: 0;
@@ -698,13 +716,39 @@ main {
     max-width: 1100px;
     margin:    0 auto;
 }
-.chips {
+.chips-row {
     display:       flex;
+    align-items:   center;
     gap:           12px;
     margin-bottom: 20px;
-    flex-wrap:     wrap;
+}
+.chips {
+    display:         flex;
+    flex:            1;
+    min-width:       0;
+    gap:             12px;
+    overflow-x:      auto;
+    scrollbar-width: none;
+}
+/* Fades out at the far end while there's more to scroll to, so a chip cut short there reads as "scroll for more". */
+.chips.more {
+    mask-image: linear-gradient(to right, #000 calc(100% - 16px), transparent);
+}
+:dir(rtl) .chips.more {
+    mask-image: linear-gradient(to left, #000 calc(100% - 16px), transparent);
+}
+/* Narrower chips on a phone, so the four types fit beside the filters button at 360 pixels (in English). */
+@media (max-width: 600px) {
+    .chips-row,
+    .chips {
+        gap: 8px;
+    }
+    .chips .chip {
+        padding: 0 9px;
+    }
 }
 .chip {
+    flex:          none;
     display:       inline-flex;
     align-items:   center;
     gap:           4px;
@@ -1168,7 +1212,7 @@ main {
     z-index: 20;
 }
 /* Narrow screens: the title takes the row, beside a "⋮" that opens the buttons as a row of their own underneath, at
-   the end (so the Save, Download and Share menus, which open towards the start, stay on screen). */
+   the end (so the Save menu, which opens towards the start, stays on screen). */
 @media (max-width: 800px) {
     .title-row {
         flex-wrap: wrap;
@@ -1187,7 +1231,7 @@ main {
     .title-actions.open {
         display: flex;
     }
-    /* The Save, Download and Share menus open from the row's end, never wider than the row. */
+    /* The Save menu opens from the row's end (above or below the whole row), never wider than the row. */
     .title-actions {
         position: relative;
     }
@@ -1587,11 +1631,35 @@ main {
     margin-bottom: 8px;
 }
 .playlist-panel header {
-    padding:        12px 16px;
-    background:     var(--chip);
+    padding:     12px 8px 12px 16px;
+    background:  var(--chip);
+    display:     flex;
+    align-items: center;
+    gap:         4px;
+}
+.pl-head-text {
+    flex:           1;
+    min-width:      0;
     display:        flex;
     flex-direction: column;
     gap:            2px;
+}
+/* Repeat and order: plain round icon buttons, dimmed while playing as usual (no repeat, top to bottom). */
+.pl-mode {
+    flex:            none;
+    width:           40px;
+    height:          40px;
+    padding:         0;
+    justify-content: center;
+    border-radius:   50%;
+    background:      none;
+    color:           var(--muted);
+}
+.pl-mode.on {
+    color: var(--fg);
+}
+.pl-mode:hover {
+    background: var(--hover);
 }
 .pl-title {
     font-size:   18px;
@@ -1676,6 +1744,13 @@ main {
 .save-row:hover {
     background: var(--hover);
 }
+.save-menu .save-device {
+    width:         100%;
+    height:        auto;
+    border-radius: 0;
+    background:    none;
+    font-weight:   500;
+}
 .save-row input {
     width:        18px;
     height:       18px;
@@ -1709,14 +1784,76 @@ main {
 .playlist-actions .play-all {
     margin: 0;
 }
+/* A playlist's videos: up and down together under the title; Remove (a cross, red when pointed at) at the far end,
+   level with the title, which leaves room for it. */
 .row-actions {
     display:     flex;
-    gap:         16px;
+    gap:         8px;
     align-items: center;
-    margin-top:  4px;
+    margin-top:  8px;
+}
+.row-actions .row-remove {
+    position:         absolute;
+    top:              -8px;
+    inset-inline-end: 0;
+    background:       none;
+}
+.row-actions .row-remove:hover {
+    background: #c00;
+    color:      #fff;
+    filter:     none;
+}
+.playlist-page .card:has(.row-remove) .card-text {
+    padding-inline-end: 44px;
 }
 .row-actions button:disabled {
     opacity: 0.3;
+}
+/* Dragging a row by its handle (no scrolling or text selection meanwhile): it lifts, and the others slide aside. The
+   handle sits over the thumbnail's top corner (where no badge is), on a dark see-through circle so it shows on any
+   picture. */
+.playlist-page .card {
+    position: relative;
+}
+/* Phones: the compact rows' thumbnails shrink with the screen, as other rows' do. */
+@media (max-width: 650px) {
+    .playlist-page .card.compact .card-link {
+        flex-basis: min(168px, 44%);
+    }
+}
+.row-actions .drag-handle {
+    position:           absolute;
+    top:                6px;
+    inset-inline-start: 6px;
+    z-index:            1;
+    width:              32px;
+    height:             32px;
+    background:         rgb(0 0 0 / 0.6);
+    color:              #fff;
+    cursor:             grab;
+    touch-action:       none;
+}
+.row-actions .drag-handle:hover {
+    background: rgb(0 0 0 / 0.8);
+    filter:     none;
+}
+.row-actions .drag-handle:disabled {
+    display: none;
+}
+.dragging-row {
+    user-select: none;
+    cursor:      grabbing;
+}
+.items.sorting > .card {
+    transition: transform 0.15s;
+}
+.items.sorting > .card.dragging {
+    position:      relative;
+    z-index:       5;
+    transition:    none;
+    background:    var(--bg);
+    box-shadow:    var(--shadow);
+    border-radius: 12px;
 }
 .library .items {
     margin-bottom: 24px;
@@ -1765,6 +1902,7 @@ main {
 
 /* search filters */
 .filters-toggle {
+    flex:        none;
     line-height: inherit;
     border:      0;
     cursor:      pointer;

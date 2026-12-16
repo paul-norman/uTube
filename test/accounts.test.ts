@@ -665,6 +665,40 @@ describe('watch history and resume', () => {
         expect((await admin.call('GET', '/api/v1/history/jfKfPfyJRdk')).json.position).toBe(120);
     });
 
+    test('keeps the playlist a video was watched in, with its repeat and order', async () => {
+        const { adminClient } = setupApp();
+        const admin           = await adminClient();
+        const watch = (body: Record<string, unknown>) =>
+            admin.call('POST', '/api/v1/history/ebeNeQFUMa0', { position: 60, duration: 600, ...body });
+        const first = async () => (await admin.call('GET', '/api/v1/history')).json.items[0];
+
+        await admin.call('PATCH', '/api/v1/me/settings', { 'privacy.history': true });
+
+        const shuffled = {
+            id:     'PL-6-sgjkDlTnrlNIdjPfv3GyiEupkNci0',
+            repeat: 'all',
+            order:  'shuffle',
+            seed:   'k3j9.ebeNeQFUMa0',
+        };
+
+        await watch({ playlist: shuffled });
+        expect((await first()).playlist).toEqual(shuffled);
+
+        // Anything unexpected is left out: a shuffle without a seed, an unknown repeat.
+        await watch({ playlist: { id: 'my-watch-later', repeat: 'twice', order: 'shuffle', extra: 1 } });
+        expect((await first()).playlist).toEqual({ id: 'my-watch-later' });
+
+        await watch({ playlist: { id: 'my-12', order: 'up', repeat: 'one' } });
+        expect((await first()).playlist).toEqual({ id: 'my-12', order: 'up', repeat: 'one' });
+
+        // Watched again outside a playlist, or with a bad one: no playlist.
+        await watch({ playlist: { id: '<script>' } });
+        expect((await first()).playlist).toBeUndefined();
+        await watch({ playlist: { id: 'my-12' } });
+        await watch({});
+        expect((await first()).playlist).toBeUndefined();
+    });
+
     test('an admin lock that switches history off deletes it too', async () => {
         const { adminClient, client } = setupApp();
 

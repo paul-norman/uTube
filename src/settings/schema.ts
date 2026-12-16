@@ -100,6 +100,8 @@ const SB_LABEL_ONLY = ['show', 'ignore'] as const;
 export const SETTINGS: readonly SettingDef[] = [
     // Appearance
     choice('appearance.theme', 'Theme', ['system', 'dark', 'light'], 'system'),
+    // The side menu as on a phone, on any screen: hidden behind ☰, opening over the page.
+    bool('appearance.menuButton', 'Keep the side menu behind the ☰ button on every screen', false),
     choice('appearance.language', 'Language', ['auto', ...LANGUAGES.map((l) => l.code)], 'auto'),
     // What YouTube is asked in and for: searches, and YouTube's own titles and dates. "auto": the app's language,
     // and the browser's region.
@@ -125,6 +127,8 @@ export const SETTINGS: readonly SettingDef[] = [
     bool('show.searchSuggestions', 'Search suggestions (each keystroke goes to Google via the server)', false),
     bool('show.subscriptions', 'Subscriptions', false, { accountOnly: true }),
     bool('show.library', 'Saved videos', false, { accountOnly: true }),
+    // With saved videos on: whether Watch later is shown beside the viewer's own playlists (it's kept either way).
+    bool('show.watchLater', 'Watch later', true, { accountOnly: true }),
 
     // Playback
     bool('playback.autoplay', 'Start playing when a video opens', false),

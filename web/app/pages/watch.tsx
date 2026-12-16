@@ -1,9 +1,12 @@
 // The watch page: player, title, channel row, description, chapters, comments, and related videos
 // alongside. Anything switched off in settings is simply absent, and its space is given back.
-import type { JSX, RefObject }         from 'preact';
-import shaka                           from 'shaka-player/dist/shaka-player.ui';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { useLocation }                 from 'preact-iso';
+import type { JSX, RefObject } from 'preact';
+
+import shaka from 'shaka-player/dist/shaka-player.ui';
+
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+
+import { useLocation } from 'preact-iso';
 
 import { api, q, type Comment, type Item, type Page, type Segment, type Video, type VideoItem } from '../api.ts';
 
@@ -12,11 +15,21 @@ import { isUser, playerOpen, rememberSetting, setting } from '../state.ts';
 
 import { Avatar, Card, ErrorBox, RichText, SB_COLOURS, Spinner, usePopover, useWatched } from '../ui.tsx';
 
-import { fmtCount, fmtTime, parseStartTime, useAsync } from '../util.ts';
+import {
+    fmtCount,
+    fmtTime,
+    newShuffleSeed,
+    parseStartTime,
+    playlistFromQuery,
+    playOrder,
+    useAsync,
+    watchHref,
+    type PlaylistPlay,
+} from '../util.ts';
 
 import { SaveButton, myPlaylistId } from './library.tsx';
-import { DownloadButton }           from './download.tsx';
-import { Svg }                      from '../layout.tsx';
+
+import { Svg } from '../layout.tsx';
 
 shaka.polyfill.installAll();
 
@@ -117,6 +130,7 @@ function useBackgroundSound(el: RefObject<HTMLVideoElement | null>, pictureBack:
  * @param {(s: string) => void} onNote    Shows a short message over the player
  * @param {() => void}          onEnded   Called when the video ends
  * @param {boolean}             audioOnly Play the sound only (no video is fetched)
+ * @param {RefObject<PlaylistPlay | undefined>} playingIn The playlist it plays in, if any (kept in the History)
  *
  * @return {Player}
  */
@@ -126,6 +140,7 @@ function usePlayer(
     onNote: (s: string) => void,
     onEnded: () => void,
     audioOnly: boolean,
+    playingIn: RefObject<PlaylistPlay | undefined>,
 ): Player {
     const box      = useRef<HTMLDivElement>(null);
     const el       = useRef<HTMLVideoElement>(null);
@@ -347,7 +362,7 @@ function usePlayer(
             }
 
             if (isUser.value && (setting('privacy.history') || setting('privacy.resume'))) {
-                cleanups.push(reportProgress(videoEl, video));
+                cleanups.push(reportProgress(videoEl, video, playingIn));
             }
 
             if (autoStart || setting('playback.autoplay')) {
@@ -1038,14 +1053,20 @@ function reportLive(videoEl: HTMLVideoElement, v: Video): () => void {
 }
 
 /**
- * Tells the server how far we got: every 15 s while playing, on pause, and when leaving.
+ * Tells the server how far we got: every 15 s while playing, on pause, and when leaving. The playlist it plays in goes
+ * with it, so the History can open it there again.
  *
- * @param {HTMLVideoElement} videoEl The video element
- * @param {Video}            v       The video playing
+ * @param {HTMLVideoElement}                    videoEl   The video element
+ * @param {Video}                               v         The video playing
+ * @param {RefObject<PlaylistPlay | undefined>} playingIn The playlist it plays in, if any
  *
  * @return {() => void} A cleanup that sends the position one last time and stops
  */
-function reportProgress(videoEl: HTMLVideoElement, v: Video): () => void {
+function reportProgress(
+    videoEl: HTMLVideoElement,
+    v: Video,
+    playingIn: RefObject<PlaylistPlay | undefined>,
+): () => void {
     const send = () => {
         if (!videoEl.currentTime) {
             return;
@@ -1061,6 +1082,7 @@ function reportProgress(videoEl: HTMLVideoElement, v: Video): () => void {
                 title:       v.originalTitle ?? v.title,
                 channelId:   v.channel?.id,
                 channelName: v.channel?.name,
+                playlist:    playingIn.current,
             }),
         }).catch(() => {});
     };
@@ -1081,11 +1103,11 @@ function reportProgress(videoEl: HTMLVideoElement, v: Video): () => void {
 
 /** The video in the player, and how it was reached. */
 interface Current {
-    id:     string;
+    id:        string;
     /** Where to start (seconds), from `?t=`. */
-    start?: number;
-    /** The playlist it's being played from (`?list=`). */
-    list?:  string;
+    start?:    number;
+    /** The playlist it's being played from (`?list=`), with its repeat and order. */
+    playlist?: PlaylistPlay;
 }
 
 /** The video element of the player that's showing, so the host can tell whether it's playing. */
@@ -1116,9 +1138,9 @@ export function WatchHost(): JSX.Element | null {
     // On the watch page, its address says what plays.
     useEffect(() => {
         if (onWatch) {
-            setCurrent({ id: query.v ?? '', start: parseStartTime(query.t), list: query.list });
+            setCurrent({ id: query.v ?? '', start: parseStartTime(query.t), playlist: playlistFromQuery(query) });
         }
-    }, [onWatch, query.v, query.t, query.list]);
+    }, [onWatch, query.v, query.t, query.list, query.repeat, query.order, query.seed]);
     // Leaving it: a video that's playing carries on in the small player (or after its button); otherwise it closes.
     useEffect(() => {
         const left = wasOnWatch.current && !onWatch;
@@ -1151,7 +1173,7 @@ export function WatchHost(): JSX.Element | null {
         return null;
     }
 
-    const expand = () => route(`/watch?v=${current.id}${current.list ? `&list=${q(current.list)}` : ''}`);
+    const expand = () => route(watchHref(current.id, current.playlist));
     const shrink = () => {
         popOut.current = true;
         route(lastPage.current);
@@ -1225,7 +1247,7 @@ function Watch({ current: c, mini, onSwitch, onExpand, onShrink, onClose }: Watc
             video={video}
             loadingNext={!isCurrent}
             start={isCurrent ? c.start : undefined}
-            list={c.list}
+            playlist={c.playlist}
             mini={mini}
             onSwitch={onSwitch}
             onExpand={onExpand}
@@ -1237,6 +1259,7 @@ function Watch({ current: c, mini, onSwitch, onExpand, onShrink, onClose }: Watc
 
 /** What plays after this video: the next in the playlist or the first related video. */
 interface UpNext {
+    id:         string;
     href:       string;
     title:      string;
     thumbnail?: string;
@@ -1252,8 +1275,8 @@ interface WatchViewProps {
     /** Where to start (seconds), from `?t=`. */
     start?: number;
 
-    /** The playlist it's being played from (`?list=`). */
-    list?: string;
+    /** The playlist it's being played from (`?list=`), with its repeat and order. */
+    playlist?: PlaylistPlay;
 
     /** Whether the next video is loading (the page dims). */
     loadingNext: boolean;
@@ -1282,7 +1305,7 @@ interface WatchViewProps {
  * @return {JSX.Element}
  */
 function WatchView(props: WatchViewProps): JSX.Element {
-    const { video, start, list, loadingNext, mini, onSwitch, onExpand, onShrink, onClose } = props;
+    const { video, start, playlist: pl, loadingNext, mini, onSwitch, onExpand, onShrink, onClose } = props;
 
     const { route }                     = useLocation();
     const [note, setNote]               = useState('');
@@ -1290,7 +1313,11 @@ function WatchView(props: WatchViewProps): JSX.Element {
     const [descOpen, setDescOpen]       = useState(false);
     const [actionsOpen, setActionsOpen] = useState(false);
     const [upNext, setUpNext]           = useState<UpNext | null>(null);
-    const playlist                      = usePlaylist(list, video.id);
+    const playlist                      = usePlaylist(pl, video.id);
+    const list                          = pl?.id;
+    const playingIn                     = useRef(pl);
+
+    playingIn.current = pl;
 
     // What plays after this one, if anything.
     const mode = setting<string>('playback.next') ?? 'playlists';
@@ -1302,13 +1329,19 @@ function WatchView(props: WatchViewProps): JSX.Element {
     if (list && mode !== 'never') {
         if (playlist.next) {
             next = {
-                href:      `/watch?v=${playlist.next.id}&list=${list}`,
+                id:        playlist.next.id,
+                href:      watchHref(playlist.next.id, pl),
                 title:     playlist.next.title,
                 thumbnail: playlist.next.thumbnail,
             };
         }
     } else if (mode === 'always' && relatedNext) {
-        next = { href: `/watch?v=${relatedNext.id}`, title: relatedNext.title, thumbnail: relatedNext.thumbnail };
+        next = {
+            id:        relatedNext.id,
+            href:      watchHref(relatedNext.id),
+            title:     relatedNext.title,
+            thumbnail: relatedNext.thumbnail,
+        };
     }
 
     const nextRef = useRef(next);
@@ -1316,15 +1349,24 @@ function WatchView(props: WatchViewProps): JSX.Element {
     nextRef.current = next;
 
     const [audioOnly, setAudioOnly] = useState(() => soundOnce.on || !!setting('playback.audioOnly'));
-    const { box, el, error, seek } = usePlayer(
-        video,
-        start,
-        setNote,
-        // The small player moves on at once: its corner has no room for the countdown. So does a hidden page: no one
-        // sees it, and the browser slows its timer down.
-        () => nextRef.current && (mini || document.hidden ? go(nextRef.current.href) : setUpNext(nextRef.current)),
-        audioOnly,
-    );
+    // At the end: the same video again (repeat one, or a playlist of one on repeat), or on to the next. The small
+    // player moves on at once: its corner has no room for the countdown. So does a hidden page: no one sees it, and
+    // the browser slows its timer down.
+    const ended = () => {
+        const n = nextRef.current;
+
+        if (playingIn.current?.repeat === 'one' || n?.id === video.id) {
+            el.current!.currentTime = 0;
+            void el.current!.play().catch(() => {});
+        } else if (n) {
+            if (mini || document.hidden) {
+                go(n.href);
+            } else {
+                setUpNext(n);
+            }
+        }
+    };
+    const { box, el, error, seek } = usePlayer(video, start, setNote, ended, audioOnly, playingIn);
     // Sound only: off (the picture back), always (the account's setting) or once (until the app is left and back).
     const setSound = (mode: SoundMode) => {
         const notes = { off: 'watch.pictureBack', once: 'watch.soundOnlyOnceOn', always: 'watch.soundOnlyOn' } as const;
@@ -1373,20 +1415,23 @@ function WatchView(props: WatchViewProps): JSX.Element {
 
         const u = new URL(href, location.origin);
 
-        onSwitch({ id: u.searchParams.get('v') ?? '', list: u.searchParams.get('list') ?? undefined });
+        onSwitch({
+            id:       u.searchParams.get('v') ?? '',
+            playlist: playlistFromQuery(Object.fromEntries(u.searchParams)),
+        });
     };
     // The next and previous videos, for the keyboard (Shift+N, Shift+P) and the media notification's buttons.
     const nav = {
         next: () => {
-            const n = nextRef.current ?? (relatedNext && { href: `/watch?v=${relatedNext.id}` });
+            const n = nextRef.current ?? (relatedNext && { href: watchHref(relatedNext.id) });
 
-            if (n) {
+            if (n && n.href !== watchHref(video.id, pl)) {
                 go(n.href);
             }
         },
         prev: () => {
-            if (list && playlist.prev) {
-                go(`/watch?v=${playlist.prev.id}&list=${list}`);
+            if (pl && playlist.prev && playlist.prev.id !== video.id) {
+                go(watchHref(playlist.prev.id, pl));
             }
         },
     };
@@ -1461,6 +1506,9 @@ function WatchView(props: WatchViewProps): JSX.Element {
             }
         };
     }, []);
+
+    const canSaveToList = isUser.value && !!setting('show.library');
+    const canDownload   = !!setting('playback.download') && !video.live && !video.upcoming;
 
     const related   = video.related ?? [];
     const marks     = useWatched(related);
@@ -1557,10 +1605,9 @@ function WatchView(props: WatchViewProps): JSX.Element {
                                 <Svg d="miniPlayer" />
                             </button>
                         )}
-                        {setting('playback.download') && !video.live && !video.upcoming && (
-                            <DownloadButton videoId={video.id} />
+                        {(canSaveToList || canDownload) && (
+                            <SaveButton video={video} playlists={canSaveToList} download={canDownload} />
                         )}
-                        {isUser.value && setting('show.library') && <SaveButton video={video} />}
                         <ShareButton id={video.id} />
                     </div>
                 </div>
@@ -1579,7 +1626,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
             </div>
             {sideBar && (
                 <aside class="secondary">
-                    {list && <PlaylistPanel list={list} state={playlist} />}
+                    {pl && <PlaylistPanel pl={pl} videoId={video.id} state={playlist} />}
                     {related.map((it) => (
                         <Card key={`${it.type}:${it.id}`} it={it} layout="compact" mark={marks[it.id]} />
                     ))}
@@ -1794,16 +1841,22 @@ interface PlaylistState {
     error?: Error;
 }
 
+/** The most pages of a playlist loaded to play it bottom to top or shuffled (YouTube's pages hold 100 videos). */
+const MAX_PAGES = 30;
+
 /**
- * The playlist being played, and what comes after `videoId` in it. Further pages are loaded when the current video is
- * near the end of what's loaded (or not found in it yet).
+ * The playlist being played, and what comes before and after `videoId` in the order it plays in. Top to bottom, further
+ * pages are loaded when the current video is near the end of what's loaded (or not found in it yet); bottom to top or
+ * shuffled, all of them are (up to {@link MAX_PAGES}). Repeating all, the last video is followed by the first.
  *
- * @param {string | undefined} list    The playlist's ID (`my-…` for one of the viewer's own), if playing one
- * @param {string}             videoId The video playing
+ * @param {PlaylistPlay | undefined} pl      The playlist, and how it plays, if playing one
+ * @param {string}                   videoId The video playing
  *
  * @return {PlaylistState}
  */
-function usePlaylist(list: string | undefined, videoId: string): PlaylistState {
+function usePlaylist(pl: PlaylistPlay | undefined, videoId: string): PlaylistState {
+    const list              = pl?.id;
+    const loadAll           = !!pl?.order;
     const [data, setData]   = useState<PlaylistData | undefined>(list ? playlists.get(list) : undefined);
     const [error, setError] = useState<Error>();
 
@@ -1817,16 +1870,16 @@ function usePlaylist(list: string | undefined, videoId: string): PlaylistState {
         (async () => {
             try {
                 const mine = myPlaylistId(list);
-                let pl     = mine ? undefined : playlists.get(list);
+                let got    = mine ? undefined : playlists.get(list);
                 const pageUrl = (next?: string) =>
                     (mine ? `/me/playlists/${mine}` : `/playlists/${q(list)}`) + (next ? `?next=${q(next)}` : '');
 
-                if (!pl) {
+                if (!got) {
                     const r = await api<PlaylistData & Page & { name?: string; count?: number; watchLater?: boolean }>(
                         pageUrl(),
                     );
 
-                    pl = {
+                    got = {
                         title:      r.watchLater ? t('nav.watchLater') : (r.name ?? r.title),
                         channel:    r.channel,
                         videoCount: r.count !== undefined ? String(r.count) : r.videoCount,
@@ -1836,33 +1889,34 @@ function usePlaylist(list: string | undefined, videoId: string): PlaylistState {
                     };
 
                     if (!mine) {
-                        playlists.set(list, pl);
+                        playlists.set(list, got);
                     }
                 }
 
-                // Load more while the video isn't found, or is among the last few loaded (at most 10 pages).
-                for (let n = 0; n < 10 && pl.next; n++) {
-                    const i = pl.items.findIndex((it) => it.id === videoId);
+                // Load more while the video isn't found, or is among the last few loaded (at most 10 pages), or
+                // all of them for another order.
+                for (let n = 0; n < (loadAll ? MAX_PAGES : 10) && got.next; n++) {
+                    const i = got.items.findIndex((it) => it.id === videoId);
 
-                    if (i >= 0 && i < pl.items.length - 3) {
+                    if (!loadAll && i >= 0 && i < got.items.length - 3) {
                         break;
                     }
 
-                    const more: Page = await api<Page>(pageUrl(pl.next));
+                    const more: Page = await api<Page>(pageUrl(got.next));
 
-                    pl = {
-                        ...pl,
-                        items: [...pl.items, ...more.items.filter((x: Item): x is VideoItem => x.type === 'video')],
+                    got = {
+                        ...got,
+                        items: [...got.items, ...more.items.filter((x: Item): x is VideoItem => x.type === 'video')],
                         next:  more.next,
                     };
 
                     if (!mine) {
-                        playlists.set(list, pl);
+                        playlists.set(list, got);
                     }
                 }
 
                 if (!stop) {
-                    setData(pl);
+                    setData(got);
                 }
             } catch (e) {
                 if (!stop) {
@@ -1874,28 +1928,57 @@ function usePlaylist(list: string | undefined, videoId: string): PlaylistState {
         return () => {
             stop = true;
         };
-    }, [list, videoId]);
+    }, [list, videoId, loadAll]);
 
+    const order = useMemo(
+        () => (data && pl ? playOrder(data.items.map((it) => it.id), pl) : []),
+        [data, pl?.order, pl?.seed],
+    );
     const index = data ? data.items.findIndex((it) => it.id === videoId) : -1;
+    const at    = index >= 0 ? order.indexOf(index) : -1;
+    // Round again only once the whole playlist is loaded: otherwise the "last" video isn't the last.
+    const round = pl?.repeat === 'all' && !!data && !data.next;
+    const pick  = (i: number | undefined) => (data && i !== undefined ? data.items[i] : undefined);
 
     return {
         data,
         index,
-        next: data && index >= 0 ? data.items[index + 1] : undefined,
-        prev: data && index > 0 ? data.items[index - 1] : undefined,
+        next: at >= 0 ? pick(order[at + 1] ?? (round ? order[0] : undefined)) : undefined,
+        prev: at >= 0 ? pick(order[at - 1] ?? (round ? order.at(-1) : undefined)) : undefined,
         error,
     };
 }
 
+/** The playlist, how it plays, and where the current video is in it. */
+interface PlaylistPanelProps {
+    /** The playlist and its repeat and order. */
+    pl: PlaylistPlay;
+
+    /** The video playing. */
+    videoId: string;
+
+    /** The playlist's videos and where the current one is. */
+    state: PlaylistState;
+}
+
+/** Repeat's states, in the order its button goes through them. */
+const REPEATS = [undefined, 'all', 'one'] as const;
+
+/** Order's states (top to bottom first), in the order its button goes through them. */
+const ORDERS = [undefined, 'up', 'shuffle'] as const;
+
 /**
- * The playlist beside the player, with the current video highlighted and kept in view.
+ * The playlist beside the player, with the current video highlighted and kept in view, and the repeat and order
+ * buttons. Both are kept in the address (so in the History too): changing one replaces it.
  *
- * @param {{ list: string; state: PlaylistState }} props The playlist's ID and where the current video is in it
+ * @param {PlaylistPanelProps} props The playlist, how it plays, and where the current video is in it
  *
  * @return {JSX.Element | null}
  */
-function PlaylistPanel({ list, state }: { list: string; state: PlaylistState }): JSX.Element | null {
-    const box = useRef<HTMLDivElement>(null);
+function PlaylistPanel({ pl: play, videoId, state }: PlaylistPanelProps): JSX.Element | null {
+    const box       = useRef<HTMLDivElement>(null);
+    const { route } = useLocation();
+    const list      = play.id;
 
     useEffect(() => {
         // Keep the current video in view inside the panel (without scrolling the page).
@@ -1912,20 +1995,46 @@ function PlaylistPanel({ list, state }: { list: string; state: PlaylistState }):
         return null;
     }
 
-    const pl = state.data;
+    const pl          = state.data;
+    const repeat      = REPEATS[(REPEATS.indexOf(play.repeat) + 1) % REPEATS.length];
+    const order       = ORDERS[(ORDERS.indexOf(play.order) + 1) % ORDERS.length];
+    const change      = (p: PlaylistPlay) => route(watchHref(videoId, p), true);
+    // A new shuffle starts from the video playing.
+    const seed        = order === 'shuffle' ? newShuffleSeed(videoId) : undefined;
+    const changeOrder = () => change({ ...play, order, seed });
+    const repeatName  = t(`watch.repeat.${play.repeat ?? 'off'}`);
+    const orderName   = t(`watch.order.${play.order ?? 'down'}`);
 
     return (
         <section class="playlist-panel">
             <header>
-                <a href={`/playlist?list=${q(list)}`} class="pl-title">
-                    {pl?.title ?? t('card.playlist')}
-                </a>
-                <div class="muted small">
-                    {pl?.channel?.name && `${pl.channel.name} • `}
-                    {pl && state.index >= 0
-                        ? `${state.index + 1} / ${pl.videoCount?.replace(/\D/g, '') || pl.items.length}`
-                        : ''}
+                <div class="pl-head-text">
+                    <a href={`/playlist?list=${q(list)}`} class="pl-title">
+                        {pl?.title ?? t('card.playlist')}
+                    </a>
+                    <div class="muted small">
+                        {pl?.channel?.name && `${pl.channel.name} • `}
+                        {pl && state.index >= 0
+                            ? `${state.index + 1} / ${pl.videoCount?.replace(/\D/g, '') || pl.items.length}`
+                            : ''}
+                    </div>
                 </div>
+                <button
+                    class={`pl-mode ${play.repeat ? 'on' : ''}`}
+                    onClick={() => change({ ...play, repeat })}
+                    title={repeatName}
+                    aria-label={repeatName}
+                >
+                    <Svg d={play.repeat === 'all' ? 'repeatAll' : play.repeat === 'one' ? 'repeatOne' : 'repeatOff'} />
+                </button>
+                <button
+                    class={`pl-mode ${play.order ? 'on' : ''}`}
+                    onClick={changeOrder}
+                    title={orderName}
+                    aria-label={orderName}
+                >
+                    <Svg d={play.order === 'up' ? 'orderUp' : play.order === 'shuffle' ? 'shuffle' : 'orderDown'} />
+                </button>
             </header>
             <div class="pl-items" ref={box}>
                 {!pl ? (
@@ -1934,7 +2043,7 @@ function PlaylistPanel({ list, state }: { list: string; state: PlaylistState }):
                     pl.items.map((it, i) => (
                         <a
                             key={it.id}
-                            href={`/watch?v=${it.id}&list=${q(list)}`}
+                            href={watchHref(it.id, play)}
                             class={`pl-item ${i === state.index ? 'on' : ''}`}
                         >
                             <span class="pl-n">{i === state.index ? '▶' : i + 1}</span>

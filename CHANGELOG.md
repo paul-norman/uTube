@@ -3,6 +3,41 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [Unreleased]
+
+### Added
+
+- Repeat and order buttons beside a playlist's name, by the player. Repeat goes from off (a stop square in its
+  loop) to the whole playlist (a play triangle) to the one video (a 1); order from top to bottom to bottom to top to
+  shuffled. A shuffle starts with the video playing and keeps the same order on Previous and Next. Both stay in the
+  address, so a reload or a shared link plays the same way.
+- An Appearance setting, "Keep the side menu behind the ☰ button on every screen" (off by default): the side menu
+  works as on a phone on any screen, hidden until ☰ opens it over the page, so the page has the whole width.
+- A "Watch later" setting (What to show, on by default) beside Saved videos: switched off, Watch later is hidden from
+  the side menu, the Playlists page, the Save menu and the TV view, leaving only your own playlists. Its videos are
+  kept, and a Google Takeout "Watch later" import still goes into it.
+- The History remembers the playlist a video was watched in, with its repeat and order, and opens it there again.
+
+### Changed
+
+- The Save button below a video is now the floppy disk, and the download button has gone: its menu has your
+  playlists and, last, "Save to device", which shows the download choices. With saved videos off it opens the
+  downloads straight away.
+- Your own playlists show their videos smaller (as beside the player), so more fit on the screen. Moving a video up or
+  down are proper buttons, removing it is a cross at the far end of its title (red when pointed at), and a video can
+  be dragged to a new place by the handle (six dots) on its thumbnail's top corner, with a mouse or a finger. The page
+  scrolls when it's held near the top or bottom of the window.
+- Menus (Save, Sound only, the account menu) open above or below their button, wherever there's more room, and
+  never run off the screen: a long one (the download choices on a phone) scrolls instead.
+- The search filters button is three sliders, as on YouTube, and stays at the end of the row on a phone: the
+  result types are a little narrower there, and scroll sideways (fading out at the edge) when they still don't fit.
+
+### Fixed
+
+- The top bar squeezed its two ends on some screen widths: the ☰ button's highlight and the account circle became
+  ovals, and the logo ran under the search box or right up to it. Only the search box gives way now.
+- The side menu's links had no space between them, so their highlights touched.
+
 ## [1.7.3] - 2026-12-15
 
 ### Changed

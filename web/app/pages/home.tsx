@@ -1,5 +1,5 @@
-import type { JSX }                             from 'preact';
-import { useState }                             from 'preact/hooks';
+import type { JSX, RefObject }                  from 'preact';
+import { useEffect, useRef, useState }          from 'preact/hooks';
 import { useLocation }                          from 'preact-iso';
 import { api, q, type Page }                    from '../api.ts';
 import { fmtNumber, t, type MessageKey }        from '../i18n.ts';
@@ -74,6 +74,40 @@ const FILTERS = [
 type FilterKey = (typeof FILTERS)[number]['key'];
 
 /**
+ * Whether a row that scrolls sideways has more beyond its far end (the right, or the left in a right-to-left language),
+ * for the fade there: checked as it scrolls and as its size changes.
+ *
+ * @param {RefObject<HTMLDivElement | null>} ref The row
+ *
+ * @return {boolean}
+ */
+function useMoreAtEnd(ref: RefObject<HTMLDivElement | null>): boolean {
+    const [more, setMore] = useState(false);
+
+    useEffect(() => {
+        const el = ref.current;
+
+        if (!el) {
+            return;
+        }
+
+        // scrollLeft runs negative in a right-to-left row.
+        const check    = () => setMore(Math.abs(el.scrollLeft) + el.clientWidth < el.scrollWidth - 1);
+        const observer = new ResizeObserver(check);
+
+        observer.observe(el);
+        el.addEventListener('scroll', check, { passive: true });
+
+        return () => {
+            observer.disconnect();
+            el.removeEventListener('scroll', check);
+        };
+    }, []);
+
+    return more;
+}
+
+/**
  * The search results page, with YouTube's filters.
  *
  * @return {JSX.Element}
@@ -88,6 +122,8 @@ export function Results(): JSX.Element {
         sort:     query.sort ?? '',
         features: query.features ?? '',
     };
+    const chips             = useRef<HTMLDivElement>(null);
+    const moreAtEnd         = useMoreAtEnd(chips);
     const active            = Object.values(filters).filter(Boolean).length;
     const [panel, setPanel] = useState(active > 0);
     const filterQs = Object.entries(filters)
@@ -130,12 +166,15 @@ export function Results(): JSX.Element {
 
     return (
         <div class="results">
-            <div class="chips">
-                {TYPES.map((ty) => (
-                    <a key={ty} class={`chip ${ty === type ? 'on' : ''}`} href={href(ty)}>
-                        {t(`search.type.${ty}`)}
-                    </a>
-                ))}
+            {/* The types scroll sideways on a narrow screen; the filters button stays at the end of the row. */}
+            <div class="chips-row">
+                <div class={`chips ${moreAtEnd ? 'more' : ''}`} ref={chips}>
+                    {TYPES.map((ty) => (
+                        <a key={ty} class={`chip ${ty === type ? 'on' : ''}`} href={href(ty)}>
+                            {t(`search.type.${ty}`)}
+                        </a>
+                    ))}
+                </div>
                 <button
                     class={`chip filters-toggle ${panel ? 'on' : ''}`}
                     onClick={() => setPanel(!panel)}

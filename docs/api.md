@@ -169,9 +169,9 @@ deletes what it kept.
 
 | Method | Path | |
 |---|---|---|
-| POST | `/api/v1/history/:videoId` | progress report `{position, duration?, title?, channelId?, channelName?}`; a no-op (`204`) unless enabled. `{live: true, …}`: watched while live (the player sends it after 30 s): history only, no position, never marked watched; watching the recording later makes it an ordinary entry |
+| POST | `/api/v1/history/:videoId` | progress report `{position, duration?, title?, channelId?, channelName?, playlist?}`; a no-op (`204`) unless enabled. `playlist`: the playlist it's watched in, `{id, repeat?: "all"\|"one", order?: "up"\|"shuffle", seed?}` (`seed`, with `"shuffle"`: `<random>.<first video's ID>`); anything unexpected in it is left out. `{live: true, …}`: watched while live (the player sends it after 30 s): history only, no position, never marked watched; watching the recording later makes it an ordinary entry |
 | GET | `/api/v1/history/:videoId` | `{position?}` where to resume (after 10 s, before the last 30 s) |
-| GET | `/api/v1/history` | newest first; video items add `watchedAt`, `progress` (0–1) and `streamed: true` for live streams |
+| GET | `/api/v1/history` | newest first; video items add `watchedAt`, `progress` (0–1), `streamed: true` for live streams and `playlist` (as reported) when last watched in one |
 | DELETE | `/api/v1/history/:videoId` | remove one |
 | DELETE | `/api/v1/history?what=all\|history\|resume` | clear |
 

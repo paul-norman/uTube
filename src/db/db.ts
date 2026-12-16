@@ -175,6 +175,11 @@ const MIGRATIONS: string[] = [
   UPDATE setting_locks    SET value = CASE value WHEN 'true' THEN '"collapsed"' ELSE '"hidden"' END
       WHERE key = 'show.comments';
   `,
+
+    // 9: the playlist a video in the history was watched in, with its repeat and order (JSON), so it opens there again.
+    `
+  ALTER TABLE watch_history ADD COLUMN playlist TEXT;
+  `,
 ];
 
 /**

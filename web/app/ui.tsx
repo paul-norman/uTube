@@ -1,12 +1,14 @@
 // Small shared pieces: cards, lists with "load more", linkified text, spinners, errors.
 import type { ComponentChildren, JSX, RefObject } from 'preact';
 
-import { useEffect, useRef, useState, type Dispatch, type StateUpdater } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type StateUpdater } from 'preact/hooks';
 
 import { api, ApiError, type Item, type Page } from './api.ts';
-import { fmtAgo, t }                           from './i18n.ts';
-import { isUser, setting }                     from './state.ts';
-import { fmtCount, fmtTime, linkParts }        from './util.ts';
+
+import { fmtAgo, t }       from './i18n.ts';
+import { isUser, setting } from './state.ts';
+
+import { fmtCount, fmtTime, linkParts, watchHref, type PlaylistPlay } from './util.ts';
 
 /**
  * A loading spinner.
@@ -48,7 +50,7 @@ export function Avatar({ src, size = 36 }: { src?: string; size?: number }): JSX
 }
 
 /**
- * Where a list item links to.
+ * Where a list item links to. A video in the History opens in the playlist it was watched in, playing as it was.
  *
  * @param {Item}   it     The item
  * @param {string} [list] The playlist a video is being played from
@@ -57,7 +59,7 @@ export function Avatar({ src, size = 36 }: { src?: string; size?: number }): JSX
  */
 const hrefOf = (it: Item, list?: string): string =>
     it.type === 'video'
-        ? `/watch?v=${it.id}${list ? `&list=${list}` : ''}`
+        ? watchHref(it.id, list ? { id: list } : (it as { playlist?: PlaylistPlay }).playlist)
         : it.type === 'channel'
             ? `/channel/${it.id}`
             : `/playlist?list=${it.id}`;
@@ -98,14 +100,60 @@ export interface Popover {
     ref:     RefObject<HTMLDivElement | null>;
 }
 
+/** The gap between a menu and its button, and between a menu and the edge of the window (pixels). */
+const POPOVER_MARGIN = 8;
+
 /**
- * A small menu that closes on a click elsewhere or Escape.
+ * Opens a menu on whichever side of its button has more room, above or below, and caps its height to that room (it
+ * scrolls beyond), so it never runs off the window. Sets `pop-up` on the menu's outer element when it opens upwards,
+ * and `--pop-room` to the room it has. The sticky header counts as off the window.
+ *
+ * @param {HTMLElement} box The menu's outer element (holding its button)
+ *
+ * @return {void}
+ */
+function placePopover(box: HTMLElement): void {
+    // On narrow screens the watch page's menus hang from the row of buttons, not from their own.
+    const anchor = getComputedStyle(box).position === 'static' && box.parentElement ? box.parentElement : box;
+    const rect   = anchor.getBoundingClientRect();
+    const top    = document.querySelector('.masthead')?.getBoundingClientRect().bottom ?? 0;
+    const above  = rect.top - top - 2 * POPOVER_MARGIN;
+    const below  = window.innerHeight - rect.bottom - 2 * POPOVER_MARGIN;
+    const up     = above > below;
+
+    box.classList.toggle('pop-up', up);
+    box.style.setProperty('--pop-room', `${Math.max(120, Math.round(up ? above : below))}px`);
+}
+
+/**
+ * A small menu that closes on a click elsewhere or Escape, and opens above or below its button, wherever there's more
+ * room (checked again as the page scrolls or the window changes size).
  *
  * @return {Popover}
  */
 export function usePopover(): Popover {
     const [open, setOpen] = useState(false);
     const ref             = useRef<HTMLDivElement>(null);
+
+    // Before the menu is painted, so it never shows on the wrong side first.
+    useLayoutEffect(() => {
+        const box = ref.current;
+
+        if (!open || !box) {
+            return;
+        }
+
+        const place = () => placePopover(box);
+
+        place();
+        window.addEventListener('scroll', place, { passive: true });
+        window.addEventListener('resize', place);
+
+        return () => {
+            window.removeEventListener('scroll', place);
+            window.removeEventListener('resize', place);
+        };
+    }, [open]);
 
     useEffect(() => {
         if (!open) {
