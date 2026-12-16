@@ -1,7 +1,9 @@
 # μTube: one self-contained binary on a minimal base image (glibc + CA certificates, no shell).
 #   docker build -t utube .
 #   docker run -d -p 8095:8095 -v utube-data:/data --name utube utube
-FROM oven/bun:1.4 AS build
+# Docker Hub's images come through Google's copy of it, which needs no Docker Hub login: Docker Hub has refused
+# GitHub's runners ("too many failed login attempts") and stopped releases.
+FROM mirror.gcr.io/oven/bun:1.4 AS build
 WORKDIR /src
 COPY package.json bun.lock ./
 RUN bun install --frozen-lockfile

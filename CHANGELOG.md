@@ -3,7 +3,9 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
-## [1.8.1] - 2026-12-16
+## [1.8.2] - 2026-12-16
+
+1.8.1 was never published: Docker Hub refused GitHub's servers while it was being built. Its fix is here.
 
 ### Fixed
 
@@ -13,6 +15,11 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
   before (its details, where you left it and the start of its stream), so it starts without waiting on the server.
   If the server still can't be reached, the page stays as it was and tries again as soon as the app is back on
   screen or the connection returns, then plays on.
+
+### Changed
+
+- Releases (and `docker build`) fetch Docker Hub's images through Google's copy of it, mirror.gcr.io, which needs
+  no Docker Hub login, so Docker Hub refusing GitHub's servers can no longer stop a release.
 
 ## [1.8.0] - 2026-12-16
 
