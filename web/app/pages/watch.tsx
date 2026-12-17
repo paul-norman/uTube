@@ -131,6 +131,227 @@ function useBackgroundSound(el: RefObject<HTMLVideoElement | null>, pictureBack:
     return on;
 }
 
+/** How early the bridge starts before the video playing ends (seconds), to allow for its own start. */
+const BRIDGE_EARLY = 0.02;
+
+/** How far ahead of the bridge the player loads the video it carries in (seconds): time enough to load it. */
+const HAND_BACK_LEAD = 0.75;
+
+/**
+ * A second, unseen player that carries the sound across from one video to the next, so that a playlist runs straight
+ * on with no gap (an album's songs run into one another). Near the end of a video, the next one's sound is loaded into
+ * it; it starts the instant the video playing ends, while the page moves on and the main player loads the next video.
+ * Once that plays, it's put in step with the bridge and takes the sound back, and the bridge stops.
+ *
+ * It also means something is always playing: a phone stops a hidden app's network (and its page) once it plays
+ * nothing, just when it would load the next video.
+ */
+class Bridge {
+    /** The element it plays in: sound only, never shown, and not in the page. */
+    readonly el = document.createElement('audio');
+
+    /** The video loaded in it ('' if none), and whether it's carrying the sound now. */
+    id      = '';
+    playing = false;
+
+    private readonly player = new shaka.Player();
+    private readonly attached: Promise<void>;
+    private loaded          = false;
+    private unlocked        = false;
+    private generation      = 0;
+
+    /**
+     * A bridge with nothing loaded.
+     */
+    constructor() {
+        this.player.configure({
+            streaming: {
+                bufferingGoal:   10,
+                rebufferingGoal: 1,
+                bufferBehind:    5,
+                retryParameters: { maxAttempts: 3, baseDelay: 500, backoffFactor: 2, timeout: 30_000 },
+            },
+        });
+        // No MediaSource until something loads: unlock() may still have to call load() on the element.
+        this.attached = this.player.attach(this.el, false).catch(() => {});
+    }
+
+    /**
+     * Called in a tap or key press: iOS lets an element start playing on its own later only once it has been played
+     * or loaded in one.
+     *
+     * @return {void}
+     */
+    unlock(): void {
+        if (!this.unlocked && !this.id) {
+            this.unlocked = true;
+            this.el.load();
+        }
+    }
+
+    /**
+     * Loads a video's sound, paused at a position, ready to start. Anything loaded before is dropped.
+     *
+     * @param {string} id The video's ID
+     * @param {number} at Where to start (seconds)
+     *
+     * @return {Promise<void>}
+     */
+    async ready(id: string, at: number): Promise<void> {
+        if (this.id === id) {
+            return;
+        }
+
+        await this.drop();
+
+        const mine = ++this.generation;
+
+        this.id       = id;
+        this.unlocked = true; // never load() the element once shaka uses it
+
+        try {
+            await this.attached;
+            await this.player.load(manifestSrc(id, true), at || null);
+
+            if (mine === this.generation) {
+                this.el.pause();
+                this.loaded = true;
+            }
+        } catch {
+            if (mine === this.generation) {
+                this.id = '';
+            }
+        }
+    }
+
+    /**
+     * Whether a video is loaded and ready to start.
+     *
+     * @param {string} id The video's ID
+     *
+     * @return {boolean}
+     */
+    isReady(id: string): boolean {
+        return this.id === id && this.loaded && !this.playing;
+    }
+
+    /**
+     * Starts carrying the sound, as loud and as fast as the video that's ending.
+     *
+     * @param {HTMLMediaElement} from The video that's ending
+     *
+     * @return {void}
+     */
+    start(from: HTMLMediaElement): void {
+        if (!this.loaded || this.playing) {
+            return;
+        }
+
+        const mine = this.generation;
+
+        this.playing         = true;
+        this.el.volume       = from.volume;
+        this.el.muted        = from.muted;
+        this.el.playbackRate = from.playbackRate || 1;
+        void this.el.play().catch(() => {
+            if (mine === this.generation) {
+                void this.drop();
+            }
+        });
+    }
+
+    /**
+     * Hands the sound back to the main player once it plays the same video: puts it in step with the bridge (a seek,
+     * twice at most), unmutes it, and stops the bridge.
+     *
+     * @param {HTMLVideoElement} to        The main player's element, playing muted
+     * @param {boolean}          muted     Whether it should stay muted afterwards (the viewer had it muted)
+     * @param {() => boolean}    cancelled Whether the page has moved on meanwhile
+     *
+     * @return {Promise<void>}
+     */
+    async handBack(to: HTMLVideoElement, muted: boolean, cancelled: () => boolean): Promise<void> {
+        const mine = this.generation;
+        const live = () => !cancelled() && mine === this.generation && this.playing;
+
+        if (await until(() => !live() || (!to.paused && to.readyState >= 3), 8000)) {
+            for (let i = 0; i < 2 && live(); i++) {
+                const gap = this.el.currentTime - to.currentTime;
+
+                if (Math.abs(gap) < 0.04) {
+                    break;
+                }
+
+                to.currentTime = this.el.currentTime + 0.03 * (to.playbackRate || 1);
+
+                await until(() => !live() || (!to.seeking && to.readyState >= 3), 3000);
+            }
+        }
+
+        to.muted = muted;
+
+        if (mine === this.generation) {
+            await this.drop();
+        }
+    }
+
+    /**
+     * Stops it and unloads what it had.
+     *
+     * @return {Promise<void>}
+     */
+    async drop(): Promise<void> {
+        const had = this.id !== '' || this.loaded;
+
+        this.generation++;
+        this.id      = '';
+        this.loaded  = false;
+        this.playing = false;
+        this.el.pause();
+
+        if (had) {
+            await this.player.unload(false).catch(() => {});
+        }
+    }
+
+    /**
+     * Frees it for good.
+     *
+     * @return {void}
+     */
+    destroy(): void {
+        this.generation++;
+        this.el.pause();
+        void this.player.destroy();
+    }
+}
+
+/**
+ * Waits until a condition holds (checked every 25 ms), or a while has passed.
+ *
+ * @param {() => boolean} test    The condition
+ * @param {number}        timeout How long to wait at most (ms)
+ *
+ * @return {Promise<boolean>} Whether it held
+ */
+function until(test: () => boolean, timeout: number): Promise<boolean> {
+    const end = Date.now() + timeout;
+
+    return new Promise((resolve) => {
+        const check = () => {
+            if (test()) {
+                resolve(true);
+            } else if (Date.now() >= end) {
+                resolve(false);
+            } else {
+                setTimeout(check, 25);
+            }
+        };
+
+        check();
+    });
+}
+
 /**
  * The next video, readied near the end of the one before it when that moves straight on (in the background, or in
  * the small player): its details, where this account left it, and the start of its stream. A phone stops a hidden
@@ -174,15 +395,17 @@ function manifestSrc(id: string, soundOnly: boolean): string {
 
 /**
  * Readies the next video (once): fetches its details and where this account left it, then has shaka preload the
- * start of its stream. Anything readied for another video is dropped.
+ * start of its stream, and loads its sound into the bridge, ready to start where the one before ends. Anything readied
+ * for another video is dropped.
  *
  * @param {string}       id        The next video's ID
  * @param {shaka.Player} player    The player it will play in
  * @param {boolean}      soundOnly Whether it will load as sound only
+ * @param {Bridge}       bridge    The player that carries its sound in at the end of the one before
  *
  * @return {void}
  */
-function readyNext(id: string, player: shaka.Player, soundOnly: boolean): void {
+function readyNext(id: string, player: shaka.Player, soundOnly: boolean, bridge: Bridge): void {
     if (ahead?.id === id) {
         return;
     }
@@ -214,6 +437,13 @@ function readyNext(id: string, player: shaka.Player, soundOnly: boolean): void {
         if (ahead === mine) {
             mine.src       = manifestSrc(id, soundOnly);
             mine.preloaded = player.preload(mine.src, at || null, 'application/dash+xml').catch(() => null);
+
+            // The sound starts where the picture would: where it was left, or after a SponsorBlock skip at the start.
+            const intro = (v.segments ?? []).find(
+                (x) => x.action === 'skip' && x.start !== undefined && x.end !== undefined && x.start < 1,
+            );
+
+            void bridge.ready(id, Math.max(at ?? 0, intro?.end ?? 0));
         }
     })();
 }
@@ -290,10 +520,11 @@ function usePlayer(
     playingIn: RefObject<PlaylistPlay | undefined>,
     upcoming: RefObject<() => string | undefined>,
 ): Player {
-    const box      = useRef<HTMLDivElement>(null);
-    const el       = useRef<HTMLVideoElement>(null);
-    const shakaRef = useRef<{ player: shaka.Player; ready: Promise<void> } | null>(null);
-    const endedRef = useRef(onEnded);
+    const box       = useRef<HTMLDivElement>(null);
+    const el        = useRef<HTMLVideoElement>(null);
+    const shakaRef  = useRef<{ player: shaka.Player; ready: Promise<void> } | null>(null);
+    const bridgeRef = useRef<Bridge | null>(null);
+    const endedRef  = useRef(onEnded);
 
     endedRef.current = onEnded;
 
@@ -336,6 +567,13 @@ function usePlayer(
             },
         });
         shakaRef.current = { player, ready: player.attach(videoEl) };
+
+        const bridge = new Bridge();
+        const unlock = () => bridge.unlock();
+
+        bridgeRef.current = bridge;
+        document.addEventListener('pointerdown', unlock, { capture: true, once: true });
+        document.addEventListener('keydown', unlock, { capture: true, once: true });
         (window as { shakaPlayer?: shaka.Player }).shakaPlayer = player; // for the keyboard shortcuts
 
         // A speed picked in the player's menu becomes the account's saved speed.
@@ -353,7 +591,16 @@ function usePlayer(
 
         player.addEventListener('ratechange', onRate);
 
-        const ended = () => endedRef.current();
+        // At the end, the bridge carries the next video's sound in (if it isn't already), then the page moves on.
+        const ended = () => {
+            const next = upcoming.current!();
+
+            if (next && bridge.isReady(next)) {
+                bridge.start(videoEl);
+            }
+
+            endedRef.current();
+        };
         const played = () => {
             if (videoEl.currentTime > 0 && lastAt.current.ready) {
                 lastAt.current.at = videoEl.currentTime;
@@ -367,7 +614,11 @@ function usePlayer(
             clearTimeout(saveTimer);
             videoEl.removeEventListener('ended', ended);
             videoEl.removeEventListener('timeupdate', played);
-            shakaRef.current = null;
+            shakaRef.current  = null;
+            bridgeRef.current = null;
+            document.removeEventListener('pointerdown', unlock, { capture: true });
+            document.removeEventListener('keydown', unlock, { capture: true });
+            bridge.destroy();
             dropAhead();
             void ui.destroy();
         };
@@ -390,6 +641,10 @@ function usePlayer(
         const carryOn    = switching ? { at: videoEl.currentTime || lastPlayed, playing: !videoEl.paused } : undefined;
         const soundOnly  = audioOnly || background.current;
         const early      = takeAhead(video.id);
+        const bridge     = bridgeRef.current!;
+        // The bridge is carrying this video's sound in: the player loads it muted, just ahead, then takes the sound.
+        const bridging   = !switching && bridge.playing && bridge.id === video.id;
+        const wasMuted   = videoEl.muted;
 
         loadedId.current    = video.id;
         loadedSound.current = soundOnly;
@@ -404,20 +659,41 @@ function usePlayer(
 
         let cancelled = false;
 
+        if (!bridging && bridge.id !== '' && bridge.id !== upcoming.current!()) {
+            void bridge.drop(); // readied for a video that no longer comes next
+        }
+
+        if (bridging) {
+            videoEl.muted = true;
+        }
+
+        // A bridge left playing (the load failed, or the page moved on) stops, and the sound is as it was.
+        const unbridge = () => {
+            if (bridging && bridge.id === video.id) {
+                videoEl.muted = wasMuted;
+                void bridge.drop();
+            }
+        };
+
+        cleanups.push(unbridge);
+
         (async () => {
             await s.ready;
 
             if (!video.playable) {
+                unbridge();
                 await player.unload().catch(() => {});
 
                 return;
             }
 
-            // Where to start: the link's ?t=, else where this account stopped last time. It's given to
-            // load() itself: shaka sets its own start position, overriding a seek made just after.
-            // Live: HLS through μTube, starting at the live edge (rewind is up to an hour).
-            const live = !!video.live;
-            let at     = live ? undefined : carryOn ? carryOn.at : start;
+            // Where to start: just ahead of the bridge carrying its sound in, else the link's ?t=, else where this
+            // account stopped last time. It's given to load() itself: shaka sets its own start position, overriding a
+            // seek made just after. Live: HLS through μTube, starting at the live edge (rewind is up to an hour).
+            const live    = !!video.live;
+            const lead    = HAND_BACK_LEAD * (bridge.el.playbackRate || 1);
+            const bridged = bridging ? bridge.el.currentTime + lead : undefined;
+            let at        = live ? undefined : (bridged ?? (carryOn ? carryOn.at : start));
 
             if (!live && at === undefined && isUser.value && setting('privacy.resume')) {
                 const position = early
@@ -460,6 +736,7 @@ function usePlayer(
                 });
             } catch (e: any) {
                 if (!cancelled) {
+                    unbridge();
                     setError(t('watch.playbackFailed', { error: String(e?.data?.[1] ?? e?.message ?? e?.code ?? e) }));
                 }
 
@@ -478,6 +755,7 @@ function usePlayer(
             cleanups.push(mediaSession(videoEl, video, soundOnly));
 
             if (live) {
+                unbridge();
                 applyQuality(player);
 
                 if (isUser.value && setting('privacy.history')) {
@@ -532,21 +810,50 @@ function usePlayer(
                 cleanups.push(reportProgress(videoEl, video, playingIn));
             }
 
-            // Near the end, ready the video that follows straight on (if one does).
+            // Near the end, ready the video that follows straight on (if one does), and in the last second, time the
+            // bridge to start just as this one ends (timeupdate comes only every quarter of a second or so).
+            let bridgeTimer: ReturnType<typeof setTimeout> | undefined;
+
             const nearEnd = () => {
                 const left = (videoEl.duration || 0) - videoEl.currentTime;
                 const next = left > 0 && left < AHEAD_SECS ? upcoming.current!() : undefined;
 
-                if (next) {
-                    readyNext(next, player, audioOnly || background.current);
+                clearTimeout(bridgeTimer);
+
+                if (!next) {
+                    return;
+                }
+
+                readyNext(next, player, audioOnly || background.current, bridge);
+
+                if (left < 1 && !videoEl.paused && bridge.isReady(next)) {
+                    const wait = Math.max(0, (left - BRIDGE_EARLY) / (videoEl.playbackRate || 1));
+
+                    bridgeTimer = setTimeout(() => {
+                        if (!videoEl.paused && !videoEl.seeking && upcoming.current!() === next) {
+                            bridge.start(videoEl);
+                        }
+                    }, wait * 1000);
                 }
             };
+            const stopTimer = () => clearTimeout(bridgeTimer);
 
             videoEl.addEventListener('timeupdate', nearEnd);
-            cleanups.push(() => videoEl.removeEventListener('timeupdate', nearEnd));
+            videoEl.addEventListener('pause', stopTimer);
+            videoEl.addEventListener('seeking', stopTimer);
+            cleanups.push(() => {
+                stopTimer();
+                videoEl.removeEventListener('timeupdate', nearEnd);
+                videoEl.removeEventListener('pause', stopTimer);
+                videoEl.removeEventListener('seeking', stopTimer);
+            });
 
             if (autoStart || setting('playback.autoplay')) {
                 await videoEl.play().catch(() => {});
+            }
+
+            if (bridging && !cancelled) {
+                await bridge.handBack(videoEl, wasMuted, () => cancelled);
             }
         })();
 
@@ -1462,6 +1769,13 @@ interface UpNext {
     href:       string;
     title:      string;
     thumbnail?: string;
+    channel?:   string;
+
+    /** Seconds, when known. */
+    duration?: number;
+
+    /** The next in the playlist being played (which follows straight on, with no countdown). */
+    inList?: boolean;
 }
 
 const COUNTDOWN = 5;
@@ -1532,6 +1846,9 @@ function WatchView(props: WatchViewProps): JSX.Element {
                 href:      watchHref(playlist.next.id, pl),
                 title:     playlist.next.title,
                 thumbnail: playlist.next.thumbnail,
+                channel:   playlist.next.channel?.name,
+                duration:  playlist.next.duration,
+                inList:    true,
             };
         }
     } else if (mode === 'always' && relatedNext) {
@@ -1540,6 +1857,8 @@ function WatchView(props: WatchViewProps): JSX.Element {
             href:      watchHref(relatedNext.id),
             title:     relatedNext.title,
             thumbnail: relatedNext.thumbnail,
+            channel:   relatedNext.channel?.name,
+            duration:  relatedNext.duration,
         };
     }
 
@@ -1548,9 +1867,10 @@ function WatchView(props: WatchViewProps): JSX.Element {
     nextRef.current = next;
 
     const [audioOnly, setAudioOnly] = useState(() => soundOnce.on || !!setting('playback.audioOnly'));
-    // At the end: the same video again (repeat one, or a playlist of one on repeat), or on to the next. The small
-    // player moves on at once: its corner has no room for the countdown. So does a hidden page: no one sees it, and
-    // the browser slows its timer down.
+    // At the end: the same video again (repeat one, or a playlist of one on repeat), or on to the next. A playlist
+    // runs straight on, as on YouTube (the bridge carries the sound across). A related video comes after a countdown,
+    // except in the small player, whose corner has no room for it, and on a hidden page: no one sees it, and the
+    // browser slows its timer down.
     const ended = () => {
         const n = nextRef.current;
 
@@ -1558,18 +1878,18 @@ function WatchView(props: WatchViewProps): JSX.Element {
             el.current!.currentTime = 0;
             void el.current!.play().catch(() => {});
         } else if (n) {
-            if (mini || document.hidden) {
+            if (n.inList || mini || document.hidden) {
                 go(n.href);
             } else {
                 setUpNext(n);
             }
         }
     };
-    // The video that follows straight on at the end, readied near it: in the small player or with the app hidden.
+    // The video that follows straight on at the end (as `ended` decides), readied near it.
     const followsOn = () => {
         const n = nextRef.current;
 
-        return n && (mini || document.hidden) && playingIn.current?.repeat !== 'one' && n.id !== video.id
+        return n && (n.inList || mini || document.hidden) && playingIn.current?.repeat !== 'one' && n.id !== video.id
             ? n.id
             : undefined;
     };
@@ -1685,14 +2005,10 @@ function WatchView(props: WatchViewProps): JSX.Element {
             v.removeEventListener('resize', measure);
         };
     }, []);
-    // In a playlist, skip past videos that can't be played (after the same countdown).
+    // In a playlist, skip past videos that can't be played.
     useEffect(() => {
         if (!video.playable && list && next && !loadingNext) {
-            if (document.hidden) {
-                go(next.href);
-            } else {
-                setUpNext(next);
-            }
+            go(next.href);
         }
     }, [video.id, !!next, loadingNext]);
     useEffect(() => {
@@ -1989,7 +2305,9 @@ interface CountdownProps {
 }
 
 /**
- * "Up next" over the end of the video: counts down, then moves on.
+ * "Up next" over the end of the video, as YouTube shows it: counts down, then moves on. A large player shows the next
+ * video's thumbnail and details with Cancel and Play now; a small one (a phone's) shows its title over a round play
+ * button whose ring fills as the count runs, with Cancel below.
  *
  * @param {CountdownProps} props What's next, and what to do when the count ends or is cancelled
  *
@@ -2009,16 +2327,41 @@ function Countdown({ next, onGo, onCancel }: CountdownProps): JSX.Element {
 
         return () => clearTimeout(timer);
     }, [left]);
+    // Leaving the app moves on at once: a phone stops a hidden app that plays nothing, so it would never get there.
+    useEffect(() => {
+        const onHide = () => document.hidden && onGo();
+
+        document.addEventListener('visibilitychange', onHide);
+
+        return () => document.removeEventListener('visibilitychange', onHide);
+    }, []);
 
     return (
         <div class="up-next" role="dialog" aria-label={t('watch.upNext')}>
-            <div class="up-next-card">
-                <div class="muted small">{t('watch.upNextIn', { n: left })}</div>
-                {next.thumbnail && <img src={next.thumbnail} alt="" />}
-                <strong>{next.title}</strong>
+            <div class="up-next-card" style={{ '--countdown': `${COUNTDOWN}s` }}>
+                <div class="up-next-head">{t('watch.upNextIn', { n: left })}</div>
+                <div class="up-next-video">
+                    {next.thumbnail && (
+                        <div class="up-next-thumb">
+                            <img src={next.thumbnail} alt="" />
+                            {!!next.duration && <span class="badge">{fmtTime(next.duration)}</span>}
+                        </div>
+                    )}
+                    <div class="up-next-text">
+                        <strong>{next.title}</strong>
+                        {next.channel && <span>{next.channel}</span>}
+                    </div>
+                </div>
+                <button class="up-next-ring" onClick={onGo} aria-label={t('watch.playNow')}>
+                    <svg viewBox="0 0 64 64" aria-hidden="true">
+                        <circle class="up-next-track" cx="32" cy="32" r="29" />
+                        <circle class="up-next-fill" cx="32" cy="32" r="29" />
+                        <path d="M26 21v22l17-11z" />
+                    </svg>
+                </button>
                 <div class="up-next-buttons">
                     <button onClick={onCancel}>{t('watch.cancel')}</button>
-                    <button class="primary" onClick={onGo}>
+                    <button class="up-next-play" onClick={onGo}>
                         {t('watch.playNow')}
                     </button>
                 </div>

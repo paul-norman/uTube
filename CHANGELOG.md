@@ -3,6 +3,21 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.8.3] - 2026-12-17
+
+### Changed
+
+- Playlists run straight on from one video to the next with no gap, so an album's songs run into one another. A
+  second, unseen player starts the next video's sound the instant the one before ends, while the page moves on; the
+  main player then takes the sound back in step. As on YouTube, a playlist no longer counts down before its next
+  video; the countdown is kept for related videos ("Play the next video automatically: Always"). Something is now
+  always playing between videos, which should also help a playlist carry on with the app minimised on a phone.
+- "Up next" at the end of a video now looks like YouTube's. A large player shows the next video's thumbnail (with its
+  length), title and channel, with Cancel and Play now. A small one, as on a phone, shows the title over a round play
+  button whose ring fills as the countdown runs, with Cancel below. Before, a phone's player was too short for the
+  whole card, so Cancel was cut off and the countdown couldn't be stopped. Leaving the app during the countdown now
+  moves on at once.
+
 ## [1.8.2] - 2026-12-16
 
 1.8.1 was never published: Docker Hub refused GitHub's servers while it was being built. Its fix is here.
