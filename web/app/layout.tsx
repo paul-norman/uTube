@@ -62,6 +62,13 @@ const Icon = {
                 V8h-2zm0 6.4a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z`}
         />
     ),
+    // Saving to a playlist: a bookmark, as on YouTube.
+    bookmark: (
+        <path
+            fill-rule="evenodd"
+            d="M7 2.5h10a2 2 0 0 1 2 2V21.5l-7-4.2-7 4.2V4.5a2 2 0 0 1 2-2zm0 2V18l5-3 5 3V4.5z"
+        />
+    ),
     // Share: a curved arrow, as on YouTube.
     share: (
         <path

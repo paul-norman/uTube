@@ -50,6 +50,7 @@
     "card.live":       "直播",
     "card.liveStream": "直播",
     "card.playlist":   "播放清單",
+    "card.share":      "分享",
     "card.short":      "Short",
     "card.views":      "觀看次數：{views} 次",
     "card.watched":    "已觀看",
@@ -162,7 +163,9 @@
     "library.saveDialog":          "儲存至播放清單",
     "library.saveTo":              "儲存至…",
     "library.saveToDevice":        "儲存到裝置",
+    "library.saveToWatchLater":    "儲存至「稍後觀看」",
     "library.savedForLater":       "已儲存，稍後觀看",
+    "library.savedToWatchLater":   "✓ 已儲存至「稍後觀看」",
     "library.updated":             "更新於 {when}",
     "library.videoCount":          "{n} 部影片",
 

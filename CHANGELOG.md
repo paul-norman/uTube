@@ -3,6 +3,20 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [Unreleased]
+
+### Added
+
+- A three-dot menu on every video in a list (search results, home, subscriptions, channels, history, YouTube
+  playlists and related videos), as on YouTube: Save to Watch later, Save to playlist, Save to device and Share,
+  without opening the video first. It only shows what you can use: guests don't see the playlists, for example.
+  (#1)
+
+### Changed
+
+- The Save button below a video is a bookmark, as on YouTube. The floppy disk looked like a download; it's now kept
+  for "Save to device".
+
 ## [1.8.4] - 2026-12-18
 
 ### Fixed

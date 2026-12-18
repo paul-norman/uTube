@@ -5,6 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type State
 
 import { api, ApiError, type Item, type Page } from './api.ts';
 
+import { CardMenu }        from './card-menu.tsx';
 import { fmtAgo, t }       from './i18n.ts';
 import { isUser, setting } from './state.ts';
 
@@ -300,6 +301,9 @@ export interface CardProps {
 
     /** How much of the video has been watched, if not in the item itself. */
     mark?: WatchedMark;
+
+    /** Whether a video has the three-dot menu (it does unless this is false). */
+    menu?: boolean;
 }
 
 /**
@@ -309,7 +313,7 @@ export interface CardProps {
  *
  * @return {JSX.Element}
  */
-export function Card({ it, layout = 'grid', extra, list, mark }: CardProps): JSX.Element {
+export function Card({ it, layout = 'grid', extra, list, mark, menu = true }: CardProps): JSX.Element {
     const channel = it.type !== 'channel' ? it.channel : undefined;
     const meta    = metaOf(it);
 
@@ -340,6 +344,7 @@ export function Card({ it, layout = 'grid', extra, list, mark }: CardProps): JSX
                     {meta.length > 0 && <div class="card-meta">{meta.join(' • ')}</div>}
                     {extra}
                 </div>
+                {menu && it.type === 'video' && <CardMenu video={it} />}
             </div>
         </div>
     );
@@ -364,6 +369,9 @@ export interface ItemListProps {
 
     /** The playlist the videos are being played from, kept in their links. */
     list?: string;
+
+    /** Whether videos have the three-dot menu (they do unless this is false). */
+    menu?: boolean;
 }
 
 /**
@@ -380,6 +388,7 @@ export function ItemList({
     empty = t('common.nothingHere'),
     extra,
     list,
+    menu,
 }: ItemListProps): JSX.Element {
     const [pages, setPages]     = useState<Page[]>([first]);
     const [loading, setLoading] = useState(false);
@@ -422,6 +431,7 @@ export function ItemList({
                         extra={extra?.(it)}
                         list={list}
                         mark={marks[it.id]}
+                        menu={menu}
                     />
                 ))}
             </div>

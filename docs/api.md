@@ -157,7 +157,7 @@ returns (titles of imported videos fill in over a few minutes).
 | GET | `/api/v1/me/playlists/:id?next=` | the playlist and its videos (100 a page) |
 | PATCH | `/api/v1/me/playlists/:id` | `{name}` rename (not Watch later) |
 | DELETE | `/api/v1/me/playlists/:id` | delete (not the videos, just the list) |
-| PUT | `/api/v1/me/playlists/:id/items/:videoId` | save a video (body: what the page knows about it) |
+| PUT | `/api/v1/me/playlists/:id/items/:videoId` | save a video (body: what the page knows about it; a missing length or channel is looked up afterwards) |
 | PATCH | `/api/v1/me/playlists/:id/items/:videoId` | `{before: videoId}` move before another, `{}` to the end |
 | DELETE | `/api/v1/me/playlists/:id/items/:videoId` | remove |
 

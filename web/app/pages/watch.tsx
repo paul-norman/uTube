@@ -26,12 +26,14 @@ import { isUser, playerOpen, rememberSetting, setting } from '../state.ts';
 import { Avatar, Card, ErrorBox, RichText, SB_COLOURS, Spinner, usePopover, useWatched } from '../ui.tsx';
 
 import {
+    copyText,
     fmtCount,
     fmtTime,
     newShuffleSeed,
     parseStartTime,
     playlistFromQuery,
     playOrder,
+    shareLink,
     useAsync,
     watchHref,
     type PlaylistPlay,
@@ -3050,23 +3052,7 @@ function Cover({ src }: { src: string }): JSX.Element {
 function ShareButton({ id }: { id: string }): JSX.Element {
     const [done, setDone] = useState(false);
     const copy = async () => {
-        const link = `https://youtu.be/${id}`;
-
-        try {
-            await navigator.clipboard.writeText(link); // needs https or localhost
-        } catch {
-            // Plain http on the LAN: the older way still works.
-            const area = document.createElement('textarea');
-
-            area.value = link;
-            area.style.position = 'fixed';
-            area.style.opacity = '0';
-            document.body.append(area);
-            area.select();
-            document.execCommand('copy');
-            area.remove();
-        }
-
+        await copyText(shareLink(id));
         setDone(true);
         setTimeout(() => setDone(false), 2000);
     };

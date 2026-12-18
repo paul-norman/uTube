@@ -497,6 +497,24 @@ export class LibraryStore {
     }
 
     /**
+     * Adds what was missing (length, channel) to a saved video, everywhere it's saved; what's there already stays.
+     *
+     * @param {string}                      videoId The video's ID
+     * @param {Omit<SavedVideo, 'videoId'>} v       Its details
+     *
+     * @return {void}
+     */
+    complete(videoId: string, v: Omit<SavedVideo, 'videoId'>): void {
+        this.db.run(
+            `UPDATE playlist_items SET duration = coalesce(duration, ?),
+                    channel_id   = CASE channel_id   WHEN '' THEN ? ELSE channel_id   END,
+                    channel_name = CASE channel_name WHEN '' THEN ? ELSE channel_name END
+                WHERE video_id = ?`,
+            [v.duration ?? null, clip(v.channelId, 40), clip(v.channelName, 150), videoId],
+        );
+    }
+
+    /**
      * Marks a playlist as changed now (lists are ordered by it).
      *
      * @param {number} id The playlist's ID

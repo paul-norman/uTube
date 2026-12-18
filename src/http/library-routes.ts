@@ -1,6 +1,8 @@
 // /api/v1/me/playlists: each account's saved videos (Watch later and its own playlists).
-import { Hono }              from 'hono';
-import type { AccountStore } from '../accounts/store.ts';
+import { Hono }                from 'hono';
+import type { AccountStore }   from '../accounts/store.ts';
+import type { ContentService } from '../youtube/content.ts';
+import { logger }              from '../log.ts';
 
 import { LibraryStore, parseTakeoutPlaylist, WATCH_LATER, type PlaylistItem } from '../library/library.ts';
 
@@ -10,16 +12,22 @@ import { requireUser, type AppContext, type AppEnv } from './auth.ts';
 import { projectItems, viewerSettings }              from './content-routes.ts';
 
 const VIDEO_ID = /^[\w-]{11}$/;
+const log      = logger('library');
 
 /**
  * The /api/v1 routes for the viewer's own playlists.
  *
- * @param {AccountStore} store   The account store
- * @param {LibraryStore} library The playlists
+ * @param {AccountStore}   store   The account store
+ * @param {LibraryStore}   library The playlists
+ * @param {ContentService} content What YouTube has
  *
  * @return {Hono<AppEnv>}
  */
-export function createLibraryRoutes(store: AccountStore, library: LibraryStore): Hono<AppEnv> {
+export function createLibraryRoutes(
+    store: AccountStore,
+    library: LibraryStore,
+    content: ContentService,
+): Hono<AppEnv> {
     const api = new Hono<AppEnv>();
 
     const ctx = (c: AppContext) => {
@@ -58,6 +66,35 @@ export function createLibraryRoutes(store: AccountStore, library: LibraryStore):
     };
     const body = async (c: AppContext) => (await c.req.json().catch(() => ({}))) as Record<string, any>;
 
+    /**
+     * Saves a video with what the page knows about it. A list leaves out what the viewer has hidden (the length, the
+     * channel's name): that's looked up afterwards, without holding up the answer.
+     */
+    const save = (userId: number, id: number, videoId: string, b: Record<string, any>) => {
+        library.add(userId, id, {
+            videoId,
+            title:       b.title,
+            channelId:   b.channelId,
+            channelName: b.channelName,
+            duration:    Number(b.duration),
+        });
+
+        if (b.duration && b.channelName) {
+            return;
+        }
+
+        void content
+            .video(videoId, { filter: 'off', locale: { hl: 'en', gl: 'US' } }, {})
+            .then((v) =>
+                library.complete(videoId, {
+                    channelId:   v.channel?.id,
+                    channelName: v.channel?.name,
+                    duration:    v.duration,
+                }),
+            )
+            .catch((error) => log.debug('saved without its length or channel', { videoId, error }));
+    };
+
     /** Saved items as the same video items search returns, filtered by the viewer's settings. */
     const asVideos = (items: PlaylistItem[], s: Record<string, unknown>) =>
         projectItems(
@@ -90,13 +127,7 @@ export function createLibraryRoutes(store: AccountStore, library: LibraryStore):
         const p          = library.create(userId, String(b.name ?? ''));
 
         if (typeof b.videoId === 'string') {
-            library.add(userId, p.id, {
-                videoId:     b.videoId,
-                title:       b.title,
-                channelId:   b.channelId,
-                channelName: b.channelName,
-                duration:    Number(b.duration),
-            });
+            save(userId, p.id, b.videoId, b);
         }
 
         return c.json(library.get(userId, p.id), 201);
@@ -168,18 +199,11 @@ export function createLibraryRoutes(store: AccountStore, library: LibraryStore):
         return c.body(null, 204);
     });
 
-    /** Save a video: the page sends what it knows about it, so nothing is fetched from YouTube. */
+    /** Save a video: the page sends what it knows about it, so little or nothing is fetched from YouTube. */
     api.put('/me/playlists/:id/items/:videoId', async (c) => {
         const { userId } = ctx(c);
-        const b          = await body(c);
 
-        library.add(userId, idParam(c), {
-            videoId:     videoParam(c),
-            title:       b.title,
-            channelId:   b.channelId,
-            channelName: b.channelName,
-            duration:    Number(b.duration),
-        });
+        save(userId, idParam(c), videoParam(c), await body(c));
 
         return c.body(null, 204);
     });

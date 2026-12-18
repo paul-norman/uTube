@@ -1021,3 +1021,41 @@ describe('signing a TV in', () => {
         expect(sixth.json.code).toBe('tvTooMany');
     });
 });
+
+describe('saved videos', () => {
+    test("a saved video missing its length or channel gets them looked up; a full one does not", async () => {
+        const asked: string[] = [];
+        const { adminClient } = setupApp(undefined, {
+            video: async (id: string) => {
+                asked.push(id);
+
+                return { id, title: 'x', duration: 235, channel: { id: 'UCwmZiChSryoWQCZMIQezgTg', name: 'BBC' } };
+            },
+        } as unknown as Partial<ContentService>);
+        const c     = await adminClient();
+        const items = '/api/v1/me/playlists/watch-later/items';
+
+        await c.call('PATCH', '/api/v1/me/settings', {
+            'show.library':     true,
+            'show.duration':    true,
+            'show.channelName': true,
+        });
+        expect((await c.call('PUT', `${items}/ebeNeQFUMa0`, { title: 'Octopus' })).status).toBe(204);
+        expect(
+            (
+                await c.call('PUT', `${items}/J6DHc9VoWig`, {
+                    title:       'Whole',
+                    channelId:   'UCaaaaaaaaaaaaaaaaaaaaaa',
+                    channelName: 'Someone',
+                    duration:    10,
+                })
+            ).status,
+        ).toBe(204);
+        await Bun.sleep(5);
+        expect(asked).toEqual(['ebeNeQFUMa0']);
+        expect((await c.call('GET', '/api/v1/me/playlists/watch-later')).json.items).toMatchObject([
+            { title: 'Octopus', duration: 235, channel: { name: 'BBC' } },
+            { title: 'Whole', duration: 10, channel: { name: 'Someone' } },
+        ]);
+    });
+});

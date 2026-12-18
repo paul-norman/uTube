@@ -654,6 +654,29 @@ main {
 .card.compact .card-meta {
     font-size: 12px;
 }
+/* A video's three-dot menu: at the far end of its details, level with the title. The button is bigger than its dots, so
+   it reaches out past the text's edges and the rows stay as tall as they were. */
+.card-text {
+    flex: 1;
+}
+.card.row .card-body,
+.card.compact .card-body {
+    flex:      1;
+    min-width: 0;
+}
+.card-menu {
+    position: relative;
+    flex:     none;
+    margin:   -8px -8px 0 -4px;
+}
+[dir='rtl'] .card-menu {
+    margin: -8px -4px 0 -8px;
+}
+.card.row .card-body,
+.card.compact .card-body,
+.card.grid .card-body {
+    gap: 8px;
+}
 /* Phones: rows (search results, history, playlists) stay side by side, with a small thumbnail and smaller text, so
    several fit on the screen at once. */
 @media (max-width: 650px) {
@@ -1863,12 +1886,20 @@ main:has(> .empty-home) {
 .save-row:hover {
     background: var(--hover);
 }
-.save-menu .save-device {
+.save-menu button.save-row {
     width:         100%;
     height:        auto;
     border-radius: 0;
     background:    none;
     font-weight:   500;
+}
+.save-menu button.save-row:hover {
+    background: var(--hover);
+    filter:     none;
+}
+.save-error {
+    margin:  0;
+    padding: 4px 16px;
 }
 .save-row input {
     width:        18px;

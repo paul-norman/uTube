@@ -1,7 +1,7 @@
-// Saved videos: the Save menu on the watch page (with "Save to device", the downloads, last), the Playlists page, and
-// your own playlists
-// (Watch later among them). Your playlists use the address /playlist?list=my-<id>, so playing
-// one works just like a YouTube playlist (Play all, the panel beside the player, autoplay).
+// Saved videos: the Save menu, below a video (with "Save to device", the downloads, last) and in its three-dot menu in
+// lists, the Playlists page, and your own playlists (Watch later among them). Your playlists use the address
+// /playlist?list=my-<id>, so playing one works just like a YouTube playlist (Play all, the panel beside the player,
+// autoplay).
 import type { ComponentChildren, JSX }                   from 'preact';
 import { useEffect, useState }                           from 'preact/hooks';
 import { useLocation }                                   from 'preact-iso';
@@ -62,6 +62,12 @@ export const playlistName = (p: Pick<MyPlaylist, 'name' | 'watchLater'>): string
  */
 const shown = (p: Pick<MyPlaylist, 'watchLater'>): boolean => !p.watchLater || setting('show.watchLater') !== false;
 
+/** What's needed to save a video: a watch page's details or a list's item will do. */
+export type Savable = Pick<VideoItem, 'id' | 'title' | 'duration'> & {
+    originalTitle?: string;
+    channel?:       { id: string; name?: string };
+};
+
 /** What the server stores about a saved video. */
 interface AboutVideo {
     title:        string;
@@ -73,11 +79,11 @@ interface AboutVideo {
 /**
  * What the server stores about a saved video: whatever this page already knows.
  *
- * @param {Video} v The video
+ * @param {Savable} v The video
  *
  * @return {AboutVideo}
  */
-const aboutVideo = (v: Video): AboutVideo => ({
+export const aboutVideo = (v: Savable): AboutVideo => ({
     title:       v.originalTitle ?? v.title,
     channelId:   v.channel?.id,
     channelName: v.channel?.name,
@@ -99,8 +105,9 @@ interface SaveButtonProps {
 }
 
 /**
- * The save button (a floppy disk) beside a video. Its menu has the viewer's playlists and, last, "Save to device",
- * which turns it into the download menu. With only one of the two, the button opens that one.
+ * The save button (a bookmark) beside a video. Its menu has the viewer's playlists and, last, "Save to device",
+ * which turns it into the download menu. With only one of the two, the button opens that one (a floppy disk when it's
+ * the downloads).
  *
  * @param {SaveButtonProps} props The video, and where it can be saved
  *
@@ -117,7 +124,7 @@ export function SaveButton({ video, playlists, download }: SaveButtonProps): JSX
     const toDevice = download && (
         <>
             <div class="menu-line" />
-            <button class="save-row save-device" onClick={() => setDevice(true)}>
+            <button class="save-row" onClick={() => setDevice(true)}>
                 {t('library.saveToDevice')}
             </button>
         </>
@@ -133,7 +140,7 @@ export function SaveButton({ video, playlists, download }: SaveButtonProps): JSX
                 title={title}
                 aria-label={title}
             >
-                <Svg d="download" />
+                <Svg d={playlists ? 'bookmark' : 'download'} />
             </button>
             {open &&
                 (device ? (
@@ -148,7 +155,7 @@ export function SaveButton({ video, playlists, download }: SaveButtonProps): JSX
 /** The video, and what goes below its playlists. */
 interface SaveMenuProps {
     /** The video. */
-    video: Video;
+    video: Savable;
 
     /** Shown at the bottom, whatever the state ("Save to device"). */
     children?: ComponentChildren;
@@ -161,7 +168,7 @@ interface SaveMenuProps {
  *
  * @return {JSX.Element}
  */
-function SaveMenu({ video, children }: SaveMenuProps): JSX.Element {
+export function SaveMenu({ video, children }: SaveMenuProps): JSX.Element {
     const { data, error, reload } = useAsync(
         () => Promise.all([api<MyPlaylist[]>('/me/playlists'), api<{ playlists: number[] }>(`/me/saved/${video.id}`)]),
         [video.id],
@@ -556,6 +563,7 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
                 more={(n) => `/me/playlists/${data.id}?next=${q(n)}`}
                 layout="compact"
                 list={list}
+                menu={false}
                 empty={
                     data.watchLater
                         ? t('library.emptyWatchLater')

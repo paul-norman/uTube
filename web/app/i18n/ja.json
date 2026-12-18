@@ -50,6 +50,7 @@
     "card.live":       "ライブ",
     "card.liveStream": "ライブ配信",
     "card.playlist":   "再生リスト",
+    "card.share":      "共有",
     "card.short":      "ショート",
     "card.views":      "視聴回数 {views} 回",
     "card.watched":    "視聴済み",
@@ -162,7 +163,9 @@
     "library.saveDialog":          "再生リストに保存",
     "library.saveTo":              "保存先…",
     "library.saveToDevice":        "デバイスに保存",
+    "library.saveToWatchLater":    "「後で見る」に保存",
     "library.savedForLater":       "後で見るために保存",
+    "library.savedToWatchLater":   "✓ 「後で見る」に保存しました",
     "library.updated":             "{when} に更新",
     "library.videoCount":          "動画 {n} 本",
 

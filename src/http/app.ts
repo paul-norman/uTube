@@ -159,7 +159,7 @@ export function createApp({
         app.route('/api/v1', createDesktopRoutes(desktop));
     }
 
-    app.route('/api/v1', createLibraryRoutes(store, library));
+    app.route('/api/v1', createLibraryRoutes(store, library, content));
     app.route('/', createTvRoutes(store, tvLinks));
     app.route('/api/v1', createContentRoutes(store, content, images, community));
     app.route('/api/v1', createSubscriptionRoutes(store, subs, content, community));

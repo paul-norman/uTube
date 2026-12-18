@@ -116,6 +116,39 @@ export function fromYouTubeUrl(input: string): string | null {
 }
 
 /**
+ * The link to share for a video: YouTube's short one, which anyone can open.
+ *
+ * @param {string} id The video's ID
+ *
+ * @return {string}
+ */
+export const shareLink = (id: string): string => `https://youtu.be/${id}`;
+
+/**
+ * Copies text to the clipboard.
+ *
+ * @param {string} text The text
+ *
+ * @return {Promise<void>}
+ */
+export async function copyText(text: string): Promise<void> {
+    try {
+        await navigator.clipboard.writeText(text); // needs https or localhost
+    } catch {
+        // Plain http on the LAN: the older way still works.
+        const area = document.createElement('textarea');
+
+        area.value = text;
+        area.style.position = 'fixed';
+        area.style.opacity = '0';
+        document.body.append(area);
+        area.select();
+        document.execCommand('copy');
+        area.remove();
+    }
+}
+
+/**
  * "1h2m3s", "90" or "1:30" → seconds.
  *
  * @param {string | undefined} t The `t` parameter (e.g. 90, 90s or 1m30s)

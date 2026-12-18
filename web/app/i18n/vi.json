@@ -50,6 +50,7 @@
     "card.live":       "TRỰC TIẾP",
     "card.liveStream": "Video phát trực tiếp",
     "card.playlist":   "Danh sách phát",
+    "card.share":      "Chia sẻ",
     "card.short":      "Short",
     "card.views":      "{views} lượt xem",
     "card.watched":    "Đã xem",
@@ -162,7 +163,9 @@
     "library.saveDialog":          "Lưu vào danh sách phát",
     "library.saveTo":              "Lưu vào…",
     "library.saveToDevice":        "Lưu vào thiết bị",
+    "library.saveToWatchLater":    "Lưu vào Xem sau",
     "library.savedForLater":       "Đã lưu để xem sau",
+    "library.savedToWatchLater":   "✓ Đã lưu vào Xem sau",
     "library.updated":             "Cập nhật {when}",
     "library.videoCount":          "{n} video",
 

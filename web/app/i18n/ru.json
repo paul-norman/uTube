@@ -50,6 +50,7 @@
     "card.live":       "В ЭФИРЕ",
     "card.liveStream": "Трансляция",
     "card.playlist":   "Плейлист",
+    "card.share":      "Поделиться",
     "card.short":      "Short",
     "card.views":      "{views} просмотров",
     "card.watched":    "Просмотрено",
@@ -162,7 +163,9 @@
     "library.saveDialog":          "Сохранить в плейлист",
     "library.saveTo":              "Сохранить в…",
     "library.saveToDevice":        "Сохранить на устройство",
+    "library.saveToWatchLater":    "Сохранить в «Смотреть позже»",
     "library.savedForLater":       "Сохранено на потом",
+    "library.savedToWatchLater":   "✓ Сохранено в «Смотреть позже»",
     "library.updated":             "Обновлён {when}",
     "library.videoCount":          { "one": "{n} видео", "few": "{n} видео", "many": "{n} видео", "other": "{n} видео" },
 

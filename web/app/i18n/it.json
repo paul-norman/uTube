@@ -50,6 +50,7 @@
     "card.live":       "LIVE",
     "card.liveStream": "Live streaming",
     "card.playlist":   "Playlist",
+    "card.share":      "Condividi",
     "card.short":      "Short",
     "card.views":      "{views} visualizzazioni",
     "card.watched":    "Già visto",
@@ -162,7 +163,9 @@
     "library.saveDialog":          "Salva in una playlist",
     "library.saveTo":              "Salva in…",
     "library.saveToDevice":        "Salva sul dispositivo",
+    "library.saveToWatchLater":    "Salva in Guarda più tardi",
     "library.savedForLater":       "Salvati per dopo",
+    "library.savedToWatchLater":   "✓ Salvato in Guarda più tardi",
     "library.updated":             "Aggiornata {when}",
     "library.videoCount":          { "one": "{n} video", "many": "{n} di video", "other": "{n} video" },
 

@@ -50,6 +50,7 @@
     "card.live":       "실시간",
     "card.liveStream": "실시간 스트리밍",
     "card.playlist":   "재생목록",
+    "card.share":      "공유",
     "card.short":      "Shorts",
     "card.views":      "조회수 {views}회",
     "card.watched":    "시청함",
@@ -162,7 +163,9 @@
     "library.saveDialog":          "재생목록에 저장",
     "library.saveTo":              "저장할 위치…",
     "library.saveToDevice":        "기기에 저장",
+    "library.saveToWatchLater":    "나중에 볼 동영상에 저장",
     "library.savedForLater":       "나중에 보려고 저장함",
+    "library.savedToWatchLater":   "✓ 나중에 볼 동영상에 저장됨",
     "library.updated":             "{when}에 업데이트됨",
     "library.videoCount":          "동영상 {n}개",
 
