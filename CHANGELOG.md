@@ -3,6 +3,23 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.8.4] - 2026-12-18
+
+### Fixed
+
+- With the app minimised on a phone, the next video in a playlist played for a few seconds, then stopped. Android's
+  browser pauses anything muted in a hidden app, and the main player was muted while it took the sound back from the
+  second, unseen one. Now the sound isn't handed back while the app is hidden: the unseen player plays the whole
+  video, another carries in the one after, and the main player takes over once the app is back on screen.
+- A phone call during playback could end in an error. A lost connection is now waited out: what's loaded plays on,
+  and playback picks up by itself once the server answers again, without an error while the app is hidden.
+
+### Changed
+
+- The home page's logo and hint are centred vertically too.
+- The app's icon has rounded corners on the loading screen. An app already installed may take a few days to pick it
+  up; installing it again shows it at once.
+
 ## [1.8.3] - 2026-12-17
 
 ### Changed

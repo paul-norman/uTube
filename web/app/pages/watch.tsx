@@ -52,6 +52,9 @@ interface Player {
     el:     RefObject<HTMLVideoElement | null>;
     error?: string;
     seek:   Seek;
+
+    /** Plays the same video again from its start, in whichever player has the sound. */
+    replay: () => void;
 }
 
 // ---- player -----------------------------------------------------------------------------------
@@ -74,6 +77,22 @@ const MOBILE =
  * app has been left and is back on screen, when the picture returns. `left` is set once the app has been left.
  */
 const soundOnce = { on: false, left: false };
+
+/**
+ * Whether the app is hidden on a phone or tablet, with no picture-in-picture showing: only sound can play.
+ *
+ * @param {HTMLVideoElement} videoEl The video element
+ *
+ * @return {boolean}
+ */
+function soundAlone(videoEl: HTMLVideoElement): boolean {
+    return (
+        MOBILE &&
+        document.visibilityState === 'hidden' &&
+        !document.pictureInPictureElement &&
+        (videoEl as { webkitPresentationMode?: string }).webkitPresentationMode !== 'picture-in-picture'
+    );
+}
 
 /**
  * Whether the app is playing on in the background on a phone or tablet. There, the browser pauses a video with a
@@ -104,11 +123,8 @@ function useBackgroundSound(el: RefObject<HTMLVideoElement | null>, pictureBack:
             return;
         }
 
-        const inPip  = () =>
-            !!document.pictureInPictureElement ||
-            (videoEl as { webkitPresentationMode?: string }).webkitPresentationMode === 'picture-in-picture';
         const onPlay = () => {
-            if (document.visibilityState === 'hidden' && !inPip()) {
+            if (soundAlone(videoEl)) {
                 on.current = true;
             }
         };
@@ -137,6 +153,10 @@ const BRIDGE_EARLY = 0.02;
 /** How far ahead of the bridge the player loads the video it carries in (seconds): time enough to load it. */
 const HAND_BACK_LEAD = 0.75;
 
+/** How much sound a bridge loads ahead (seconds): enough to start with, or most songs whole in the background. */
+const BRIDGE_AHEAD      = 10;
+const BRIDGE_AHEAD_AWAY = 180;
+
 /**
  * A second, unseen player that carries the sound across from one video to the next, so that a playlist runs straight
  * on with no gap (an album's songs run into one another). Near the end of a video, the next one's sound is loaded into
@@ -144,7 +164,9 @@ const HAND_BACK_LEAD = 0.75;
  * Once that plays, it's put in step with the bridge and takes the sound back, and the bridge stops.
  *
  * It also means something is always playing: a phone stops a hidden app's network (and its page) once it plays
- * nothing, just when it would load the next video.
+ * nothing, just when it would load the next video. For the same reason the sound isn't handed back while the app is
+ * hidden (Android's browser pauses anything muted there, as the main player is meanwhile): the bridge plays the whole
+ * video, and a second bridge carries in the one after. The main player takes over once the app is back on screen.
  */
 class Bridge {
     /** The element it plays in: sound only, never shown, and not in the page. */
@@ -154,11 +176,17 @@ class Bridge {
     id      = '';
     playing = false;
 
-    private readonly player = new shaka.Player();
+    /** The player that loads it. */
+    readonly player = new shaka.Player();
+
+    /** Called if the browser refuses to let it play. */
+    onRefused: () => void = () => {};
+
     private readonly attached: Promise<void>;
-    private loaded          = false;
-    private unlocked        = false;
-    private generation      = 0;
+    private loaded     = false;
+    private unlocked   = false;
+    private failedAt   = 0;
+    private generation = 0;
 
     /**
      * A bridge with nothing loaded.
@@ -166,9 +194,9 @@ class Bridge {
     constructor() {
         this.player.configure({
             streaming: {
-                bufferingGoal:   10,
+                bufferingGoal:   BRIDGE_AHEAD,
                 rebufferingGoal: 1,
-                bufferBehind:    5,
+                bufferBehind:    30,
                 retryParameters: { maxAttempts: 3, baseDelay: 500, backoffFactor: 2, timeout: 30_000 },
             },
         });
@@ -190,7 +218,19 @@ class Bridge {
     }
 
     /**
-     * Loads a video's sound, paused at a position, ready to start. Anything loaded before is dropped.
+     * Sets how much it loads ahead: more in the background, so that it plays on through a patchy connection.
+     *
+     * @param {boolean} away Whether the app is in the background
+     *
+     * @return {void}
+     */
+    loadAhead(away: boolean): void {
+        this.player.configure('streaming.bufferingGoal', away ? BRIDGE_AHEAD_AWAY : BRIDGE_AHEAD);
+    }
+
+    /**
+     * Loads a video's sound, paused at a position, ready to start. Anything loaded before is dropped. After a failure
+     * it can be called again, which does nothing for the first few seconds.
      *
      * @param {string} id The video's ID
      * @param {number} at Where to start (seconds)
@@ -198,19 +238,25 @@ class Bridge {
      * @return {Promise<void>}
      */
     async ready(id: string, at: number): Promise<void> {
-        if (this.id === id) {
+        if (this.id === id || Date.now() - this.failedAt < 3000) {
             return;
         }
 
-        await this.drop();
-
-        const mine = ++this.generation;
+        const dropped = this.drop();
+        const mine    = ++this.generation;
 
         this.id       = id;
         this.unlocked = true; // never load() the element once shaka uses it
+        this.loadAhead(document.hidden);
 
         try {
+            await dropped;
             await this.attached;
+
+            if (mine !== this.generation) {
+                return;
+            }
+
             await this.player.load(manifestSrc(id, true), at || null);
 
             if (mine === this.generation) {
@@ -219,7 +265,8 @@ class Bridge {
             }
         } catch {
             if (mine === this.generation) {
-                this.id = '';
+                this.id       = '';
+                this.failedAt = Date.now();
             }
         }
     }
@@ -253,9 +300,11 @@ class Bridge {
         this.el.volume       = from.volume;
         this.el.muted        = from.muted;
         this.el.playbackRate = from.playbackRate || 1;
-        void this.el.play().catch(() => {
-            if (mine === this.generation) {
+        void this.el.play().catch((e) => {
+            // Paused before it got going (by the viewer, or a phone call) is an AbortError: it can still carry on.
+            if (mine === this.generation && e?.name !== 'AbortError') {
                 void this.drop();
+                this.onRefused();
             }
         });
     }
@@ -268,11 +317,11 @@ class Bridge {
      * @param {boolean}          muted     Whether it should stay muted afterwards (the viewer had it muted)
      * @param {() => boolean}    cancelled Whether the page has moved on meanwhile
      *
-     * @return {Promise<void>}
+     * @return {Promise<boolean>} False if the app was left meanwhile, so the bridge plays on and must be kept
      */
-    async handBack(to: HTMLVideoElement, muted: boolean, cancelled: () => boolean): Promise<void> {
+    async handBack(to: HTMLVideoElement, muted: boolean, cancelled: () => boolean): Promise<boolean> {
         const mine = this.generation;
-        const live = () => !cancelled() && mine === this.generation && this.playing;
+        const live = () => !cancelled() && mine === this.generation && this.playing && !soundAlone(to);
 
         if (await until(() => !live() || (!to.paused && to.readyState >= 3), 8000)) {
             for (let i = 0; i < 2 && live(); i++) {
@@ -288,11 +337,21 @@ class Bridge {
             }
         }
 
+        if (cancelled()) {
+            return true; // what follows has taken both players over
+        }
+
+        if (mine === this.generation && this.playing && soundAlone(to)) {
+            return false;
+        }
+
         to.muted = muted;
 
         if (mine === this.generation) {
             await this.drop();
         }
+
+        return true;
     }
 
     /**
@@ -370,6 +429,9 @@ interface Ahead {
     /** Where this account left it, if anywhere. */
     position: Promise<number | undefined>;
 
+    /** Where its sound starts (seconds), once known. */
+    soundAt?: number;
+
     /** The manifest preloaded, and shaka's preload of it (null if it failed). */
     src?:       string;
     preloaded?: Promise<shaka.media.PreloadManager | null>;
@@ -396,17 +458,21 @@ function manifestSrc(id: string, soundOnly: boolean): string {
 /**
  * Readies the next video (once): fetches its details and where this account left it, then has shaka preload the
  * start of its stream, and loads its sound into the bridge, ready to start where the one before ends. Anything readied
- * for another video is dropped.
+ * for another video is dropped; what failed is tried again when this is next called.
  *
- * @param {string}       id        The next video's ID
- * @param {shaka.Player} player    The player it will play in
- * @param {boolean}      soundOnly Whether it will load as sound only
- * @param {Bridge}       bridge    The player that carries its sound in at the end of the one before
+ * @param {string}              id        The next video's ID
+ * @param {shaka.Player | null} player    The player it will play in, or null if the bridge will play all of it
+ * @param {boolean}             soundOnly Whether it will load as sound only
+ * @param {Bridge}              bridge    The player that carries its sound in at the end of the one before
  *
  * @return {void}
  */
-function readyNext(id: string, player: shaka.Player, soundOnly: boolean, bridge: Bridge): void {
+function readyNext(id: string, player: shaka.Player | null, soundOnly: boolean, bridge: Bridge): void {
     if (ahead?.id === id) {
+        if (ahead.soundAt !== undefined) {
+            void bridge.ready(id, ahead.soundAt);
+        }
+
         return;
     }
 
@@ -422,7 +488,8 @@ function readyNext(id: string, player: shaka.Player, soundOnly: boolean, bridge:
             : Promise.resolve(undefined),
     };
 
-    mine.video.catch(() => {}); // a failure is seen (and fetched again) when it's used
+    // A failure is fetched again: here a little later, or when it's used.
+    mine.video.catch(() => setTimeout(() => ahead === mine && dropAhead(), 3000));
     ahead = mine;
 
     void (async () => {
@@ -435,15 +502,18 @@ function readyNext(id: string, player: shaka.Player, soundOnly: boolean, bridge:
         const at = await mine.position;
 
         if (ahead === mine) {
-            mine.src       = manifestSrc(id, soundOnly);
-            mine.preloaded = player.preload(mine.src, at || null, 'application/dash+xml').catch(() => null);
+            if (player) {
+                mine.src       = manifestSrc(id, soundOnly);
+                mine.preloaded = player.preload(mine.src, at || null, 'application/dash+xml').catch(() => null);
+            }
 
             // The sound starts where the picture would: where it was left, or after a SponsorBlock skip at the start.
             const intro = (v.segments ?? []).find(
                 (x) => x.action === 'skip' && x.start !== undefined && x.end !== undefined && x.start < 1,
             );
 
-            void bridge.ready(id, Math.max(at ?? 0, intro?.end ?? 0));
+            mine.soundAt = Math.max(at ?? 0, intro?.end ?? 0);
+            void bridge.ready(id, mine.soundAt);
         }
     })();
 }
@@ -520,11 +590,13 @@ function usePlayer(
     playingIn: RefObject<PlaylistPlay | undefined>,
     upcoming: RefObject<() => string | undefined>,
 ): Player {
-    const box       = useRef<HTMLDivElement>(null);
-    const el        = useRef<HTMLVideoElement>(null);
-    const shakaRef  = useRef<{ player: shaka.Player; ready: Promise<void> } | null>(null);
-    const bridgeRef = useRef<Bridge | null>(null);
-    const endedRef  = useRef(onEnded);
+    const box      = useRef<HTMLDivElement>(null);
+    const el       = useRef<HTMLVideoElement>(null);
+    const shakaRef = useRef<{ player: shaka.Player; ready: Promise<void> } | null>(null);
+    const bridges  = useRef<Bridge[]>([]);
+    // The element whose end moves the page on: the main one, or a bridge's in the background.
+    const sounding = useRef<HTMLMediaElement | null>(null);
+    const endedRef = useRef(onEnded);
 
     endedRef.current = onEnded;
 
@@ -568,10 +640,11 @@ function usePlayer(
         });
         shakaRef.current = { player, ready: player.attach(videoEl) };
 
-        const bridge = new Bridge();
-        const unlock = () => bridge.unlock();
+        // Two bridges: in the background one plays while the other readies the video after.
+        const pair   = [new Bridge(), new Bridge()];
+        const unlock = () => pair.forEach((b) => b.unlock());
 
-        bridgeRef.current = bridge;
+        bridges.current = pair;
         document.addEventListener('pointerdown', unlock, { capture: true, once: true });
         document.addEventListener('keydown', unlock, { capture: true, once: true });
         (window as { shakaPlayer?: shaka.Player }).shakaPlayer = player; // for the keyboard shortcuts
@@ -592,11 +665,17 @@ function usePlayer(
         player.addEventListener('ratechange', onRate);
 
         // At the end, the bridge carries the next video's sound in (if it isn't already), then the page moves on.
-        const ended = () => {
+        const ended = (e: Event) => {
+            const from = e.currentTarget as HTMLMediaElement;
+
+            if (sounding.current !== from) {
+                return;
+            }
+
             const next = upcoming.current!();
 
-            if (next && bridge.isReady(next)) {
-                bridge.start(videoEl);
+            if (next) {
+                pair.find((b) => b.isReady(next))?.start(from);
             }
 
             endedRef.current();
@@ -610,15 +689,26 @@ function usePlayer(
         videoEl.addEventListener('ended', ended);
         videoEl.addEventListener('timeupdate', played);
 
+        for (const b of pair) {
+            b.el.addEventListener('ended', ended);
+            b.onRefused = () => {
+                if (sounding.current === b.el) {
+                    startNextAutomatically = true; // the main player tries instead
+                    setReloads((n) => n + 1);
+                }
+            };
+        }
+
         return () => {
             clearTimeout(saveTimer);
             videoEl.removeEventListener('ended', ended);
             videoEl.removeEventListener('timeupdate', played);
-            shakaRef.current  = null;
-            bridgeRef.current = null;
+            shakaRef.current = null;
+            bridges.current  = [];
+            sounding.current = null;
             document.removeEventListener('pointerdown', unlock, { capture: true });
             document.removeEventListener('keydown', unlock, { capture: true });
-            bridge.destroy();
+            pair.forEach((b) => b.destroy());
             dropAhead();
             void ui.destroy();
         };
@@ -634,23 +724,33 @@ function usePlayer(
 
         const { player } = s;
         const videoEl    = el.current!;
+        const early      = takeAhead(video.id);
+        // The bridge with this video's sound, if one is carrying it. In the background it plays on as it is. On screen,
+        // the main player loads the video muted, just ahead, then takes the sound; if the bridge was paused meanwhile
+        // (or reached the end), it just carries on from there.
+        const holder     = video.live ? undefined : bridges.current.find((b) => b.playing && b.id === video.id);
+        const away       = soundAlone(videoEl);
+        const resting    = !!holder && !away && (holder.el.paused || holder.el.ended);
+        const bridging   = !!holder && !away && !resting;
         // Switching sound only on or off (or the picture coming back with the app) reloads the same video: carry on
         // where it was. A load that failed leaves the position at 0: then where it last played.
         const switching  = loadedId.current === video.id;
         const lastPlayed = lastAt.current.id === video.id ? lastAt.current.at : 0;
-        const carryOn    = switching ? { at: videoEl.currentTime || lastPlayed, playing: !videoEl.paused } : undefined;
-        const soundOnly  = audioOnly || background.current;
-        const early      = takeAhead(video.id);
-        const bridge     = bridgeRef.current!;
-        // The bridge is carrying this video's sound in: the player loads it muted, just ahead, then takes the sound.
-        const bridging   = !switching && bridge.playing && bridge.id === video.id;
-        const wasMuted   = videoEl.muted;
+        const carryOn    = resting
+            ? { at: holder.el.currentTime, playing: false }
+            : switching
+                ? { at: videoEl.currentTime || lastPlayed, playing: !videoEl.paused }
+                : undefined;
+        const soundOnly = audioOnly || background.current;
+        const wasMuted  = videoEl.muted;
 
         loadedId.current    = video.id;
         loadedSound.current = soundOnly;
         lastAt.current      = { id: video.id, at: lastPlayed, ready: false };
 
-        const autoStart = startNextAutomatically || !!carryOn?.playing;
+        const autoStart = startNextAutomatically || bridging || !!carryOn?.playing;
+
+        const startedByNext = startNextAutomatically;
 
         startNextAutomatically = false;
         setError(undefined);
@@ -659,23 +759,144 @@ function usePlayer(
 
         let cancelled = false;
 
-        if (!bridging && bridge.id !== '' && bridge.id !== upcoming.current!()) {
-            void bridge.drop(); // readied for a video that no longer comes next
+        // Near the end, ready the video that follows straight on (if one does), and in the last second, time the bridge
+        // to start just as this one ends (timeupdate comes only every quarter of a second or so).
+        const watchEnd = (from: HTMLMediaElement): (() => void) => {
+            let bridgeTimer: ReturnType<typeof setTimeout> | undefined;
+
+            const nearEnd = () => {
+                const left = (from.duration || 0) - from.currentTime;
+                const next = left > 0 && left < AHEAD_SECS ? upcoming.current!() : undefined;
+                const free =
+                    bridges.current.find((b) => !b.playing && b.id === next) ?? bridges.current.find((b) => !b.playing);
+
+                clearTimeout(bridgeTimer);
+
+                if (!next || !free) {
+                    return;
+                }
+
+                readyNext(next, soundAlone(videoEl) ? null : player, audioOnly || background.current, free);
+
+                if (left < 1 && !from.paused && free.isReady(next)) {
+                    const wait = Math.max(0, (left - BRIDGE_EARLY) / (from.playbackRate || 1));
+
+                    bridgeTimer = setTimeout(() => {
+                        if (!from.paused && !from.seeking && upcoming.current!() === next && free.isReady(next)) {
+                            free.start(from);
+                        }
+                    }, wait * 1000);
+                }
+            };
+            const stopTimer = () => clearTimeout(bridgeTimer);
+
+            from.addEventListener('timeupdate', nearEnd);
+            from.addEventListener('pause', stopTimer);
+            from.addEventListener('seeking', stopTimer);
+
+            return () => {
+                stopTimer();
+                from.removeEventListener('timeupdate', nearEnd);
+                from.removeEventListener('pause', stopTimer);
+                from.removeEventListener('seeking', stopTimer);
+            };
+        };
+        const reload = () => {
+            if (!cancelled) {
+                setReloads((n) => n + 1);
+            }
+        };
+        const fail = (msg?: string) =>
+            setError(msg === undefined ? undefined : t('watch.playbackFailed', { error: msg }));
+        // Frees the bridges of anything but this video and the one that now comes next.
+        const dropOthers = () => {
+            for (const b of bridges.current) {
+                if (b.id !== '' && b !== holder && (b.playing || b.id !== upcoming.current!())) {
+                    void b.drop();
+                }
+            }
+        };
+
+        if (holder && away) {
+            // In the background: the bridge plays the whole video, with what the main player would have.
+            const sound = holder.el;
+            const rate  = sound.playbackRate;
+
+            dropOthers();
+            videoEl.pause();
+            void early?.preloaded?.then((m) => m?.destroy());
+            sounding.current    = sound;
+            loadedSound.current = false; // the picture comes back by the listener below, not useBackgroundSound's
+            background.current  = true;
+            holder.loadAhead(true);
+
+            if (rate > 0 && rate !== 1) {
+                holder.player.trickPlay(rate, false);
+            }
+
+            const onTime    = () => (lastAt.current.at = sound.currentTime || lastAt.current.at);
+            const onVisible = () => document.visibilityState === 'visible' && reload();
+
+            sound.addEventListener('timeupdate', onTime);
+            document.addEventListener('visibilitychange', onVisible);
+            cleanups.push(() => {
+                sound.removeEventListener('timeupdate', onTime);
+                document.removeEventListener('visibilitychange', onVisible);
+            });
+            cleanups.push(selfHeal(holder.player, sound, manifestSrc(video.id, true), false, fail));
+            cleanups.push(mediaSession(sound, video, true));
+            cleanups.push(sponsorBlock(sound, video.segments ?? [], onNote));
+
+            if (isUser.value && (setting('privacy.history') || setting('privacy.resume'))) {
+                cleanups.push(reportProgress(sound, video, playingIn));
+            }
+
+            cleanups.push(watchEnd(sound));
+
+            return () => {
+                cancelled = true;
+                cleanups.forEach((f) => f());
+            };
         }
+
+        // In the background with no bridge carrying it (next was pressed in the notification): a bridge loads its sound
+        // while what was playing plays on, so that the phone doesn't see the app fall silent, then takes over.
+        const viaBridge = away && startedByNext && !video.live && video.playable;
+
+        if (!viaBridge) {
+            dropOthers();
+        }
+
+        sounding.current = viaBridge ? null : videoEl;
+
+        if (resting) {
+            void holder.drop();
+        }
+
+        // Muted only until the bridge hands the sound back.
+        let muted = bridging;
 
         if (bridging) {
             videoEl.muted = true;
         }
 
-        // A bridge left playing (the load failed, or the page moved on) stops, and the sound is as it was.
-        const unbridge = () => {
-            if (bridging && bridge.id === video.id) {
+        const unmute = () => {
+            if (muted) {
+                muted         = false;
                 videoEl.muted = wasMuted;
-                void bridge.drop();
+            }
+        };
+        // The load failed: the bridge stops too.
+        const unbridge = () => {
+            unmute();
+
+            if (bridging && holder.id === video.id) {
+                void holder.drop();
             }
         };
 
-        cleanups.push(unbridge);
+        // If the page moves on, or this video loads again, what follows decides about the bridge.
+        cleanups.push(unmute);
 
         (async () => {
             await s.ready;
@@ -691,8 +912,8 @@ function usePlayer(
             // account stopped last time. It's given to load() itself: shaka sets its own start position, overriding a
             // seek made just after. Live: HLS through μTube, starting at the live edge (rewind is up to an hour).
             const live    = !!video.live;
-            const lead    = HAND_BACK_LEAD * (bridge.el.playbackRate || 1);
-            const bridged = bridging ? bridge.el.currentTime + lead : undefined;
+            const lead    = HAND_BACK_LEAD * (holder?.el.playbackRate || 1);
+            const bridged = bridging ? holder.el.currentTime + lead : undefined;
             let at        = live ? undefined : (bridged ?? (carryOn ? carryOn.at : start));
 
             if (!live && at === undefined && isUser.value && setting('privacy.resume')) {
@@ -708,6 +929,27 @@ function usePlayer(
                     at = position;
                     onNote(t('watch.resumed', { time: fmtTime(position) }));
                 }
+            }
+
+            if (viaBridge) {
+                const free = bridges.current.find((b) => !b.playing);
+
+                await free?.ready(video.id, at ?? 0);
+
+                if (cancelled) {
+                    return;
+                }
+
+                if (free?.isReady(video.id)) {
+                    void early?.preloaded?.then((m) => m?.destroy());
+                    free.start(bridges.current.find((b) => b.playing)?.el ?? videoEl);
+                    reload();
+
+                    return;
+                }
+
+                dropOthers();
+                sounding.current = videoEl;
             }
 
             const src = live
@@ -735,10 +977,40 @@ function usePlayer(
                     return player.load(src, at || undefined); // the preload failed: load it afresh
                 });
             } catch (e: any) {
-                if (!cancelled) {
-                    unbridge();
-                    setError(t('watch.playbackFailed', { error: String(e?.data?.[1] ?? e?.message ?? e?.code ?? e) }));
+                if (cancelled) {
+                    return;
                 }
+
+                if (bridging && soundAlone(videoEl)) {
+                    return reload(); // left meanwhile: the bridge plays on
+                }
+
+                unbridge();
+
+                // Out of sight there's no one to tell, and the phone may have cut the app off: it's tried again when
+                // the app is back on screen or the connection returns.
+                if (!document.hidden) {
+                    fail(String(e?.data?.[1] ?? e?.message ?? e?.code ?? e));
+                }
+
+                const again = () => {
+                    if (document.visibilityState === 'visible') {
+                        startNextAutomatically = autoStart;
+
+                        if (!lastPlayed) {
+                            loadedId.current = ''; // never played: start it as new
+                        }
+
+                        reload();
+                    }
+                };
+
+                document.addEventListener('visibilitychange', again);
+                window.addEventListener('online', again);
+                cleanups.push(() => {
+                    document.removeEventListener('visibilitychange', again);
+                    window.removeEventListener('online', again);
+                });
 
                 return;
             }
@@ -748,8 +1020,6 @@ function usePlayer(
             }
 
             lastAt.current.ready = true;
-
-            const fail = (msg: string) => setError(t('watch.playbackFailed', { error: msg }));
 
             cleanups.push(selfHeal(player, videoEl, src, live, fail));
             cleanups.push(mediaSession(videoEl, video, soundOnly));
@@ -810,50 +1080,18 @@ function usePlayer(
                 cleanups.push(reportProgress(videoEl, video, playingIn));
             }
 
-            // Near the end, ready the video that follows straight on (if one does), and in the last second, time the
-            // bridge to start just as this one ends (timeupdate comes only every quarter of a second or so).
-            let bridgeTimer: ReturnType<typeof setTimeout> | undefined;
-
-            const nearEnd = () => {
-                const left = (videoEl.duration || 0) - videoEl.currentTime;
-                const next = left > 0 && left < AHEAD_SECS ? upcoming.current!() : undefined;
-
-                clearTimeout(bridgeTimer);
-
-                if (!next) {
-                    return;
-                }
-
-                readyNext(next, player, audioOnly || background.current, bridge);
-
-                if (left < 1 && !videoEl.paused && bridge.isReady(next)) {
-                    const wait = Math.max(0, (left - BRIDGE_EARLY) / (videoEl.playbackRate || 1));
-
-                    bridgeTimer = setTimeout(() => {
-                        if (!videoEl.paused && !videoEl.seeking && upcoming.current!() === next) {
-                            bridge.start(videoEl);
-                        }
-                    }, wait * 1000);
-                }
-            };
-            const stopTimer = () => clearTimeout(bridgeTimer);
-
-            videoEl.addEventListener('timeupdate', nearEnd);
-            videoEl.addEventListener('pause', stopTimer);
-            videoEl.addEventListener('seeking', stopTimer);
-            cleanups.push(() => {
-                stopTimer();
-                videoEl.removeEventListener('timeupdate', nearEnd);
-                videoEl.removeEventListener('pause', stopTimer);
-                videoEl.removeEventListener('seeking', stopTimer);
-            });
+            cleanups.push(watchEnd(videoEl));
 
             if (autoStart || setting('playback.autoplay')) {
                 await videoEl.play().catch(() => {});
             }
 
             if (bridging && !cancelled) {
-                await bridge.handBack(videoEl, wasMuted, () => cancelled);
+                if (await holder.handBack(videoEl, wasMuted, () => cancelled)) {
+                    muted = false;
+                } else {
+                    reload(); // the app was left meanwhile: the bridge plays on
+                }
             }
         })();
 
@@ -873,36 +1111,72 @@ function usePlayer(
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    return { box, el, error, seek };
+    const replay = () => {
+        const sound = sounding.current ?? el.current;
+
+        if (sound) {
+            sound.currentTime = 0;
+            void sound.play().catch(() => {});
+        }
+    };
+
+    return { box, el, error, seek, replay };
 }
 
+/** How long to wait before asking again for what the network failed to fetch (ms), and how often while on screen. */
+const RECONNECT_WAIT  = 2000;
+const RECONNECT_TRIES = 5;
+
+/** How long to wait for something to arrive after asking again (ms). */
+const RECONNECT_CHECK = 3000;
+
 /**
- * Picks playback up again when it breaks part way through: the player gives up after a failed stream request, or the
- * phone's browser can't restart the picture when the app comes back from the background (Android stops decoding the
- * picture while only the sound plays). Either way the video loads again where it was, playing if it was. At most 3
- * times a minute; after that the error is shown.
+ * Picks playback up again when it breaks part way through. A lost connection is only waited out: what's loaded plays
+ * on, and the player asks again. Otherwise (a stream request refused, or the phone's browser can't restart the picture
+ * when the app comes back from the background: Android stops decoding it while only the sound plays) the video loads
+ * again where it was, playing if it was. At most 3 times a minute; after that the error is shown.
  *
- * @param {shaka.Player}          player  The player
- * @param {HTMLVideoElement}      videoEl The video element
- * @param {string}                src     What to load again
- * @param {boolean}               live    A live stream, which starts again at the live edge
- * @param {(msg: string) => void} fail    Shows the error once it can't be helped
+ * Nothing is shown, or given up on, while the app is hidden: a phone call pauses the app and may cut it off from the
+ * network, and all is well again afterwards. It's tried again when the app is back, the connection returns or play is
+ * pressed.
+ *
+ * @param {shaka.Player}           player  The player
+ * @param {HTMLMediaElement}       videoEl The video (or sound) element
+ * @param {string}                 src     What to load again
+ * @param {boolean}                live    A live stream, which starts again at the live edge
+ * @param {(msg?: string) => void} fail    Shows the error once it can't be helped, or (with none) takes it away
  *
  * @return {() => void} A cleanup that stops watching
  */
 function selfHeal(
     player: shaka.Player,
-    videoEl: HTMLVideoElement,
+    videoEl: HTMLMediaElement,
     src: string,
     live: boolean,
-    fail: (msg: string) => void,
+    fail: (msg?: string) => void,
 ): () => void {
     const recent: number[] = [];
     let healing            = false;
     let stopped            = false;
     // Whether the viewer wants it playing: a failure doesn't always pause the element.
     let wanted             = !videoEl.paused;
+    // Where it last was: a load that failed leaves the element at 0.
+    let lastAt             = videoEl.currentTime;
+    // Waiting to be loaded again; and while the connection is lost, the tries since, and how far it had loaded by then.
+    let held               = false;
+    let cutOff             = 0;
+    let loadedBefore       = 0;
+    let round              = 0; // a newer try (or a reload) overrides one under way
     let stuckTimer: ReturnType<typeof setTimeout> | undefined;
+    let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const giveUp = (why: string) => {
+        held = true;
+
+        if (!document.hidden) {
+            fail(why);
+        }
+    };
 
     const heal = async (why: string): Promise<void> => {
         if (healing || stopped) {
@@ -915,16 +1189,21 @@ function selfHeal(
             recent.shift();
         }
 
-        if (recent.length >= 3) {
-            fail(why);
+        // Paused out of sight (a phone call, say): loading again now would lose the browser's own resuming after it.
+        if (recent.length >= 3 || (document.hidden && videoEl.paused)) {
+            giveUp(why);
 
             return;
         }
 
         recent.push(now);
-        healing     = true;
+        healing = true;
+        held    = false;
+        cutOff  = 0;
+        round++;
+        clearTimeout(reconnectTimer);
 
-        const at    = videoEl.currentTime;
+        const at    = videoEl.currentTime || lastAt;
         const rate  = player.getPlaybackRate();
         const again = wanted;
 
@@ -934,6 +1213,8 @@ function selfHeal(
             if (stopped) {
                 return;
             }
+
+            fail();
 
             if (rate !== 1 && rate > 0) {
                 player.trickPlay(rate, false);
@@ -946,23 +1227,106 @@ function selfHeal(
             }
         } catch (e: any) {
             if (!stopped) {
-                fail(String(e?.data?.[1] ?? e?.message ?? e?.code ?? e));
+                wanted = again;
+                giveUp(String(e?.data?.[1] ?? e?.message ?? e?.code ?? e));
             }
         } finally {
             healing = false;
+        }
+    };
+    // How far it's loaded from where it plays (seconds).
+    const loadedTo = () => {
+        const { buffered, currentTime } = videoEl;
+
+        for (let i = 0; i < buffered.length; i++) {
+            if (buffered.start(i) <= currentTime + 0.5 && buffered.end(i) >= currentTime) {
+                return buffered.end(i);
+            }
+        }
+
+        return currentTime;
+    };
+    // Asks again for what couldn't be fetched, ever less often. Asking isn't always enough: shaka gives up on one
+    // quality after another and can get stuck. So if nothing arrives though the server answers, and what's loaded has
+    // run out, the video loads again.
+    const reconnect = (why: string, wait: number) => {
+        const mine = ++round;
+
+        clearTimeout(reconnectTimer);
+        reconnectTimer = setTimeout(async () => {
+            const tries    = ++cutOff;
+            const given    = () => stopped || mine !== round;
+            const arriving = () => loadedTo() > loadedBefore + 0.1;
+
+            player.retryStreaming();
+            await until(() => given() || arriving(), RECONNECT_CHECK);
+
+            if (given()) {
+                return;
+            }
+
+            if (arriving()) {
+                cutOff = 0;
+
+                return;
+            }
+
+            const answers = await fetch('/healthz', { cache: 'no-store', signal: AbortSignal.timeout(5000) })
+                .then((res) => res.ok, () => false);
+
+            if (given()) {
+                return;
+            }
+
+            const ranOut = loadedTo() - videoEl.currentTime < 2;
+
+            if (ranOut && (answers || (!document.hidden && tries >= RECONNECT_TRIES))) {
+                cutOff = 0;
+                void heal(why);
+            } else {
+                reconnect(why, RECONNECT_WAIT * Math.min(tries, 5));
+            }
+        }, wait);
+    };
+    // Something changed for the better: try again what was put off.
+    const retry = () => {
+        if (held) {
+            recent.length = 0;
+            void heal('playback stopped');
+        } else if (cutOff) {
+            cutOff = 1;
+            reconnect('playback stopped', 0);
         }
     };
 
     const onPlayerError = (e: Event) => {
         const err = (e as CustomEvent<shaka.util.Error>).detail;
 
-        if (err?.severity === shaka.util.Error.Severity.CRITICAL) {
+        if (err?.severity !== shaka.util.Error.Severity.CRITICAL || healing || stopped) {
+            return;
+        }
+
+        const { HTTP_ERROR, TIMEOUT } = shaka.util.Error.Code;
+        const noConnection            = err.code === HTTP_ERROR || err.code === TIMEOUT;
+
+        if (!noConnection || videoEl.error) {
             void heal(String(err.data?.[1] ?? err.code));
+        } else if (!cutOff) {
+            cutOff       = 1;
+            loadedBefore = loadedTo();
+            reconnect(String(err.data?.[1] ?? err.code), RECONNECT_WAIT);
         }
     };
     const onMediaError = () => void heal(videoEl.error?.message || `media error ${videoEl.error?.code ?? '?'}`);
-    const onPlay       = () => (wanted = true);
-    const onPause      = () => (wanted = false);
+    const onPlay       = () => {
+        wanted = true;
+
+        if (!healing) {
+            retry();
+        }
+    };
+    const onPause = () => (wanted = false);
+    const onTime  = () => (lastAt = videoEl.currentTime || lastAt);
     // Back from the background: a broken element is healed at once; one that should be playing but hasn't moved in
     // 4 seconds (and isn't waiting for the network) is too.
     const onVisible = () => {
@@ -973,8 +1337,14 @@ function selfHeal(
         }
 
         if (videoEl.error) {
-            onMediaError();
+            held = true;
+        }
 
+        const broken = held;
+
+        retry();
+
+        if (broken) {
             return;
         }
 
@@ -991,15 +1361,20 @@ function selfHeal(
     videoEl.addEventListener('error', onMediaError);
     videoEl.addEventListener('play', onPlay);
     videoEl.addEventListener('pause', onPause);
+    videoEl.addEventListener('timeupdate', onTime);
+    window.addEventListener('online', retry);
     document.addEventListener('visibilitychange', onVisible);
 
     return () => {
         stopped = true;
         clearTimeout(stuckTimer);
+        clearTimeout(reconnectTimer);
         player.removeEventListener('error', onPlayerError);
         videoEl.removeEventListener('error', onMediaError);
         videoEl.removeEventListener('play', onPlay);
         videoEl.removeEventListener('pause', onPause);
+        videoEl.removeEventListener('timeupdate', onTime);
+        window.removeEventListener('online', retry);
         document.removeEventListener('visibilitychange', onVisible);
     };
 }
@@ -1015,7 +1390,7 @@ function selfHeal(
  *
  * @return {() => void} A cleanup that removes the handlers
  */
-function mediaSession(videoEl: HTMLVideoElement, v: Video, soundOnly: boolean): () => void {
+function mediaSession(videoEl: HTMLMediaElement, v: Video, soundOnly: boolean): () => void {
     if (!('mediaSession' in navigator)) {
         return () => {};
     }
@@ -1058,7 +1433,7 @@ function mediaSession(videoEl: HTMLVideoElement, v: Video, soundOnly: boolean): 
     if (MOBILE && !soundOnly && document.pictureInPictureEnabled) {
         handlers.push([
             'enterpictureinpicture' as MediaSessionAction,
-            () => void videoEl.requestPictureInPicture().catch(() => {}),
+            () => void (videoEl as HTMLVideoElement).requestPictureInPicture().catch(() => {}),
         ]);
     }
 
@@ -1128,7 +1503,7 @@ function useTrackButtons(nav: { next: () => void; prev: () => void }, hasNext: b
  *
  * @return {() => void} A cleanup
  */
-function sponsorBlock(videoEl: HTMLVideoElement, segs: Segment[], note: (s: string) => void): () => void {
+function sponsorBlock(videoEl: HTMLMediaElement, segs: Segment[], note: (s: string) => void): () => void {
     const ranges = segs.filter(
         (x) =>
             (x.action === 'skip' || x.action === 'mute') &&
@@ -1550,7 +1925,7 @@ function reportLive(videoEl: HTMLVideoElement, v: Video): () => void {
  * @return {() => void} A cleanup that sends the position one last time and stops
  */
 function reportProgress(
-    videoEl: HTMLVideoElement,
+    videoEl: HTMLMediaElement,
     v: Video,
     playingIn: RefObject<PlaylistPlay | undefined>,
 ): () => void {
@@ -1875,8 +2250,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
         const n = nextRef.current;
 
         if (playingIn.current?.repeat === 'one' || n?.id === video.id) {
-            el.current!.currentTime = 0;
-            void el.current!.play().catch(() => {});
+            replay();
         } else if (n) {
             if (n.inList || mini || document.hidden) {
                 go(n.href);
@@ -1897,7 +2271,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
 
     upcoming.current = followsOn;
 
-    const { box, el, error, seek } = usePlayer(video, start, setNote, ended, audioOnly, playingIn, upcoming);
+    const { box, el, error, seek, replay } = usePlayer(video, start, setNote, ended, audioOnly, playingIn, upcoming);
     // Sound only: off (the picture back), always (the account's setting) or once (until the app is left and back).
     const setSound = (mode: SoundMode) => {
         const notes = { off: 'watch.pictureBack', once: 'watch.soundOnlyOnceOn', always: 'watch.soundOnlyOn' } as const;

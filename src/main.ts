@@ -246,7 +246,8 @@ const WEB_MANIFEST = JSON.stringify({
     icons: [
         { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
         { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
-        { src: '/icons/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
+        // ?v: Android's browser looks for a changed icon in an installed app only under a new address.
+        { src: '/icons/icon-maskable-512.png?v=2', sizes: '512x512', type: 'image/png', purpose: 'maskable' },
     ],
     // Android: "Share" a YouTube link from another app to μTube.
     share_target: { action: '/share', method: 'GET', params: { title: 'title', text: 'text', url: 'url' } },

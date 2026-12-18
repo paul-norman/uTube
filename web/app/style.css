@@ -762,11 +762,24 @@ main {
     background: var(--chip-on);
     color:      var(--chip-on-fg);
 }
+/* Centred in the room below the top bar, both ways. */
+main:has(> .empty-home) {
+    display:        flex;
+    flex-direction: column;
+    min-height:     calc(100vh - var(--head));
+    min-height:     calc(100dvh - var(--head));
+    padding-block:  16px;
+}
 .empty-home {
+    margin:     auto;
+    padding:    0 16px;
     text-align: center;
-    padding:    18vh 16px;
+}
+.empty-home p {
+    margin-bottom: 0;
 }
 .empty-home h1 {
+    margin-top:      0;
     font-size:       40px;
     display:         flex;
     gap:             10px;
