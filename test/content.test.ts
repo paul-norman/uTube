@@ -213,4 +213,30 @@ describe('Mixes', () => {
             ['6dOwHzCHfgA', 'Died In Your Arms', 253, 'UCcuttingcrew'],
         ]);
     });
+
+    test('the whole of a playlist: every page, each video once, up to a limit', async () => {
+        const page = (ids: string[], next?: unknown) => ({
+            info:             { title: 'Series' },
+            items:            ids.map((id) => ({ type: 'PlaylistVideo', id, title: id })),
+            has_continuation: !!next,
+            getContinuation:  async () => next,
+        });
+        let asked = 0;
+        const yt = {
+            getPlaylist: async () => {
+                asked++;
+
+                return page(['aaaaaaaaaaa', 'bbbbbbbbbbb'], page(['bbbbbbbbbbb', 'ccccccccccc']));
+            },
+        };
+        const sessions = { plain: async () => yt } as unknown as YouTubeSessions;
+        const content  = new ContentService(sessions, {} as StreamService);
+        const aud      = { filter: 'off', locale: { hl: 'en', gl: 'GB' } } as const;
+        const all      = await content.wholePlaylist('PLseries00000', aud, 100);
+
+        expect(all.title).toBe('Series');
+        expect(all.videos.map((v) => v.id)).toEqual(['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']);
+        expect((await content.wholePlaylist('PLseries00000', aud, 1)).videos).toHaveLength(1);
+        expect(asked).toBe(2); // afresh each time
+    });
 });

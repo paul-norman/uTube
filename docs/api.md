@@ -153,6 +153,7 @@ returns (titles of imported videos fill in over a few minutes).
 | GET | `/api/v1/me/playlists` | your playlists, Watch later first: `{id, name, watchLater, count, thumbnail, updatedAt}` |
 | POST | `/api/v1/me/playlists` | `{name, videoId?, title?, channelId?, channelName?, duration?}`: new playlist, optionally with a first video |
 | POST | `/api/v1/me/playlists/import` | `{name, data}`: a Google Takeout playlist CSV ("Watch later…" goes into Watch later; an existing name is added to) |
+| POST | `/api/v1/me/playlists/import` | `{url}`: copies a public or unlisted YouTube playlist (its link, or its ID); again, it adds what's new to the same copy. Both → `{playlist, found, added}` |
 | GET | `/api/v1/me/saved/:videoId` | `{playlists: [id…]}` holding the video |
 | GET | `/api/v1/me/playlists/:id?next=` | the playlist and its videos (100 a page) |
 | PATCH | `/api/v1/me/playlists/:id` | `{name}` rename (not Watch later) |

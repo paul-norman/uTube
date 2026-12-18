@@ -1934,6 +1934,13 @@ main:has(> .empty-home) {
 .playlist-actions .play-all {
     margin: 0;
 }
+.playlist-actions .error {
+    align-self: center;
+}
+.link-input {
+    flex:      0 1 420px;
+    min-width: 0;
+}
 /* A playlist's videos: up and down together under the title; Remove (a cross, red when pointed at) at the far end,
    level with the title, which leaves room for it. */
 .row-actions {

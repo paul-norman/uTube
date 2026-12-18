@@ -356,7 +356,11 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
         },
     },
     '/me/playlists/import': {
-        post: { summary: 'Import a Google Takeout playlist CSV ({name, data})', tag: 'library', auth: 'user' },
+        post: {
+            summary: 'Copy a YouTube playlist ({url}), or import a Google Takeout playlist CSV ({name, data})',
+            tag:     'library',
+            auth:    'user',
+        },
     },
     '/me/saved/{videoId}': { get: { summary: 'Which of your playlists hold a video', tag: 'library', auth: 'user' } },
     '/me/playlists/{id}': {

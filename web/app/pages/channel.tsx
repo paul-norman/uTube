@@ -8,9 +8,10 @@ import { isUser, setting } from '../state.ts';
 
 import { Avatar, ErrorBox, ItemList, RichText, Spinner } from '../ui.tsx';
 
-import { useAsync }                     from '../util.ts';
-import { SubscribeButton }              from './watch.tsx';
-import { MyPlaylistPage, myPlaylistId } from './library.tsx';
+import { useAsync }        from '../util.ts';
+import { SubscribeButton } from './watch.tsx';
+
+import { MyPlaylistPage, myPlaylistId, SavePlaylistButton } from './library.tsx';
 
 /**
  * A channel's page: header, subscribe button and tabs.
@@ -135,12 +136,15 @@ function YouTubePlaylist(): JSX.Element {
                     {data.videoCount && ` • ${data.videoCount}`}
                 </div>
                 {data.items.some((i) => i.type === 'video') && (
-                    <a
-                        class="pill play-all"
-                        href={`/watch?v=${data.items.find((i) => i.type === 'video')!.id}&list=${q(id)}`}
-                    >
-                        {t('playlist.playAll')}
-                    </a>
+                    <div class="playlist-actions">
+                        <a
+                            class="pill play-all"
+                            href={`/watch?v=${data.items.find((i) => i.type === 'video')!.id}&list=${q(id)}`}
+                        >
+                            {t('playlist.playAll')}
+                        </a>
+                        {isUser.value && !!setting('show.library') && <SavePlaylistButton key={id} id={id} />}
+                    </div>
                 )}
                 {data.description && setting<string>('show.description') !== 'hidden' && (
                     <p>

@@ -180,6 +180,11 @@ const MIGRATIONS: string[] = [
     `
   ALTER TABLE watch_history ADD COLUMN playlist TEXT;
   `,
+
+    // 10: the YouTube playlist (its ID) a playlist was copied from, so copying it again adds to the same one.
+    `
+  ALTER TABLE playlists ADD COLUMN source TEXT;
+  `,
 ];
 
 /**

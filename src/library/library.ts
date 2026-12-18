@@ -190,6 +190,33 @@ export class LibraryStore {
     }
 
     /**
+     * The account's copy of a YouTube playlist, made if there isn't one yet. A copy keeps its source when renamed.
+     *
+     * @param {number} userId The account's ID
+     * @param {string} source The YouTube playlist's ID
+     * @param {string} name   What to call a new copy
+     *
+     * @return {number}
+     *
+     * @throws {StreamError} When the account has too many playlists
+     */
+    copyOf(userId: number, source: string, name: string): number {
+        const row = this.db.query('SELECT id FROM playlists WHERE user_id = ? AND source = ?').get(userId, source) as {
+            id: number;
+        } | null;
+
+        if (row) {
+            return row.id;
+        }
+
+        const { id } = this.create(userId, name);
+
+        this.db.run('UPDATE playlists SET source = ? WHERE id = ?', [source, id]);
+
+        return id;
+    }
+
+    /**
      * Renames a playlist (not Watch later).
      *
      * @param {number} userId The account's ID
@@ -584,6 +611,21 @@ export function parseTakeoutPlaylist(text: string): string[] {
     }
 
     return ids;
+}
+
+/**
+ * The playlist a link is to: any address with `list=` in it (a playlist's page, or a video playing in one), or the ID
+ * itself.
+ *
+ * @param {string} link The link
+ *
+ * @return {string | null}
+ */
+export function playlistIdOf(link: string): string | null {
+    const s  = link.trim();
+    const id = /[?&]list=([^&#\s]*)/.exec(s)?.[1] ?? s;
+
+    return /^([\w-]{10,64}|WL|LL|LM)$/.test(id) ? id : null;
 }
 
 /** Finds a video's title, channel and duration. */

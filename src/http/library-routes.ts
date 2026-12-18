@@ -4,12 +4,19 @@ import type { AccountStore }   from '../accounts/store.ts';
 import type { ContentService } from '../youtube/content.ts';
 import { logger }              from '../log.ts';
 
-import { LibraryStore, parseTakeoutPlaylist, WATCH_LATER, type PlaylistItem } from '../library/library.ts';
+import {
+    LibraryStore,
+    MAX_ITEMS,
+    parseTakeoutPlaylist,
+    playlistIdOf,
+    WATCH_LATER,
+    type PlaylistItem,
+} from '../library/library.ts';
 
 import { videoThumb, type VideoItem }                from '../youtube/normalize.ts';
 import { StreamError }                               from '../streams/types.ts';
 import { requireUser, type AppContext, type AppEnv } from './auth.ts';
-import { projectItems, viewerSettings }              from './content-routes.ts';
+import { audienceOf, projectItems, viewerSettings }  from './content-routes.ts';
 
 const VIDEO_ID = /^[\w-]{11}$/;
 const log      = logger('library');
@@ -133,11 +140,55 @@ export function createLibraryRoutes(
         return c.json(library.get(userId, p.id), 201);
     });
 
-    /** A Google Takeout playlist CSV; "Watch later" goes into Watch later. */
+    /** Copies a public or unlisted YouTube playlist, or adds what's new in it to the copy there is. */
+    const copyPlaylist = async (c: AppContext, link: string) => {
+        const { userId, s } = ctx(c);
+        const source        = playlistIdOf(link);
+
+        // YouTube's own Watch later and Liked videos are private to their owner. A list here ("my-…") isn't YouTube's.
+        if (!source || source.startsWith('my-')) {
+            throw new StreamError('not a link to a YouTube playlist', 400, true, 'playlistLink');
+        }
+
+        const missing = () => new StreamError('no such playlist, or it is private', 404, true, 'playlistPrivate');
+
+        if (/^(WL|LL|LM)$/.test(source)) {
+            throw missing();
+        }
+
+        const pl = await content.wholePlaylist(source, audienceOf(c, s), MAX_ITEMS).catch((err) => {
+            throw err instanceof StreamError && err.status === 404 ? missing() : err;
+        });
+
+        if (!pl.videos.length) {
+            throw new StreamError('no videos in that playlist', 400, true, 'playlistEmpty');
+        }
+
+        const id = library.copyOf(userId, source, pl.title || 'Imported playlist');
+        const added = library.addMany(
+            id,
+            pl.videos.map((v) => ({
+                videoId:     v.id,
+                title:       v.title,
+                channelId:   v.channel?.id,
+                channelName: v.channel?.name,
+                duration:    v.duration,
+            })),
+        );
+
+        return c.json({ playlist: library.get(userId, id), found: pl.videos.length, added });
+    };
+
+    /** A YouTube playlist's link ({url}), or a Google Takeout playlist CSV; "Watch later" goes into Watch later. */
     api.post('/me/playlists/import', async (c) => {
         const { userId } = ctx(c);
         const b          = await body(c);
-        const ids        = parseTakeoutPlaylist(String(b.data ?? ''));
+
+        if (typeof b.url === 'string') {
+            return copyPlaylist(c, b.url);
+        }
+
+        const ids = parseTakeoutPlaylist(String(b.data ?? ''));
 
         if (!ids.length) {
             throw new StreamError(

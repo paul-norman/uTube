@@ -13,7 +13,15 @@ import { Limiter }                from '../util/limiter.ts';
 import { SingleFlight }           from '../util/singleflight.ts';
 import { TtlCache }               from '../util/ttl-cache.ts';
 
-import { avatarOf, collectItems, proxyImage, text, type ChannelRef, type Item } from './normalize.ts';
+import {
+    avatarOf,
+    collectItems,
+    proxyImage,
+    text,
+    type ChannelRef,
+    type Item,
+    type VideoItem,
+} from './normalize.ts';
 
 import type { YouTubeLocale, YouTubeSessions } from './sessions.ts';
 
@@ -161,6 +169,9 @@ const TTL = {
     handle:      24 * 60 * MIN,
     suggestions: 60 * MIN,
 };
+
+/** The wait between a playlist's pages when all of it is fetched (ms). */
+const PAGE_WAIT = 300;
 
 /** How to fetch the next page of a list, and the audience it was fetched for (as audienceKey gives it). */
 interface Continuation {
@@ -893,6 +904,46 @@ export class ContentService {
                 ...page,
             };
         });
+    }
+
+    /**
+     * A playlist's title and all its videos, each once, for copying it. Asks YouTube afresh, one page after another
+     * with a short wait between, so a long playlist doesn't flood it.
+     *
+     * @param {string}   id  The playlist's ID
+     * @param {Audience} aud The viewer's content filter, language and region
+     * @param {number}   max The most videos to fetch
+     *
+     * @return {Promise<{ title: string; videos: VideoItem[] }>}
+     */
+    async wholePlaylist(
+        id: string,
+        aud: Audience,
+        max: number,
+    ): Promise<{ title: string; videos: VideoItem[] }> {
+        this.cache.delete(`playlist:${audienceKey(aud)}:${id}`);
+
+        const first    = await this.playlist(id, aud);
+        const videos   = new Map<string, VideoItem>();
+        let page: Page = first;
+
+        for (;;) {
+            const before = videos.size;
+
+            for (const it of page.items) {
+                if (it.type === 'video' && !videos.has(it.id)) {
+                    videos.set(it.id, it);
+                }
+            }
+
+            // A page with nothing new would mean going round in circles.
+            if (!page.next || videos.size >= max || videos.size === before) {
+                return { title: first.title, videos: [...videos.values()].slice(0, max) };
+            }
+
+            await Bun.sleep(PAGE_WAIT);
+            page = await this.more(page.next, aud);
+        }
     }
 
     /**

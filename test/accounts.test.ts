@@ -8,6 +8,7 @@ import { LibraryStore }           from '../src/library/library.ts';
 import type { MinterManager }     from '../src/potoken/manager.ts';
 import type { DesktopControl }    from '../src/desktop/server-settings.ts';
 import type { StreamService }     from '../src/streams/service.ts';
+import { StreamError }            from '../src/streams/types.ts';
 import type { ContentService }    from '../src/youtube/content.ts';
 import type { ImageProxy }        from '../src/youtube/images.ts';
 
@@ -1057,5 +1058,64 @@ describe('saved videos', () => {
             { title: 'Octopus', duration: 235, channel: { name: 'BBC' } },
             { title: 'Whole', duration: 10, channel: { name: 'Someone' } },
         ]);
+    });
+
+    test('copies a YouTube playlist; again, adds what is new to the same copy', async () => {
+        const video = (id: string) => ({
+            type: 'video',
+            id,
+            title:    `Video ${id}`,
+            duration: 60,
+            channel:  { id: 'UCwmZiChSryoWQCZMIQezgTg', name: 'BBC' },
+        });
+        let videos = [video('aaaaaaaaaaa'), video('bbbbbbbbbbb')];
+        const { adminClient } = setupApp(undefined, {
+            wholePlaylist: async (id: string) => {
+                if (id === 'PLprivate0000') {
+                    throw new StreamError('not found on YouTube', 404, true, 'notOnYouTube');
+                }
+
+                return { title: 'Series', videos: id === 'PLempty000000' ? [] : videos };
+            },
+        } as unknown as Partial<ContentService>);
+        const c    = await adminClient();
+        const copy = (url: string) => c.call('POST', '/api/v1/me/playlists/import', { url });
+
+        await c.call('PATCH', '/api/v1/me/settings', { 'show.library': true });
+
+        const first = await copy('https://www.youtube.com/playlist?list=PLseries00000&si=x');
+
+        expect(first.json).toMatchObject({ playlist: { name: 'Series', count: 2 }, found: 2, added: 2 });
+
+        // Renamed here, and longer on YouTube: the same copy, with the new one at its end.
+        const { id } = first.json.playlist;
+
+        await c.call('PATCH', `/api/v1/me/playlists/${id}`, { name: 'Mine' });
+        videos = [video('ccccccccccc'), ...videos];
+        expect((await copy('https://youtu.be/aaaaaaaaaaa?list=PLseries00000')).json).toMatchObject({
+            playlist: { id, name: 'Mine', count: 3 },
+            found:    3,
+            added:    1,
+        });
+        expect((await c.call('GET', `/api/v1/me/playlists/${id}`)).json.items.map((v: { id: string }) => v.id)).toEqual(
+            ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc'],
+        );
+
+        // Another playlist of the same name is a copy of its own.
+        expect((await copy('PLanother0000')).json.playlist.id).not.toBe(id);
+
+        const before = (await c.call('GET', '/api/v1/me/playlists')).json.length;
+
+        for (const [url, code] of [
+            ['https://www.youtube.com/watch?v=aaaaaaaaaaa', 'playlistLink'],
+            ['http://nas:8095/playlist?list=my-watch-later', 'playlistLink'],
+            ['https://www.youtube.com/playlist?list=WL', 'playlistPrivate'],
+            ['PLprivate0000', 'playlistPrivate'],
+            ['PLempty000000', 'playlistEmpty'],
+        ] as const) {
+            expect((await copy(url)).json.code).toBe(code);
+        }
+
+        expect((await c.call('GET', '/api/v1/me/playlists')).json).toHaveLength(before);
     });
 });

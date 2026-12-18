@@ -253,10 +253,84 @@ export function SaveMenu({ video, children }: SaveMenuProps): JSX.Element {
     );
 }
 
+/** What an import did. */
+interface Imported {
+    playlist: MyPlaylist;
+    found:    number;
+    added:    number;
+}
+
 // ---- Playlists page ------------------------------------------------------------------------------
 
 /**
- * The viewer's playlists: create, rename, delete, and import from Google Takeout.
+ * What an import did, in words: how many videos it added, and how many were there already.
+ *
+ * @param {Imported} r What the server answered
+ *
+ * @return {string}
+ */
+const importedText = (r: Imported): string =>
+    r.found > r.added
+        ? t('library.importedFileAlready', {
+            name:    playlistName(r.playlist),
+            added:   r.added,
+            already: r.found - r.added,
+        })
+        : t('library.importedFile', { name: playlistName(r.playlist), added: r.added });
+
+/**
+ * Copies a YouTube playlist into the viewer's own, or adds what's new in it to the copy they have.
+ *
+ * @param {string} url The playlist's link or ID
+ *
+ * @return {Promise<Imported>}
+ */
+const copyPlaylist = (url: string): Promise<Imported> =>
+    api<Imported>('/me/playlists/import', { method: 'POST', body: { url } });
+
+/**
+ * The Save button on a YouTube playlist's page: copies it, then links to the copy.
+ *
+ * @param {{ id: string }} props The YouTube playlist's ID
+ *
+ * @return {JSX.Element}
+ */
+export function SavePlaylistButton({ id }: { id: string }): JSX.Element {
+    const [busy, setBusy]   = useState(false);
+    const [saved, setSaved] = useState<Imported | null>(null);
+    const [error, setError] = useState('');
+    const save = async () => {
+        setBusy(true);
+        setError('');
+
+        try {
+            setSaved(await copyPlaylist(id));
+        } catch (e) {
+            setError((e as Error).message);
+        } finally {
+            setBusy(false);
+        }
+    };
+
+    return (
+        <>
+            {saved ? (
+                <a class="pill" href={myPlaylistHref(saved.playlist)} title={importedText(saved)}>
+                    {t('playlist.saved')}
+                </a>
+            ) : (
+                <button class="pill" onClick={save} disabled={busy}>
+                    <Svg d="bookmark" size={20} />
+                    {busy ? t('playlist.saving') : t('library.save')}
+                </button>
+            )}
+            {error && <span class="error">{error}</span>}
+        </>
+    );
+}
+
+/**
+ * The viewer's playlists: create, rename, delete, and import from a YouTube link or Google Takeout.
  *
  * @return {JSX.Element}
  */
@@ -264,6 +338,9 @@ export function PlaylistsPage(): JSX.Element {
     const { data, error, reload } = useAsync(() => api<MyPlaylist[]>('/me/playlists'), []);
     const [name, setName]         = useState('');
     const [status, setStatus]     = useState('');
+    const [link, setLink]         = useState('');
+    const [copied, setCopied]     = useState('');
+    const [copying, setCopying]   = useState(false);
 
     if (error) {
         return <ErrorBox error={error} retry={reload} />;
@@ -284,6 +361,21 @@ export function PlaylistsPage(): JSX.Element {
         setName('');
         reload();
     };
+    const onLink = async (e: Event) => {
+        e.preventDefault();
+        setCopying(true);
+        setCopied(t('playlist.saving'));
+
+        try {
+            setCopied(importedText(await copyPlaylist(link)));
+            setLink('');
+            reload();
+        } catch (x) {
+            setCopied((x as Error).message);
+        } finally {
+            setCopying(false);
+        }
+    };
     const onFiles = async (e: Event) => {
         const files          = [...((e.target as HTMLInputElement).files ?? [])];
         const done: string[] = [];
@@ -292,20 +384,12 @@ export function PlaylistsPage(): JSX.Element {
             setStatus(t('library.importingFile', { file: f.name }));
 
             try {
-                const r = await api<{ playlist: MyPlaylist; found: number; added: number }>('/me/playlists/import', {
+                const r = await api<Imported>('/me/playlists/import', {
                     method: 'POST',
                     body:   { name: f.name, data: await f.text() },
                 });
 
-                done.push(
-                    r.found > r.added
-                        ? t('library.importedFileAlready', {
-                            name:    playlistName(r.playlist),
-                            added:   r.added,
-                            already: r.found - r.added,
-                        })
-                        : t('library.importedFile', { name: playlistName(r.playlist), added: r.added }),
-                );
+                done.push(importedText(r));
             } catch (x) {
                 done.push(`${f.name}: ${(x as Error).message}`);
             }
@@ -358,6 +442,23 @@ export function PlaylistsPage(): JSX.Element {
                         {t('library.create')}
                     </button>
                 </form>
+                <h3>{t('library.linkTitle')}</h3>
+                <p class="muted small">{t('library.linkNote')}</p>
+                <form class="inline-form" onSubmit={onLink}>
+                    <input
+                        class="link-input"
+                        value={link}
+                        onInput={(e) => setLink((e.target as HTMLInputElement).value)}
+                        placeholder="https://www.youtube.com/playlist?list=…"
+                        aria-label={t('library.linkTitle')}
+                        dir="ltr"
+                        maxLength={500}
+                    />
+                    <button class="primary" disabled={copying || !link.trim()}>
+                        {t('library.import')}
+                    </button>
+                </form>
+                {copied && <p class="muted">{copied}</p>}
                 <h3>{t('library.importTitle')}</h3>
                 <p class="muted small">{tj('library.importNote', { folder: <code>playlists</code> })}</p>
                 <input type="file" accept=".csv,text/csv" multiple onChange={onFiles} />

@@ -22,9 +22,9 @@ Why the chonky cat? Well, it's "mu-Tube" and who doesn't like a chunky kitty?
   mirrors YouTube's layout and addresses (`/watch?v=…`, `/results?search_query=…`, `/channel/…`, `/playlist?list=…`),
   so a YouTube link works by swapping the host name, and it has YouTube's keyboard shortcuts.
 - **Accounts** for the household: subscriptions (import from Takeout, NewPipe, FreeTube, Invidious or OPML; export
-  too), opt-in watch history and resume positions, your own playlists (Watch later included; Takeout import), and
-  settings. Guests on the local network can watch with the admin's defaults. Child accounts get YouTube Kids or
-  Restricted Mode, and admins can lock any setting for anyone.
+  too), opt-in watch history and resume positions, your own playlists (Watch later included; import from a
+  YouTube link or Takeout), and settings. Guests on the local network can watch with the admin's defaults. Child
+  accounts get YouTube Kids or Restricted Mode, and admins can lock any setting for anyone.
 - **Your choice of what to see:** anything switched off in settings (Shorts, live streams, comments, view counts,
   thumbnails...) disappears, and its space is given back.
 - **Sound only** (the headphones button, or the `playback.audioOnly` setting) fetches no video at all, and shows the
