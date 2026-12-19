@@ -6,7 +6,7 @@ import type { AccountStore } from '../accounts/store.ts';
 import type { SettingValue } from '../settings/schema.ts';
 import { StreamError }       from '../streams/types.ts';
 
-import { segmentsFor, type CommunityService } from '../community/community.ts';
+import { contentEnd, finishPoint, segmentsFor, type CommunityService } from '../community/community.ts';
 
 import { viewerLocale } from '../i18n/languages.ts';
 import {
@@ -379,14 +379,18 @@ export function createContentRoutes(
         ]);
         const out: Record<string, unknown> = projectVideo({ ...d, related }, s);
 
-        if (segments) {
-            const actions = Object.fromEntries(
-                Object.entries(s)
-                    .filter(([k]) => k.startsWith('sponsorblock.'))
-                    .map(([k, v]) => [k.slice('sponsorblock.'.length), String(v)]),
-            );
+        const actions = Object.fromEntries(
+            Object.entries(s)
+                .filter(([k]) => k.startsWith('sponsorblock.'))
+                .map(([k, v]) => [k.slice('sponsorblock.'.length), String(v)]),
+        );
 
+        if (segments) {
             out.segments = segmentsFor(segments, actions);
+        }
+
+        if (d.duration && !d.live && !d.upcoming) {
+            out.finishAt = finishPoint(contentEnd(segments ?? [], actions, d.duration));
         }
 
         if (dislikes !== undefined) {

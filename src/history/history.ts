@@ -1,6 +1,7 @@
 // Opt-in watch history and resume positions. Nothing is stored unless the user has switched the
 // matching setting on, guests are never recorded, and switching a setting off deletes what it kept.
 import type { Database }              from 'bun:sqlite';
+import { finishPoint }                from '../community/community.ts';
 import { videoThumb, type VideoItem } from '../youtube/normalize.ts';
 
 const MAX_ENTRIES       = 10_000;
@@ -71,6 +72,10 @@ export interface Progress {
     channelName?: string;
     /** Watched while live: kept in the history only (a live position means nothing later). */
     live?:        boolean;
+    /** Watched to the end, or past the video's `finishAt`. */
+    finished?:    boolean;
+    /** From where it counts as finished (seconds), if the player knows. */
+    finishAt?:    number;
     /** The playlist it's being watched in, if any. */
     playlist?:    PlaylistPlay;
 }
@@ -81,11 +86,45 @@ export interface Recording {
     resume:  boolean;
 }
 
+/**
+ * Whether a finished video's position is from watching it again: short of where it counts as finished.
+ *
+ * @param {{ position: number | null; duration: number | null; finished: number; finish_at: number | null }} r Its row
+ *
+ * @return {true | undefined}
+ */
+function isAgain(r: {
+    position:  number | null;
+    duration:  number | null;
+    finished:  number;
+    finish_at: number | null;
+}): true | undefined {
+    const from = r.finish_at ?? (r.duration ? finishPoint(r.duration) : 0);
+
+    return r.finished && r.position && r.position < from ? true : undefined;
+}
+
+/** What an account has watched of a video, for its marker in lists. */
+export interface Watched {
+    /** 0..1 of the video watched, when the position is kept. */
+    progress?: number;
+    /** In the history. */
+    watched:   boolean;
+    /** Watched to the end once, or near enough. */
+    finished:  boolean;
+    /** Finished before, and part way through again: `progress` is how far this time. */
+    again?:    boolean;
+}
+
 /** A video in the History, with when it was watched and how much of it. */
 export interface HistoryItem extends VideoItem {
     watchedAt: string;
     /** 0..1 of the video watched, when known. */
     progress?: number;
+    /** Watched to the end once, or near enough. */
+    finished?: boolean;
+    /** Finished before, and part way through again: `progress` is how far this time. */
+    again?:    boolean;
     /** The playlist it was last watched in, if any. */
     playlist?: PlaylistPlay;
 }
@@ -110,16 +149,16 @@ export class HistoryStore {
     constructor(private readonly db: Database) {}
 
     /**
-     * What the account has watched among some videos, for markers in lists: how far (when the position is kept) and
-     * whether it's in the history.
+     * What the account has watched among some videos, for markers in lists: how far (when the position is kept),
+     * whether it's in the history, and whether it was finished.
      *
      * @param {number}   userId   The account's ID
      * @param {string[]} videoIds The videos in the list
      *
-     * @return {Record<string, { progress?: number; watched: boolean }>}
+     * @return {Record<string, Watched>}
      */
-    watched(userId: number, videoIds: string[]): Record<string, { progress?: number; watched: boolean }> {
-        const out: Record<string, { progress?: number; watched: boolean }> = {};
+    watched(userId: number, videoIds: string[]): Record<string, Watched> {
+        const out: Record<string, Watched> = {};
 
         if (!videoIds.length) {
             return out;
@@ -128,24 +167,26 @@ export class HistoryStore {
         const rows = this.db
             // Streams watched while live aren't "watched": the recording may be hours of something else.
             .query(
-                `SELECT video_id, position, duration, in_history FROM watch_history WHERE user_id = ? AND live = 0
-                    AND video_id IN (${videoIds.map(() => '?').join(',')})`,
+                `SELECT video_id, position, duration, in_history, finished, finish_at FROM watch_history
+                    WHERE user_id = ? AND live = 0 AND video_id IN (${videoIds.map(() => '?').join(',')})`,
             )
             .all(userId, ...videoIds) as Array<{
             video_id:   string;
             position:   number | null;
             duration:   number | null;
             in_history: number;
+            finished:   number;
+            finish_at:  number | null;
         }>;
 
         for (const r of rows) {
             const progress = r.duration && r.position != null ? Math.min(1, r.position / r.duration) : undefined;
 
-            if (progress === undefined && !r.in_history) {
+            if (progress === undefined && !r.in_history && !r.finished) {
                 continue;
             }
 
-            out[r.video_id] = { progress, watched: !!r.in_history };
+            out[r.video_id] = { progress, watched: !!r.in_history, finished: !!r.finished, again: isAgain(r) };
         }
 
         return out;
@@ -173,8 +214,8 @@ export class HistoryStore {
         this.db.run(
             `INSERT INTO watch_history
        (user_id, video_id, title, channel_id, channel_name, duration, position, in_history, live, playlist,
-        watched_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        finished, finish_at, watched_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        ON CONFLICT(user_id, video_id) DO UPDATE SET
          title = CASE WHEN excluded.title != '' THEN excluded.title ELSE title END,
          channel_id = CASE WHEN excluded.channel_id != '' THEN excluded.channel_id ELSE channel_id END,
@@ -184,6 +225,8 @@ export class HistoryStore {
          in_history = max(in_history, excluded.in_history),
          live = excluded.live,
          playlist = excluded.playlist,
+         finished = max(finished, excluded.finished),
+         finish_at = coalesce(excluded.finish_at, finish_at),
          watched_at = excluded.watched_at`,
             [
                 userId,
@@ -196,6 +239,8 @@ export class HistoryStore {
                 rec.history ? 1 : 0,
                 p.live ? 1 : 0,
                 p.playlist && !p.live ? JSON.stringify(playlistPlay(p.playlist) ?? null) : null,
+                p.finished && !p.live ? 1 : 0,
+                !p.live && Number.isFinite(p.finishAt) && p.finishAt! > 0 ? p.finishAt! : null,
                 Date.now(),
             ],
         );
@@ -238,7 +283,8 @@ export class HistoryStore {
         const before = cursor ? Number(Buffer.from(cursor, 'base64url').toString()) : Number.MAX_SAFE_INTEGER;
         const rows = this.db
             .query(
-                `SELECT video_id, title, channel_id, channel_name, duration, position, live, playlist, watched_at
+                `SELECT video_id, title, channel_id, channel_name, duration, position, live, playlist, finished,
+                    finish_at, watched_at
                     FROM watch_history
          WHERE user_id = ? AND in_history = 1 AND watched_at < ? ORDER BY watched_at DESC LIMIT ?`,
             )
@@ -251,6 +297,8 @@ export class HistoryStore {
             position:     number | null;
             live:         number;
             playlist:     string | null;
+            finished:     number;
+            finish_at:    number | null;
             watched_at:   number;
         }>;
         const page = rows.slice(0, PAGE);
@@ -264,6 +312,8 @@ export class HistoryStore {
             streamed:  r.live ? true : undefined,
             watchedAt: new Date(r.watched_at).toISOString(),
             progress:  r.duration && r.position != null ? Math.min(1, r.position / r.duration) : undefined,
+            finished:  r.finished ? true : undefined,
+            again:     isAgain(r),
             playlist:  r.playlist ? playlistPlay(JSON.parse(r.playlist)) : undefined,
         }));
         const last = page.at(-1);

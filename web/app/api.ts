@@ -25,6 +25,8 @@ export interface Segment {
 
 /** A video as the watch page gets it (only what the viewer's settings allow). */
 export type Video = Omit<VideoDetails, 'channel' | 'related' | 'views' | 'likes' | 'thumbnail'> & {
+    /** From where it counts as watched to the end (seconds); absent for live streams. */
+    finishAt?:      number;
     channel?:       { id: string; name?: string; avatar?: string; subscribers?: string };
     /** Left out when the viewer has thumbnails switched off (show.thumbnails). */
     thumbnail?:     string;

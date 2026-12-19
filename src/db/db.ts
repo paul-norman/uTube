@@ -185,6 +185,20 @@ const MIGRATIONS: string[] = [
     `
   ALTER TABLE playlists ADD COLUMN source TEXT;
   `,
+
+    // 11: whether a video was watched to the end, or near enough (see finishPoint in community.ts). Kept when it's
+    // watched again. What was watched before this counts by its position, without SponsorBlock.
+    `
+  ALTER TABLE watch_history ADD COLUMN finished INTEGER NOT NULL DEFAULT 0;
+  UPDATE watch_history SET finished = 1
+      WHERE live = 0 AND duration > 0 AND position >= max(duration * 0.9, duration - 120);
+  `,
+
+    // 12: from where the video counts as finished (seconds), so that an earlier position in a finished one is known to
+    // be from watching it again. NULL: not reported; then it's worked out from the length.
+    `
+  ALTER TABLE watch_history ADD COLUMN finish_at REAL;
+  `,
 ];
 
 /**

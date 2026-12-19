@@ -275,6 +275,9 @@ p {
     height:     6px;
     background: #f00;
 }
+.card .progress.again {
+    background: #ffb3d1;
+}
 .card .title {
     display:            block;
     display:            -webkit-box;

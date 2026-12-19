@@ -178,6 +178,10 @@ export function usePopover(): Popover {
 export interface WatchedMark {
     progress?: number;
     watched:   boolean;
+    /** Watched to the end once, or near enough. */
+    finished?: boolean;
+    /** Finished before, and part way through again: `progress` is how far this time. */
+    again?:    boolean;
 }
 
 /**
@@ -226,22 +230,36 @@ export function useWatched(items: Item[]): Record<string, WatchedMark> {
     return marks;
 }
 
+/** An item, how much of it has been watched, and how to mark that. */
+interface ThumbProps {
+    /** The video, channel or playlist. */
+    it: Item;
+
+    /** How much of it has been watched, if not in the item itself. */
+    mark?: WatchedMark;
+
+    /** Whether to mark it so that it stands out (finished: greyed out), rather than with a thin bar. */
+    obvious: boolean;
+}
+
 /**
  * An item's thumbnail with its duration, badges and watched bar, or a channel's avatar.
  *
- * @param {{ it: Item; mark?: WatchedMark }} props The item and how much of it has been watched
+ * @param {ThumbProps} props The item, how much of it has been watched, and how to mark that
  *
  * @return {JSX.Element | null}
  */
-function Thumb({ it, mark }: { it: Item; mark?: WatchedMark }): JSX.Element | null {
-    const src = it.type === 'channel' ? it.avatar : it.thumbnail;
+function Thumb({ it, mark: known, obvious }: ThumbProps): JSX.Element | null {
+    const src  = it.type === 'channel' ? it.avatar : it.thumbnail;
+    const own  = it as { progress?: number; again?: boolean; finished?: boolean };
+    const mark = known ?? (own.progress != null ? { ...own, watched: true } : undefined);
 
     if (!src) {
         return null;
     }
 
     return (
-        <div class={`thumb ${it.type === 'channel' ? 'round' : ''}`}>
+        <div class={`thumb ${it.type === 'channel' ? 'round' : ''} ${obvious && mark?.finished ? 'finished' : ''}`}>
             <img src={src} alt="" loading="lazy" />
             {it.type === 'video' &&
                 (it.live ? (
@@ -250,39 +268,41 @@ function Thumb({ it, mark }: { it: Item; mark?: WatchedMark }): JSX.Element | nu
                     <span class="badge">{fmtTime(it.duration)}</span>
                 ) : null)}
             {it.type === 'playlist' && it.videoCount && <span class="badge">{it.videoCount}</span>}
-            {it.type === 'video' && (
-                <Watched
-                    mark={
-                        mark ??
-                        ((it as { progress?: number }).progress != null
-                            ? { progress: (it as { progress?: number }).progress, watched: true }
-                            : undefined)
-                    }
-                />
-            )}
+            {it.type === 'video' && <Watched mark={mark} obvious={obvious} />}
         </div>
     );
 }
 
-/** One video / channel / playlist. `layout`: grid card (home, channel) or row (results, related). */
 /**
- * `list`: the playlist this card belongs to, so playing it plays the playlist.
+ * A thumbnail's watched marker.
  *
- * @param {{ mark?: WatchedMark }} props How much of the video has been watched
+ * @param {{ mark?: WatchedMark; obvious: boolean }} props How much of the video has been watched, and how to mark that
  *
  * @return {JSX.Element | null}
  */
-function Watched({ mark }: { mark?: WatchedMark }): JSX.Element | null {
+function Watched({ mark, obvious }: { mark?: WatchedMark; obvious: boolean }): JSX.Element | null {
     if (!mark) {
         return null;
     }
 
-    // A sliver of red for anything started; "Watched" when only the history (not the position) is kept.
+    // A sliver of red for anything started, the whole width once finished, with how far it has been watched again
+    // since over it in pink; "Watched" when only the history (not the position) is kept.
+    const badge = <span class="badge watched">{t('card.watched')}</span>;
+
     if (mark.progress != null) {
-        return <span class="progress" style={{ width: `${Math.max(3, Math.round(mark.progress * 100))}%` }} />;
+        const width = `${Math.max(3, Math.round(mark.progress * 100))}%`;
+        const thick = obvious ? 'thick' : '';
+
+        return (
+            <>
+                <span class={`progress ${thick}`} style={{ width: mark.finished ? '100%' : width }} />
+                {mark.again && <span class={`progress again ${thick}`} style={{ width }} />}
+                {obvious && mark.finished && badge}
+            </>
+        );
     }
 
-    return mark.watched ? <span class="badge watched">{t('card.watched')}</span> : null;
+    return mark.watched || mark.finished ? badge : null;
 }
 
 /** An item and how to show it. */
@@ -316,11 +336,12 @@ export interface CardProps {
 export function Card({ it, layout = 'grid', extra, list, mark, menu = true }: CardProps): JSX.Element {
     const channel = it.type !== 'channel' ? it.channel : undefined;
     const meta    = metaOf(it);
+    const obvious = setting<string>('appearance.watched') === 'obvious';
 
     return (
         <div class={`card ${layout} ${it.type}`}>
             <a href={hrefOf(it, list)} class="card-link">
-                <Thumb it={it} mark={mark} />
+                <Thumb it={it} mark={mark} obvious={obvious} />
             </a>
             <div class="card-body">
                 {layout === 'grid' && channel?.avatar && (

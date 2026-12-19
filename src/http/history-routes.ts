@@ -96,6 +96,8 @@ export function createHistoryRoutes(store: AccountStore, history: HistoryStore):
                 channelId:   b.channelId,
                 channelName: b.channelName,
                 live:        b.live === true,
+                finished:    b.finished === true,
+                finishAt:    Number(b.finishAt),
                 playlist:    playlistPlay(b.playlist),
             },
             {
@@ -134,6 +136,8 @@ export function createHistoryRoutes(store: AccountStore, history: HistoryStore):
                 ...it,
                 watchedAt: page.items[i]!.watchedAt,
                 progress:  page.items[i]!.progress,
+                finished:  page.items[i]!.finished,
+                again:     page.items[i]!.again,
                 streamed:  page.items[i]!.streamed,
                 playlist:  page.items[i]!.playlist,
             })),

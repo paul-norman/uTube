@@ -568,6 +568,19 @@ main {
     height:             4px;
     background:         var(--accent);
 }
+.progress.again {
+    background: #ffb3d1;
+}
+.progress.thick {
+    height: 8px;
+}
+.thumb.finished img {
+    filter:  grayscale(1);
+    opacity: 0.4;
+}
+.thumb:has(.progress.thick) .badge {
+    bottom: 12px;
+}
 .card-body {
     display:     flex;
     gap:         12px;

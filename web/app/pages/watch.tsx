@@ -1916,9 +1916,60 @@ function reportLive(videoEl: HTMLVideoElement, v: Video): () => void {
     return () => videoEl.removeEventListener('timeupdate', tick);
 }
 
+/** Seconds to play past a video's `finishAt` before it counts as finished, so passing it on the seek bar doesn't. */
+const FINISH_AFTER = 3;
+
 /**
- * Tells the server how far we got: every 15 s while playing, on pause, and when leaving. The playlist it plays in goes
- * with it, so the History can open it there again.
+ * Calls back once the video has been watched to the end: played a little past its `finishAt`, or reached its end in any
+ * way (skipped to included).
+ *
+ * @param {HTMLMediaElement} videoEl    The element playing it
+ * @param {Video}            v          The video playing
+ * @param {() => void}       onFinished Called once
+ *
+ * @return {() => void} A cleanup
+ */
+function watchFinished(videoEl: HTMLMediaElement, v: Video, onFinished: () => void): () => void {
+    let played = 0;
+    let last   = videoEl.currentTime;
+    const stop = () => {
+        videoEl.removeEventListener('timeupdate', tick);
+        videoEl.removeEventListener('seeked', tick);
+        videoEl.removeEventListener('ended', done);
+    };
+    const done = () => {
+        stop();
+        onFinished();
+    };
+    const tick = () => {
+        const now  = videoEl.currentTime;
+        const step = now - last;
+
+        last = now;
+
+        if (videoEl.ended) {
+            return done(); // skipped to the end while paused: no "ended" event
+        }
+
+        if (v.finishAt !== undefined && now >= v.finishAt && step > 0 && step < 5 && !videoEl.paused) {
+            played += step;
+
+            if (played >= FINISH_AFTER) {
+                done();
+            }
+        }
+    };
+
+    videoEl.addEventListener('timeupdate', tick);
+    videoEl.addEventListener('seeked', tick);
+    videoEl.addEventListener('ended', done);
+
+    return stop;
+}
+
+/**
+ * Tells the server how far we got: every 15 s while playing, on pause, when it counts as finished, and when leaving.
+ * The playlist it plays in goes with it, so the History can open it there again.
  *
  * @param {HTMLVideoElement}                    videoEl   The video element
  * @param {Video}                               v         The video playing
@@ -1931,6 +1982,7 @@ function reportProgress(
     v: Video,
     playingIn: RefObject<PlaylistPlay | undefined>,
 ): () => void {
+    let finished = false;
     const send = () => {
         if (!videoEl.currentTime) {
             return;
@@ -1947,16 +1999,23 @@ function reportProgress(
                 channelId:   v.channel?.id,
                 channelName: v.channel?.name,
                 playlist:    playingIn.current,
+                finished,
+                finishAt: v.finishAt,
             }),
         }).catch(() => {});
     };
     const timer = setInterval(() => !videoEl.paused && send(), 15_000);
+    const unwatch = watchFinished(videoEl, v, () => {
+        finished = true;
+        send();
+    });
 
     videoEl.addEventListener('pause', send);
     window.addEventListener('pagehide', send);
 
     return () => {
         send();
+        unwatch();
         clearInterval(timer);
         videoEl.removeEventListener('pause', send);
         window.removeEventListener('pagehide', send);

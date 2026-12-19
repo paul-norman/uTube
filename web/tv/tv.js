@@ -788,11 +788,19 @@
             thumb.appendChild(el('span', 'badge', t('card.playlist')));
         }
 
-        if (item.progress) {
+        if (item.progress || item.finished) {
             var bar = el('span', 'progress');
 
-            bar.style.width = Math.round(Math.min(1, item.progress) * 100) + '%';
+            bar.style.width = item.finished ? '100%' : Math.round(Math.min(1, item.progress) * 100) + '%';
             thumb.appendChild(bar);
+
+            // Finished before and watched again since: how far this time, over the full bar.
+            if (item.again) {
+                var again = el('span', 'progress again');
+
+                again.style.width = Math.max(3, Math.round(item.progress * 100)) + '%';
+                thumb.appendChild(again);
+            }
         }
 
         node.appendChild(thumb);
@@ -1157,6 +1165,9 @@
         var hideAt    = null;
         var reported  = 0;
         var liveSent  = false;
+        var finished  = false;
+        var pastEnd   = 0;
+        var lastTime  = 0;
         var nextTimer = null;
         var muted     = false;
         var track     = null;
@@ -1497,6 +1508,21 @@
             times.innerHTML  = '';
             times.appendChild(document.createTextNode(clock(now) + (end ? ' / ' + clock(end) : '')));
 
+            // Finished after a few seconds' play past the point the server gave, so passing it while seeking doesn't
+            // count.
+            var step = now - lastTime;
+
+            lastTime = now;
+
+            if (details && details.finishAt !== undefined && now >= details.finishAt && step > 0 && step < 5 &&
+                !video.paused) {
+                pastEnd += step;
+
+                if (pastEnd >= 3) {
+                    finish();
+                }
+            }
+
             var segs = (details && details.segments) || [];
             var mute = false;
 
@@ -1548,8 +1574,36 @@
                 return;
             }
 
+            send();
+        }
+
+        /**
+         * Sends where watching got to, and whether the video counts as finished.
+         *
+         * @return {void}
+         */
+        function send() {
             reported = video.currentTime;
-            record({ position: video.currentTime, duration: video.duration || details.duration });
+            record({
+                position: video.currentTime,
+                duration: video.duration || details.duration,
+                finished: finished,
+                finishAt: details.finishAt,
+            });
+        }
+
+        /**
+         * Marks the video finished, once, and says so.
+         *
+         * @return {void}
+         */
+        function finish() {
+            if (finished || !details || details.live) {
+                return;
+            }
+
+            finished = true;
+            send();
         }
 
         /**
@@ -1624,6 +1678,7 @@
          * @return {void}
          */
         function onEnded() {
+            finish();
             report();
 
             if (!nextId()) {

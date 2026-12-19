@@ -102,6 +102,8 @@ Lists come as `{items, next?}`; pass `next` back as `?next=` for more (tokens la
 | GET | `/api/v1/img/ytimg/…`, `/api/v1/img/yt3/…`, `/api/v1/img/dearrow/:id/:time` | the image proxy that every `thumbnail` and `avatar` points at |
 
 A video also carries, when switched on:
+- `finishAt` (seconds; not for live streams): from where the video counts as watched to the end, so before any
+  SponsorBlock junk that ends it (what the viewer skips, and end cards). Report `finished` from there on.
 - `segments`: SponsorBlock, already resolved against the viewer's per-category choices:
   `{category, action: skip | mute | show | label | highlight, start?, end?}`. The player does the skipping.
 - `dislikes`: Return YouTube Dislike's estimate.
@@ -139,8 +141,8 @@ With a content filter, only channels the filter allows can be subscribed to, and
 
 ## Watched markers
 
-`GET /api/v1/history/progress?ids=a,b,c` (up to 100 IDs): `{videoId: {progress?, watched}}` for the
-videos the account has started, so lists can mark them. Empty for guests, and unless history or resume is on.
+`GET /api/v1/history/progress?ids=a,b,c` (up to 100 IDs): `{videoId: {progress?, watched, finished, again?}}` for
+the videos the account has started, so lists can mark them. Empty for guests, and unless history or resume is on.
 
 ## Saved videos (accounts, opt-in: `show.library`)
 
@@ -170,9 +172,9 @@ deletes what it kept.
 
 | Method | Path | |
 |---|---|---|
-| POST | `/api/v1/history/:videoId` | progress report `{position, duration?, title?, channelId?, channelName?, playlist?}`; a no-op (`204`) unless enabled. `playlist`: the playlist it's watched in, `{id, repeat?: "all"\|"one", order?: "up"\|"shuffle", seed?}` (`seed`, with `"shuffle"`: `<random>.<first video's ID>`); anything unexpected in it is left out. `{live: true, …}`: watched while live (the player sends it after 30 s): history only, no position, never marked watched; watching the recording later makes it an ordinary entry |
+| POST | `/api/v1/history/:videoId` | progress report `{position, duration?, title?, channelId?, channelName?, playlist?, finished?, finishAt?}`; a no-op (`204`) unless enabled. `finished: true`: it was watched a few seconds past `finishAt`, or reached its end (it stays finished when watched again). `finishAt`: the video's, as given with its details. `playlist`: the playlist it's watched in, `{id, repeat?: "all"\|"one", order?: "up"\|"shuffle", seed?}` (`seed`, with `"shuffle"`: `<random>.<first video's ID>`); anything unexpected in it is left out. `{live: true, …}`: watched while live (the player sends it after 30 s): history only, no position, never marked watched; watching the recording later makes it an ordinary entry |
 | GET | `/api/v1/history/:videoId` | `{position?}` where to resume (after 10 s, before the last 30 s) |
-| GET | `/api/v1/history` | newest first; video items add `watchedAt`, `progress` (0–1), `streamed: true` for live streams and `playlist` (as reported) when last watched in one |
+| GET | `/api/v1/history` | newest first; video items add `watchedAt`, `progress` (0–1), `finished: true` once watched to the end, `again: true` when `progress` is from watching it again since, `streamed: true` for live streams and `playlist` (as reported) when last watched in one |
 | DELETE | `/api/v1/history/:videoId` | remove one |
 | DELETE | `/api/v1/history?what=all\|history\|resume` | clear |
 

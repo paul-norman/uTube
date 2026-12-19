@@ -263,3 +263,41 @@ export function segmentsFor(raw: RawSegment[], actions: Record<string, string>):
 
     return out.sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
 }
+
+/** A gap (seconds) between segments, or before the end, too short to count as content. */
+const END_GAP = 5;
+
+/**
+ * Where a video's real content ends: before the SponsorBlock segments that run up to its end, back to back. Only those
+ * the viewer skips count, and end cards whatever they do with them (ignored by default, but hardly anyone watches
+ * them).
+ *
+ * @param {RawSegment[]}           raw      The video's segments (none when SponsorBlock is off)
+ * @param {Record<string, string>} actions  What to do with each category, from the viewer's settings
+ * @param {number}                 duration The video's length (seconds)
+ *
+ * @return {number}
+ */
+export function contentEnd(raw: RawSegment[], actions: Record<string, string>, duration: number): number {
+    const junk = raw
+        .filter((r) => r.actionType === 'skip' && (actions[r.category] === 'skip' || r.category === 'outro'))
+        .sort((a, b) => b.segment[1] - a.segment[1]);
+    let end = duration;
+
+    for (const { segment } of junk) {
+        if (segment[1] >= end - END_GAP) {
+            end = Math.min(end, segment[0]);
+        }
+    }
+
+    return end > 0 ? end : duration; // junk from start to end: then it's the video
+}
+
+/**
+ * From where a video counts as watched to the end: 90 % of its content, but at most two minutes before that ends.
+ *
+ * @param {number} end Where its content ends (seconds)
+ *
+ * @return {number}
+ */
+export const finishPoint = (end: number): number => Math.max(end * 0.9, end - 120);

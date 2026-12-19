@@ -406,7 +406,7 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
     },
     '/history/progress': {
         get: {
-            summary: 'Watched markers for lists: {videoId: {progress?, watched}}',
+            summary: 'Watched markers for lists: {videoId: {progress?, watched, finished, again?}}',
             tag:     'history',
             auth:    'viewer',
             query:   { ids: 'comma-separated video IDs (up to 100)' },
@@ -536,6 +536,7 @@ const SCHEMAS = {
         chapters:      { type: 'array', items: S({ title: str, start: num }) },
         related:       { type: 'array', items: ref('Item') },
         segments:      { type: 'array', items: ref('Segment') },
+        finishAt:      num,
         playable:      bool,
         reason:        str,
     }),
@@ -560,8 +561,19 @@ const SCHEMAS = {
         subscribers: str,
         tabs:        { type: 'array', items: { enum: ['videos', 'shorts', 'live', 'playlists'] } },
     }),
-    Import:   S({ data: str }, ['data']),
-    Progress: S({ position: num, duration: num, title: str, channelId: str, channelName: str }, ['position']),
+    Import: S({ data: str }, ['data']),
+    Progress: S(
+        {
+            position:    num,
+            duration:    num,
+            title:       str,
+            channelId:   str,
+            channelName: str,
+            finished:    bool,
+            finishAt:    num,
+        },
+        ['position'],
+    ),
 };
 
 const AUTH_NOTE: Record<NonNullable<Op['auth']>, string> = {

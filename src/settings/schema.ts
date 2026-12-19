@@ -103,6 +103,8 @@ export const SETTINGS: readonly SettingDef[] = [
     // The side menu as on a phone, on any screen: hidden behind ☰, opening over the page.
     bool('appearance.menuButton', 'Keep the side menu behind the ☰ button on every screen', false),
     choice('appearance.language', 'Language', ['auto', ...LANGUAGES.map((l) => l.code)], 'auto'),
+    // How lists mark what has been watched (with a history or resuming on). "obvious" greys out what was finished.
+    choice('appearance.watched', 'Watched videos in lists', ['subtle', 'obvious'], 'subtle', { accountOnly: true }),
     // What YouTube is asked in and for: searches, and YouTube's own titles and dates. "auto": the app's language,
     // and the browser's region.
     choice('appearance.youtubeLanguage', 'YouTube language', ['auto', ...YOUTUBE_LANGUAGES], 'auto'),

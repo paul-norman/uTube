@@ -616,8 +616,8 @@ describe('watch history and resume', () => {
         expect(
             (await admin.call('GET', '/api/v1/history/progress?ids=ebeNeQFUMa0,J6DHc9VoWig,aaaaaaaaaaa,bad')).json,
         ).toEqual({
-            ebeNeQFUMa0: { progress: 0.2, watched: true },
-            J6DHc9VoWig: { progress: 5 / 600, watched: true },
+            ebeNeQFUMa0: { progress: 0.2, watched: true, finished: false },
+            J6DHc9VoWig: { progress: 5 / 600, watched: true, finished: false },
         });
 
         await admin.call('PATCH', '/api/v1/me/settings', { 'privacy.history': false });
