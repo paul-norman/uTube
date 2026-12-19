@@ -157,12 +157,13 @@ returns (titles of imported videos fill in over a few minutes).
 | POST | `/api/v1/me/playlists/import` | `{name, data}`: a Google Takeout playlist CSV ("Watch later…" goes into Watch later; an existing name is added to) |
 | POST | `/api/v1/me/playlists/import` | `{url}`: copies a public or unlisted YouTube playlist (its link, or its ID); again, it adds what's new to the same copy. Both → `{playlist, found, added}` |
 | GET | `/api/v1/me/saved/:videoId` | `{playlists: [id…]}` holding the video |
-| GET | `/api/v1/me/playlists/:id?next=` | the playlist and its videos (100 a page) |
+| GET | `/api/v1/me/playlists/:id?next=` | the playlist and its videos (100 a page); `finished`: how many of them were watched to the end (with history or resume on) |
 | PATCH | `/api/v1/me/playlists/:id` | `{name}` rename (not Watch later) |
 | DELETE | `/api/v1/me/playlists/:id` | delete (not the videos, just the list) |
 | PUT | `/api/v1/me/playlists/:id/items/:videoId` | save a video (body: what the page knows about it; a missing length or channel is looked up afterwards) |
 | PATCH | `/api/v1/me/playlists/:id/items/:videoId` | `{before: videoId}` move before another, `{}` to the end |
 | DELETE | `/api/v1/me/playlists/:id/items/:videoId` | remove |
+| DELETE | `/api/v1/me/playlists/:id/items?what=all\|finished` | remove all of its videos, or those watched to the end → `{removed}` |
 
 ## Watch history and resume (accounts, opt-in)
 
@@ -172,7 +173,7 @@ deletes what it kept.
 
 | Method | Path | |
 |---|---|---|
-| POST | `/api/v1/history/:videoId` | progress report `{position, duration?, title?, channelId?, channelName?, playlist?, finished?, finishAt?}`; a no-op (`204`) unless enabled. `finished: true`: it was watched a few seconds past `finishAt`, or reached its end (it stays finished when watched again). `finishAt`: the video's, as given with its details. `playlist`: the playlist it's watched in, `{id, repeat?: "all"\|"one", order?: "up"\|"shuffle", seed?}` (`seed`, with `"shuffle"`: `<random>.<first video's ID>`); anything unexpected in it is left out. `{live: true, …}`: watched while live (the player sends it after 30 s): history only, no position, never marked watched; watching the recording later makes it an ordinary entry |
+| POST | `/api/v1/history/:videoId` | progress report `{position, duration?, title?, channelId?, channelName?, playlist?, finished?, finishAt?, left?}`; a no-op (`204`) unless enabled. `finished: true`: it was watched a few seconds past `finishAt`, or reached its end (it stays finished when watched again). `finishAt`: the video's, as given with its details. `left: true` with it: the viewer is leaving the video, so it goes from Watch later if `playback.removeWatched` is on. `playlist`: the playlist it's watched in, `{id, repeat?: "all"\|"one", order?: "up"\|"shuffle", seed?}` (`seed`, with `"shuffle"`: `<random>.<first video's ID>`); anything unexpected in it is left out. `{live: true, …}`: watched while live (the player sends it after 30 s): history only, no position, never marked watched; watching the recording later makes it an ordinary entry |
 | GET | `/api/v1/history/:videoId` | `{position?}` where to resume (after 10 s, before the last 30 s) |
 | GET | `/api/v1/history` | newest first; video items add `watchedAt`, `progress` (0–1), `finished: true` once watched to the end, `again: true` when `progress` is from watching it again since, `streamed: true` for live streams and `playlist` (as reported) when last watched in one |
 | DELETE | `/api/v1/history/:videoId` | remove one |

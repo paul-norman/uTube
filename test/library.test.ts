@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import type { Database }          from 'bun:sqlite';
 import { AccountStore }           from '../src/accounts/store.ts';
 import { openDatabase }           from '../src/db/db.ts';
+import { HistoryStore }           from '../src/history/history.ts';
 
 import { LibraryStore, parseTakeoutPlaylist, TitleFiller } from '../src/library/library.ts';
 
@@ -78,6 +79,27 @@ describe('saved videos', () => {
         lib.removeItem(a, p, 'ccccccccccc');
         expect(lib.containing(a, 'ccccccccccc')).toEqual([]);
         expect(lib.get(a, p)).toMatchObject({ name: 'Laser levels', count: 3 });
+    });
+
+    test('removing all of the videos, or only the finished ones', async () => {
+        const { db, lib, a, b } = await setup();
+        const history           = new HistoryStore(db);
+        const p                 = lib.create(a, 'Films').id;
+        const both              = { history: true, resume: true };
+
+        for (const v of ['aaaaaaaaaaa', 'bbbbbbbbbbb', 'ccccccccccc']) {
+            lib.add(a, p, { videoId: v, title: v });
+        }
+
+        history.record(a, 'aaaaaaaaaaa', { position: 9, duration: 10, finished: true }, both);
+        history.record(a, 'bbbbbbbbbbb', { position: 2, duration: 10 }, both);
+        history.record(b, 'ccccccccccc', { position: 9, duration: 10, finished: true }, both); // someone else
+        expect(lib.finished(a, p)).toBe(1);
+        expect(() => lib.removeItems(b, p, 'all')).toThrow('no such playlist');
+        expect(lib.removeItems(a, p, 'finished')).toBe(1);
+        expect(order(lib, a, p)).toEqual(['bbbbbbbbbbb', 'ccccccccccc']);
+        expect(lib.removeItems(a, p, 'all')).toBe(2);
+        expect(lib.get(a, p).count).toBe(0);
     });
 
     test('Google Takeout playlist CSVs, current and older layouts', () => {

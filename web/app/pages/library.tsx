@@ -577,9 +577,12 @@ function dragRow(e: PointerEvent, from: number, count: number, onDrop: (from: nu
  * @return {JSX.Element}
  */
 export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
-    const { route }               = useLocation();
-    const { data, error, reload } = useAsync(() => api<MyPlaylist & Page<VideoItem>>(`/me/playlists/${id}`), [id]);
-    const [items, setItems]       = useState<VideoItem[] | null>(null);
+    const { route } = useLocation();
+    const { data, error, reload } = useAsync(
+        () => api<MyPlaylist & Page<VideoItem> & { finished?: number }>(`/me/playlists/${id}`),
+        [id],
+    );
+    const [items, setItems] = useState<VideoItem[] | null>(null);
 
     useEffect(() => setItems(data ? data.items : null), [data]);
 
@@ -598,6 +601,7 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
     const remove = async (videoId: string) => {
         setItems(items.filter((i) => i.id !== videoId));
         await api(`/me/playlists/${data.id}/items/${videoId}`, { method: 'DELETE' });
+        reload(); // the counts
     };
     const move = async (from: number, to: number) => {
         if (to < 0 || to >= items.length) {
@@ -633,6 +637,17 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
         route('/feed/playlists');
     };
 
+    const removeAll = async (what: 'all' | 'finished') => {
+        const question = what === 'all' ? 'library.removeAllConfirm' : 'library.removeWatchedConfirm';
+
+        if (!confirm(t(question, { name: playlistName(data) }))) {
+            return;
+        }
+
+        await api(`/me/playlists/${data.id}/items?what=${what}`, { method: 'DELETE' });
+        reload();
+    };
+
     return (
         <div class="playlist-page">
             <div class="playlist-head">
@@ -645,6 +660,16 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
                         <a class="pill play-all" href={`/watch?v=${items[0].id}&list=${list}`}>
                             {t('playlist.playAll')}
                         </a>
+                    )}
+                    {items.length > 0 && data.finished !== undefined && (
+                        <button class="pill" disabled={!data.finished} onClick={() => removeAll('finished')}>
+                            {t('library.removeWatched', { n: data.finished })}
+                        </button>
+                    )}
+                    {items.length > 0 && (
+                        <button class="pill" onClick={() => removeAll('all')}>
+                            {t('library.removeAll')}
+                        </button>
                     )}
                     {!data.watchLater && (
                         <>

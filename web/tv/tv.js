@@ -1178,7 +1178,7 @@
                 clearTimeout(hideAt);
                 clearInterval(nextTimer);
                 clearInterval(reportTimer);
-                report();
+                report(true);
 
                 if (player) {
                     player.destroy();
@@ -1211,7 +1211,9 @@
             jump(JUMP);
         }));
 
-        var reportTimer = setInterval(report, REPORT_MS);
+        var reportTimer = setInterval(function () {
+            report(false);
+        }, REPORT_MS);
 
         video.addEventListener('click', function () {
             togglePlay();
@@ -1223,7 +1225,7 @@
         video.addEventListener('pause', function () {
             updateButtons();
             showControls();
-            report();
+            report(false);
         });
         video.addEventListener('timeupdate', onTime);
         video.addEventListener('ended', onEnded);
@@ -1563,32 +1565,38 @@
         /**
          * Says where watching got to, for history and resuming (the server ignores it unless they're on).
          *
+         * @param {boolean} left Whether the viewer is leaving the video
+         *
          * @return {void}
          */
-        function report() {
+        function report(left) {
             if (!details || details.live || me.kind !== 'user' || !video.currentTime) {
                 return;
             }
 
-            if (Math.abs(video.currentTime - reported) < 1) {
+            // Leaving a finished video always says so: it may go from Watch later.
+            if (Math.abs(video.currentTime - reported) < 1 && !(left && finished)) {
                 return;
             }
 
-            send();
+            send(left);
         }
 
         /**
          * Sends where watching got to, and whether the video counts as finished.
          *
+         * @param {boolean} left Whether the viewer is leaving the video
+         *
          * @return {void}
          */
-        function send() {
+        function send(left) {
             reported = video.currentTime;
             record({
                 position: video.currentTime,
                 duration: video.duration || details.duration,
                 finished: finished,
                 finishAt: details.finishAt,
+                left:     left,
             });
         }
 
@@ -1603,7 +1611,7 @@
             }
 
             finished = true;
-            send();
+            send(false);
         }
 
         /**
@@ -1679,7 +1687,7 @@
          */
         function onEnded() {
             finish();
-            report();
+            report(false);
 
             if (!nextId()) {
                 showControls();

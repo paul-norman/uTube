@@ -357,6 +357,72 @@ export class LibraryStore {
     }
 
     /**
+     * How many of a playlist's videos the account has finished, as far as its history or resume positions tell.
+     *
+     * @param {number} userId The account's ID
+     * @param {number} id     The playlist's ID
+     *
+     * @return {number}
+     */
+    finished(userId: number, id: number): number {
+        return (
+            this.db
+                .query(
+                    `SELECT count(*) AS n FROM playlist_items i
+                        JOIN watch_history h ON h.video_id = i.video_id AND h.user_id = ? AND h.finished = 1
+                        WHERE i.playlist_id = ?`,
+                )
+                .get(userId, id) as { n: number }
+        ).n;
+    }
+
+    /**
+     * Removes all of a playlist's videos, or only those the account has finished. The playlist stays.
+     *
+     * @param {number}             userId The account's ID
+     * @param {number}             id     The playlist's ID
+     * @param {'all' | 'finished'} what   Which videos
+     *
+     * @return {number} How many were removed
+     *
+     * @throws {StreamError} When the account has no such playlist
+     */
+    removeItems(userId: number, id: number, what: 'all' | 'finished'): number {
+        this.get(userId, id);
+
+        const removed =
+            what === 'all'
+                ? this.db.run('DELETE FROM playlist_items WHERE playlist_id = ?', [id]).changes
+                : this.db.run(
+                    `DELETE FROM playlist_items WHERE playlist_id = ? AND video_id IN
+                        (SELECT video_id FROM watch_history WHERE user_id = ? AND finished = 1)`,
+                    [id, userId],
+                ).changes;
+
+        if (removed) {
+            this.touch(id);
+        }
+
+        return removed;
+    }
+
+    /**
+     * Takes a video out of Watch later, if it's there.
+     *
+     * @param {number} userId  The account's ID
+     * @param {string} videoId The video's ID
+     *
+     * @return {void}
+     */
+    doneWatching(userId: number, videoId: string): void {
+        const id = this.watchLater(userId);
+
+        if (this.containing(userId, videoId).includes(id)) {
+            this.removeItem(userId, id, videoId);
+        }
+    }
+
+    /**
      * Move a video to just before `before` (or to the end when omitted).
      *
      * @param {number} userId   The account's ID

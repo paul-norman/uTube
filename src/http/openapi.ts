@@ -373,6 +373,14 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
         patch:  { summary: 'Rename', tag: 'library', auth: 'user' },
         delete: { summary: 'Delete a playlist', tag: 'library', auth: 'user', status: 204 },
     },
+    '/me/playlists/{id}/items': {
+        delete: {
+            summary: 'Remove all of its videos, or only those watched to the end',
+            tag:     'library',
+            auth:    'user',
+            query:   { what: 'all | finished' },
+        },
+    },
     '/me/playlists/{id}/items/{videoId}': {
         put: {
             summary: 'Save a video (body: what the page knows: title, channelId, channelName, duration)',
@@ -571,6 +579,7 @@ const SCHEMAS = {
             channelName: str,
             finished:    bool,
             finishAt:    num,
+            left:        bool,
         },
         ['position'],
     ),

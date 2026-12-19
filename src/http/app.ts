@@ -153,7 +153,7 @@ export function createApp({
         '/api/v1',
         createV1(store, setup, { settingsChanged: (userId) => enforceRecordingSettings(store, history, userId) }),
     );
-    app.route('/api/v1', createHistoryRoutes(store, history));
+    app.route('/api/v1', createHistoryRoutes(store, history, library));
 
     if (desktop) {
         app.route('/api/v1', createDesktopRoutes(desktop));

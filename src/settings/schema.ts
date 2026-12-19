@@ -154,6 +154,8 @@ export const SETTINGS: readonly SettingDef[] = [
     bool('playback.captions', 'Show captions when available', false),
     bool('playback.audioOnly', 'Sound only: start videos without the picture', false),
     bool('playback.download', 'Download button', true),
+    // When leaving a video that was finished (see finishPoint). Works without a history: the player says so.
+    bool('playback.removeWatched', 'Remove videos from Watch later once watched', false, { accountOnly: true }),
 
     // Privacy (accounts only: guests never have anything recorded)
     bool('privacy.history', 'Keep a watch history', false, { accountOnly: true }),

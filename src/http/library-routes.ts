@@ -230,9 +230,11 @@ export function createLibraryRoutes(
 
         return c.json({
             ...p,
-            name:  p.watchLater ? WATCH_LATER : p.name,
-            items: asVideos(page.items, s),
-            next:  page.next,
+            name:     p.watchLater ? WATCH_LATER : p.name,
+            items:    asVideos(page.items, s),
+            next:     page.next,
+            // Only known with a history or resuming on.
+            finished: s['privacy.history'] || s['privacy.resume'] ? library.finished(userId, id) : undefined,
         });
     });
 
@@ -248,6 +250,19 @@ export function createLibraryRoutes(
         library.remove(userId, idParam(c));
 
         return c.body(null, 204);
+    });
+
+    /** Empty a playlist: all of it, or (?what=finished) only what the viewer has watched to the end. */
+    api.delete('/me/playlists/:id/items', (c) => {
+        const { userId } = ctx(c);
+        const id         = idParam(c);
+        const what       = c.req.query('what');
+
+        if (what !== 'all' && what !== 'finished') {
+            throw new StreamError('what must be all or finished', 400);
+        }
+
+        return c.json({ removed: library.removeItems(userId, id, what) });
     });
 
     /** Save a video: the page sends what it knows about it, so little or nothing is fetched from YouTube. */

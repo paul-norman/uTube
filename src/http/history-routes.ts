@@ -4,6 +4,7 @@ import type { AccountStore } from '../accounts/store.ts';
 import { StreamError }       from '../streams/types.ts';
 
 import { playlistPlay, type HistoryStore } from '../history/history.ts';
+import type { LibraryStore }               from '../library/library.ts';
 
 import { requireUser, requireViewer, type AppContext, type AppEnv } from './auth.ts';
 
@@ -37,10 +38,15 @@ export function enforceRecordingSettings(store: AccountStore, history: HistorySt
  *
  * @param {AccountStore} store   The account store (for the viewer's privacy settings)
  * @param {HistoryStore} history The history store
+ * @param {LibraryStore} library The accounts' playlists (finished videos can leave Watch later)
  *
  * @return {Hono<AppEnv>}
  */
-export function createHistoryRoutes(store: AccountStore, history: HistoryStore): Hono<AppEnv> {
+export function createHistoryRoutes(
+    store: AccountStore,
+    history: HistoryStore,
+    library: LibraryStore,
+): Hono<AppEnv> {
     const api = new Hono<AppEnv>();
     const videoId = (c: AppContext) => {
         const id = c.req.param('videoId') ?? '';
@@ -105,6 +111,11 @@ export function createHistoryRoutes(store: AccountStore, history: HistoryStore):
                 resume:  !!s['privacy.resume'],
             },
         );
+
+        // Only once they leave the video: until then it may still be playing from the list.
+        if (b.finished === true && b.left === true && s['playback.removeWatched'] && s['show.library']) {
+            library.doneWatching(v.user.id, id);
+        }
 
         return c.body(null, 204);
     });

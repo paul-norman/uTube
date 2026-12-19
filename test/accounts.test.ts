@@ -1024,6 +1024,36 @@ describe('signing a TV in', () => {
 });
 
 describe('saved videos', () => {
+    test('a finished video leaves Watch later when the viewer leaves it, if they want that', async () => {
+        const { adminClient } = setupApp();
+        const c               = await adminClient();
+        const later           = '/api/v1/me/playlists/watch-later';
+        const count           = async () => (await c.call('GET', later)).json.items.length;
+        const report          = (b: object) =>
+            c.call('POST', '/api/v1/history/ebeNeQFUMa0', { position: 580, duration: 600, ...b });
+
+        await c.call('PATCH', '/api/v1/me/settings', { 'show.library': true });
+        await c.call('PUT', `${later}/items/ebeNeQFUMa0`, {
+            title:       'Octopus',
+            channelId:   'UCwmZiChSryoWQCZMIQezgTg',
+            channelName: 'BBC',
+            duration:    600,
+        });
+        await report({ finished: true, left: true });
+        expect(await count()).toBe(1); // off unless asked for
+
+        // With neither history nor resume on: nothing else is kept.
+        await c.call('PATCH', '/api/v1/me/settings', { 'playback.removeWatched': true });
+        await report({ finished: true });
+        await report({ left: true });
+        expect(await count()).toBe(1);
+        expect((await report({ finished: true, left: true })).status).toBe(204);
+        expect(await count()).toBe(0);
+        expect((await c.call('GET', later)).json.finished).toBeUndefined();
+        expect((await c.call('DELETE', `${later}/items`)).status).toBe(400);
+        expect((await c.call('DELETE', `${later}/items?what=finished`)).json).toEqual({ removed: 0 });
+    });
+
     test("a saved video missing its length or channel gets them looked up; a full one does not", async () => {
         const asked: string[] = [];
         const { adminClient } = setupApp(undefined, {

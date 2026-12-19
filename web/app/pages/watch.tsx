@@ -605,10 +605,14 @@ function usePlayer(
     const [error, setError]     = useState<string>();
     const [reloads, setReloads] = useState(0);
     const loadedId              = useRef('');
+    const currentId             = useRef('');
+
+    currentId.current = video.id;
+
     // Whether the video loaded is sound only, and the last position a video played at (for reloads): kept only while
     // it's loaded (`ready`), as the old video plays on while the next one loads.
-    const loadedSound           = useRef(false);
-    const lastAt                = useRef({ id: '', at: 0, ready: false });
+    const loadedSound = useRef(false);
+    const lastAt      = useRef({ id: '', at: 0, ready: false });
     const background            = useBackgroundSound(el, () => {
         if (loadedSound.current && !audioOnly) {
             setReloads((n) => n + 1);
@@ -759,6 +763,10 @@ function usePlayer(
 
         const cleanups: Array<() => void> = [];
 
+        // As this effect is cleaned up: whether the viewer is off to another video, or the player is closing (its own
+        // effect, above, has been cleaned up by then), rather than this one loading again.
+        const leaving = () => currentId.current !== video.id || !shakaRef.current;
+
         let cancelled = false;
 
         // Near the end, ready the video that follows straight on (if one does), and in the last second, time the bridge
@@ -849,8 +857,8 @@ function usePlayer(
             cleanups.push(mediaSession(sound, video, true));
             cleanups.push(sponsorBlock(sound, video.segments ?? [], onNote));
 
-            if (isUser.value && (setting('privacy.history') || setting('privacy.resume'))) {
-                cleanups.push(reportProgress(sound, video, playingIn));
+            if (reports()) {
+                cleanups.push(reportProgress(sound, video, playingIn, leaving));
             }
 
             cleanups.push(watchEnd(sound));
@@ -1078,8 +1086,8 @@ function usePlayer(
                 }
             }
 
-            if (isUser.value && (setting('privacy.history') || setting('privacy.resume'))) {
-                cleanups.push(reportProgress(videoEl, video, playingIn));
+            if (reports()) {
+                cleanups.push(reportProgress(videoEl, video, playingIn, leaving));
             }
 
             cleanups.push(watchEnd(videoEl));
@@ -1100,6 +1108,12 @@ function usePlayer(
         return () => {
             cancelled = true;
             cleanups.forEach((f) => f());
+
+            // Left while it was loading again, after it had finished: nothing above was there to say so.
+            if (finishedId === video.id && leaving()) {
+                finishedId = '';
+                postProgress(video, playingIn.current, lastAt.current.at, video.duration, true, true);
+            }
         };
     }, [video.id, audioOnly, reloads]);
 
@@ -1968,12 +1982,66 @@ function watchFinished(videoEl: HTMLMediaElement, v: Video, onFinished: () => vo
 }
 
 /**
+ * The video that counts as finished since it was opened ('' if it doesn't yet), kept while it loads again (sound only
+ * switched on, say) until the viewer leaves it.
+ */
+let finishedId = '';
+
+/**
+ * Whether the server has any use for progress reports: a history, resume positions, or a Watch later to tidy.
+ *
+ * @return {boolean}
+ */
+const reports = (): boolean =>
+    isUser.value &&
+    !!(setting('privacy.history') || setting('privacy.resume') || setting('playback.removeWatched'));
+
+/**
+ * Sends one progress report.
+ *
+ * @param {Video}                    v        The video
+ * @param {PlaylistPlay | undefined} playlist The playlist it plays in, if any
+ * @param {number}                   position Where it is (seconds)
+ * @param {number | undefined}       duration Its length (seconds)
+ * @param {boolean}                  finished Whether it counts as finished
+ * @param {boolean}                  left     Whether the viewer is leaving it
+ *
+ * @return {void}
+ */
+function postProgress(
+    v: Video,
+    playlist: PlaylistPlay | undefined,
+    position: number,
+    duration: number | undefined,
+    finished: boolean,
+    left: boolean,
+): void {
+    void fetch(`/api/v1/history/${v.id}`, {
+        method:    'POST',
+        keepalive: true,
+        headers:   { 'content-type': 'application/json' },
+        body: JSON.stringify({
+            position,
+            duration,
+            title:       v.originalTitle ?? v.title,
+            channelId:   v.channel?.id,
+            channelName: v.channel?.name,
+            playlist,
+            finished,
+            finishAt: v.finishAt,
+            left,
+        }),
+    }).catch(() => {});
+}
+
+/**
  * Tells the server how far we got: every 15 s while playing, on pause, when it counts as finished, and when leaving.
  * The playlist it plays in goes with it, so the History can open it there again.
  *
  * @param {HTMLVideoElement}                    videoEl   The video element
  * @param {Video}                               v         The video playing
  * @param {RefObject<PlaylistPlay | undefined>} playingIn The playlist it plays in, if any
+ * @param {() => boolean}                       leaving   Whether the viewer is leaving the video, at the cleanup
  *
  * @return {() => void} A cleanup that sends the position one last time and stops
  */
@@ -1981,44 +2049,42 @@ function reportProgress(
     videoEl: HTMLMediaElement,
     v: Video,
     playingIn: RefObject<PlaylistPlay | undefined>,
+    leaving: () => boolean,
 ): () => void {
-    let finished = false;
-    const send = () => {
+    let finished = finishedId === v.id;
+    const send = (left = false) => {
         if (!videoEl.currentTime) {
             return;
         }
 
-        void fetch(`/api/v1/history/${v.id}`, {
-            method:    'POST',
-            keepalive: true,
-            headers:   { 'content-type': 'application/json' },
-            body: JSON.stringify({
-                position:    videoEl.currentTime,
-                duration:    videoEl.duration || v.duration,
-                title:       v.originalTitle ?? v.title,
-                channelId:   v.channel?.id,
-                channelName: v.channel?.name,
-                playlist:    playingIn.current,
-                finished,
-                finishAt: v.finishAt,
-            }),
-        }).catch(() => {});
+        postProgress(v, playingIn.current, videoEl.currentTime, videoEl.duration || v.duration, finished, left);
     };
     const timer = setInterval(() => !videoEl.paused && send(), 15_000);
     const unwatch = watchFinished(videoEl, v, () => {
-        finished = true;
+        finished   = true;
+        finishedId = v.id;
         send();
     });
 
-    videoEl.addEventListener('pause', send);
-    window.addEventListener('pagehide', send);
+    const onPause = () => send();
+    const onHide  = () => send(true);
+
+    videoEl.addEventListener('pause', onPause);
+    window.addEventListener('pagehide', onHide);
 
     return () => {
-        send();
+        const left = leaving();
+
+        send(left);
+
+        if (left) {
+            finishedId = '';
+        }
+
         unwatch();
         clearInterval(timer);
-        videoEl.removeEventListener('pause', send);
-        window.removeEventListener('pagehide', send);
+        videoEl.removeEventListener('pause', onPause);
+        window.removeEventListener('pagehide', onHide);
     };
 }
 

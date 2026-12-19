@@ -271,7 +271,8 @@ export const newShuffleSeed = (firstId: string): string =>
 
 /**
  * The order to play a playlist's videos in: their positions in the list, top to bottom, bottom to top, or shuffled. A
- * shuffle is the same every time for the same seed and videos, and starts with the seed's video.
+ * shuffle is the same every time for the same seed, and starts with the seed's video. Each video's place depends only
+ * on the seed and the video itself, so one removed while the playlist plays leaves the rest in order.
  *
  * @param {string[]}     ids The playlist's videos, as listed
  * @param {PlaylistPlay} pl  How it plays
@@ -291,24 +292,17 @@ export function playOrder(ids: string[], pl: PlaylistPlay): number[] {
 
     const [random = '', first = ''] = pl.seed.split('.');
 
-    // mulberry32, seeded from the random part.
-    let state = [...random].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 2654435761) >>> 0, 2166136261);
-    const next = () => {
-        state  = (state + 0x6d2b79f5) >>> 0;
-
-        let x = state;
+    // A number per video: the seed and its ID hashed (FNV-1a, then mixed so that similar IDs end up far apart).
+    const ranks = ids.map((id) => {
+        let x = [...`${random}.${id}`].reduce((h, ch) => Math.imul(h ^ ch.charCodeAt(0), 16777619), 2166136261);
 
         x = Math.imul(x ^ (x >>> 15), x | 1);
         x ^= x + Math.imul(x ^ (x >>> 7), x | 61);
 
-        return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
-    };
+        return (x ^ (x >>> 14)) >>> 0;
+    });
 
-    for (let i = order.length - 1; i > 0; i--) {
-        const j = Math.floor(next() * (i + 1));
-
-        [order[i], order[j]] = [order[j]!, order[i]!];
-    }
+    order.sort((a, b) => ranks[a]! - ranks[b]! || a - b);
 
     const start = order.findIndex((i) => ids[i] === first);
 
