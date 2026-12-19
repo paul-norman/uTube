@@ -202,6 +202,21 @@ describe('sign-in', () => {
         expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
     });
 
+    test('many wrong passwords at once are limited like one after another', async () => {
+        const { adminClient, client } = setupApp();
+
+        await adminClient();
+
+        const answers = await Promise.all(
+            Array.from({ length: 30 }, () =>
+                client().call('POST', '/api/v1/auth/login', { username: 'admin', password: 'not this one' }),
+            ),
+        );
+
+        expect(answers.filter((r) => r.status === 401).length).toBe(10);
+        expect(answers.filter((r) => r.status === 429).length).toBe(20);
+    });
+
     test('sign in, then sign out ends the session', async () => {
         const { adminClient, client } = setupApp();
 

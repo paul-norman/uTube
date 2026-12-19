@@ -207,23 +207,26 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
         const username = str(b.username, 'username').trim().toLowerCase();
         const password = str(b.password, 'password');
         const ip       = c.get('clientIp');
-        const keys     = [`ip:${ip}`, `user:${username}`];
+        const keys     = [`ip:${ip}`, `user:${username.slice(0, 64)}`];
         const wait     = limiter.retryAfter(...keys);
 
         if (wait) {
             return c.json({ error: 'too many failed sign-ins; try again later' }, 429, { 'retry-after': String(wait) });
         }
 
+        // Counted before the password is checked, which takes a while: many attempts at once would all pass otherwise.
+        limiter.fail(...keys);
+
         const user = await store.verifyLogin(username, password);
 
         if (!user) {
-            limiter.fail(...keys);
             log.info('failed sign-in', { username: username.slice(0, 32) });
 
             throw new AccountError('wrong username or password', 401, 'wrongPassword');
         }
 
-        limiter.clear(`user:${username}`);
+        limiter.takeBack(...keys);
+        limiter.clear(keys[1]!);
 
         const { token } = store.createSession(user.id, 'web');
 
@@ -296,11 +299,15 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
             return c.json({ error: 'too many attempts; try again later' }, 429, { 'retry-after': String(wait) });
         }
 
-        if (!(await store.checkPassword(v.user.id, str(b.currentPassword, 'currentPassword')))) {
-            limiter.fail(`pw:${v.user.id}`);
+        const current = str(b.currentPassword, 'currentPassword');
 
+        limiter.fail(`pw:${v.user.id}`); // before the check, as when signing in
+
+        if (!(await store.checkPassword(v.user.id, current))) {
             throw new AccountError('the current password is wrong', 403, 'wrongCurrentPassword');
         }
+
+        limiter.takeBack(`pw:${v.user.id}`);
 
         await store.setPassword(v.user.id, str(b.newPassword, 'newPassword'));
         store.revokeAllSessions(v.user.id, v.sessionId); // sign out everywhere else

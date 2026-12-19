@@ -458,6 +458,25 @@ export class FailureLimiter {
     }
 
     /**
+     * Takes back each key's latest failure: an attempt counted before it was checked turned out right.
+     *
+     * @param {...string} keys The keys it was counted against
+     *
+     * @return {void}
+     */
+    takeBack(...keys: string[]): void {
+        for (const k of keys) {
+            const list = (this.failures.get(k) ?? []).slice(0, -1);
+
+            if (list.length) {
+                this.failures.set(k, list);
+            } else {
+                this.failures.delete(k);
+            }
+        }
+    }
+
+    /**
      * Forgets a key's failures (after a success).
      *
      * @param {string} key The key
