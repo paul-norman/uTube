@@ -1,9 +1,10 @@
-import { describe, expect, test } from 'bun:test';
-import { projectItems }           from '../src/http/content-routes.ts';
-import { builtInDefaults }        from '../src/settings/schema.ts';
-import type { StreamService }     from '../src/streams/service.ts';
-import { ContentService }         from '../src/youtube/content.ts';
-import type { YouTubeSessions }   from '../src/youtube/sessions.ts';
+import { describe, expect, test }    from 'bun:test';
+import { projectItems }              from '../src/http/content-routes.ts';
+import { builtInDefaults }           from '../src/settings/schema.ts';
+import type { StreamService }        from '../src/streams/service.ts';
+import { BlockedError, StreamError } from '../src/streams/types.ts';
+import { ContentService }            from '../src/youtube/content.ts';
+import type { YouTubeSessions }      from '../src/youtube/sessions.ts';
 
 import { collectItems, parseDuration, proxyImage } from '../src/youtube/normalize.ts';
 
@@ -156,6 +157,30 @@ describe('projection by settings', () => {
 
         expect(out.map((i) => i.id)).toEqual(['ebeNeQFUMa0', 'aaaaaaaaaaa', 'bbbbbbbbbbb']);
         expect(out[0]).toMatchObject({ views: '28M', duration: 235, channel: { name: 'BBC Earth' } });
+    });
+});
+
+describe('details while YouTube blocks the direct clients', () => {
+    const aud = { filter: 'off', locale: { hl: 'en', gl: 'GB' } } as const;
+    const content = (sabrInfo: () => Promise<unknown>) =>
+        new ContentService({} as YouTubeSessions, {
+            playerInfo: () => Promise.reject(new BlockedError('walled')),
+            sabrInfo,
+        } as unknown as StreamService);
+
+    test('come from SABR, so the video can play', async () => {
+        const info = { basic_info: { title: 'Octopus', author: 'BBC Earth', channel_id: 'UCx', duration: 235 } };
+        const d    = await content(async () => info).video('ebeNeQFUMa0', aud, {} as never);
+
+        expect(d).toMatchObject({ title: 'Octopus', playable: true, duration: 235, channel: { name: 'BBC Earth' } });
+    });
+
+    test("say YouTube is blocking the server when SABR can't help, unless the video itself is refused", async () => {
+        const fails = (err: Error) => content(() => Promise.reject(err)).video('ebeNeQFUMa0', aud, {} as never);
+
+        await expect(fails(new StreamError('no minter', 503))).rejects.toBeInstanceOf(BlockedError);
+        await expect(fails(new StreamError('live', 501, true))).rejects.toBeInstanceOf(BlockedError);
+        await expect(fails(new StreamError('age-restricted', 403, true))).rejects.toThrow('age-restricted');
     });
 });
 

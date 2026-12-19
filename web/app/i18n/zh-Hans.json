@@ -131,6 +131,7 @@
     "error.wrongCurrentPassword": "当前密码不正确。",
     "error.wrongPassword":        "用户名或密码错误。",
     "error.wrongSetupCode":       "设置代码错误（可在服务器日志中找到）。",
+    "error.youtubeBlocked":       "YouTube 目前屏蔽了此服务器的网络地址（“确认你不是机器人”检查），因此无法播放视频。这在使用 VPN 或托管服务商时很常见，通常会自行恢复：请稍后再试，或让服务器换一种方式联网。",
     "error.youtubeFailed":        "YouTube 没有正常响应。请稍后再试。",
 
     "feed.empty": "还没有视频。请订阅频道，或在“订阅内容 → 管理”中导入你的订阅。",

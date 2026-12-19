@@ -228,6 +228,30 @@ describe('PlainSource clients', () => {
         );
         expect(plain.recentInfo('J6DHc9VoWig')?.client).toBe('ANDROID_VR');
     });
+
+    const walled = {
+        playability_status: { status: 'LOGIN_REQUIRED', reason: "Sign in to confirm you're not a bot" },
+    };
+
+    test('walled everywhere: one fresh visitor ID, then no more requests for a while, whatever the video', async () => {
+        const { BlockedError } = await import('../src/streams/types.ts');
+        const { plain, asked } = await source({ VISIONOS: walled, ANDROID_VR: walled });
+
+        await expect(plain.resolve('J6DHc9VoWig')).rejects.toBeInstanceOf(BlockedError);
+        expect(asked.length).toBe(4);
+        await expect(plain.resolve('ebeNeQFUMa0')).rejects.toBeInstanceOf(BlockedError);
+        expect(asked.length).toBe(4);
+    });
+
+    test("an answer about the video from either client means the address isn't blocked", async () => {
+        const { BlockedError } = await import('../src/streams/types.ts');
+        const unplayable       = { playability_status: { status: 'UNPLAYABLE', reason: 'Private' } };
+        const { plain, asked } = await source({ VISIONOS: walled, ANDROID_VR: unplayable });
+
+        await expect(plain.resolve('J6DHc9VoWig')).rejects.not.toBeInstanceOf(BlockedError);
+        await plain.resolve('J6DHc9VoWig').catch(() => {});
+        expect(asked.length).toBe(8);
+    });
 });
 
 describe('StreamService.playerInfo', () => {

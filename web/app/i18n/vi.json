@@ -131,6 +131,7 @@
     "error.wrongCurrentPassword": "Mật khẩu hiện tại không đúng.",
     "error.wrongPassword":        "Sai tên người dùng hoặc mật khẩu.",
     "error.wrongSetupCode":       "Sai mã thiết lập (mã nằm trong nhật ký máy chủ).",
+    "error.youtubeBlocked":       "YouTube hiện đang chặn địa chỉ internet của máy chủ này (bước kiểm tra “không phải robot”), nên không phát được video. Điều này thường gặp với VPN và nhà cung cấp máy chủ, và thường tự hết: hãy thử lại sau, hoặc kết nối máy chủ theo cách khác.",
     "error.youtubeFailed":        "YouTube không phản hồi đúng. Hãy thử lại sau giây lát.",
 
     "feed.empty": "Chưa có video nào. Hãy đăng ký kênh, hoặc nhập danh sách kênh đăng ký trong Kênh đăng ký → Quản lý.",

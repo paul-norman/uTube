@@ -131,6 +131,7 @@
     "error.wrongCurrentPassword": "Le mot de passe actuel est incorrect.",
     "error.wrongPassword":        "Nom d'utilisateur ou mot de passe incorrect.",
     "error.wrongSetupCode":       "Code de configuration incorrect (il se trouve dans le journal du serveur).",
+    "error.youtubeBlocked":       "YouTube bloque pour le moment l'adresse internet de ce serveur (sa vérification anti-robot) : les vidéos ne peuvent pas être lues. C'est courant avec les VPN et les hébergeurs, et cela passe souvent tout seul : réessayez plus tard, ou connectez le serveur autrement.",
     "error.youtubeFailed":        "YouTube n'a pas répondu correctement. Réessayez dans un instant.",
 
     "feed.empty": "Aucune vidéo pour l'instant. Abonnez-vous à des chaînes, ou importez vos abonnements dans Abonnements → Gérer.",

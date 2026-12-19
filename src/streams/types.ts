@@ -77,3 +77,28 @@ export class StreamError extends Error {
         this.params = params;
     }
 }
+
+/** How long YouTube isn't asked again after its "not a bot" wall, longer each time in a row. */
+export const WALL_PAUSES_MS = [60_000, 5 * 60_000, 15 * 60_000, 30 * 60_000] as const;
+
+/**
+ * Whether a player response is YouTube's "Sign in to confirm you're not a bot" wall.
+ *
+ * @param {string} status The response's playability status
+ * @param {string} reason Its reason
+ *
+ * @return {boolean}
+ */
+export const isWall = (status: string, reason: string): boolean => status === 'LOGIN_REQUIRED' && /bot/i.test(reason);
+
+/** YouTube's "not a bot" wall stands in front of every video: it's blocking this server's address. */
+export class BlockedError extends StreamError {
+    /**
+     * Creates the error.
+     *
+     * @param {string} detail What was refused, for the log
+     */
+    constructor(detail: string) {
+        super(`YouTube is blocking this server's address for now (${detail})`, 502, false, 'youtubeBlocked');
+    }
+}

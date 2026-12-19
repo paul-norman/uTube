@@ -1,9 +1,9 @@
-import { describe, expect, test }            from 'bun:test';
-import { AccountStore }                      from '../src/accounts/store.ts';
-import { openDatabase }                      from '../src/db/db.ts';
-import { exportSubscriptions, parseImport }  from '../src/subscriptions/formats.ts';
-import { parseFeed, type Feed }              from '../src/subscriptions/rss.ts';
-import { relativeTime, SubscriptionService } from '../src/subscriptions/service.ts';
+import { describe, expect, test }                         from 'bun:test';
+import { AccountStore }                                   from '../src/accounts/store.ts';
+import { openDatabase }                                   from '../src/db/db.ts';
+import { exportSubscriptions, parseImport }               from '../src/subscriptions/formats.ts';
+import { parseFeed, type Feed }                           from '../src/subscriptions/rss.ts';
+import { FeedRefused, relativeTime, SubscriptionService } from '../src/subscriptions/service.ts';
 
 const A = 'UC95hHLC1hZCeFCjQHQzmRdQ';
 const B = 'UCwmZiChSryoWQCZMIQezgTg';
@@ -146,18 +146,18 @@ describe('subscription service', () => {
                 ],
             },
         };
-        let failNext = false;
+        let failNext: boolean | Error = false;
         const subs = new SubscriptionService(db, async (id) => {
             fetched.push(id);
 
             if (failNext) {
-                throw new Error('boom');
+                throw failNext === true ? new Error('boom') : failNext;
             }
 
             return feeds[id] ?? null;
         });
 
-        return { db, subs, u1, u2, fetched, fail: (v: boolean) => (failNext = v) };
+        return { db, subs, u1, u2, fetched, fail: (v: boolean | Error) => (failNext = v) };
     };
 
     test('subscribe fetches a new channel once; the feed is newest first, Shorts optional, paged', async () => {
@@ -238,6 +238,34 @@ describe('subscription service', () => {
         expect(c.next_fetch_at - Date.now()).toBeGreaterThan(3 * 60_000);
         subs.unsubscribe(u1.id, A);
         expect(subs.status()).toMatchObject({ channels: 0, videos: 0 });
+    });
+
+    test('refused several times in a row: every feed waits, and one success ends it', async () => {
+        const { db, subs, u1, fetched, fail } = await setup();
+
+        const due = () => db.run('UPDATE channels SET next_fetch_at = 0');
+
+        subs.importChannels(u1.id, [{ id: A }, { id: B }]);
+        fail(new FeedRefused('feed answered 503'));
+        due();
+        await subs.tick();
+        due();
+        await subs.tick(); // the third refusal pauses them all
+        expect(fetched.length).toBe(3);
+        due();
+        await subs.tick();
+        expect(fetched.length).toBe(3);
+
+        // Once the pause is over, one more refusal starts the next; an answer ends it.
+        (subs as any).pause.until = 0;
+        await subs.tick();
+        expect(fetched.length).toBe(4);
+        (subs as any).pause.until = 0;
+        fail(false);
+        due();
+        await subs.tick();
+        expect(fetched.length).toBe(6);
+        expect(subs.status().failing).toBe(0);
     });
 
     test('relative times', () => {

@@ -5,13 +5,13 @@
 //   off         the plain visitor session
 //   restricted  a session with YouTube Restricted Mode on
 //   kids        the YouTube Kids client: its catalogue only
-import { Parser, type Innertube } from 'youtubei.js';
-import { logger }                 from '../log.ts';
-import type { StreamService }     from '../streams/service.ts';
-import { StreamError }            from '../streams/types.ts';
-import { Limiter }                from '../util/limiter.ts';
-import { SingleFlight }           from '../util/singleflight.ts';
-import { TtlCache }               from '../util/ttl-cache.ts';
+import { Parser, type Innertube }    from 'youtubei.js';
+import { logger }                    from '../log.ts';
+import type { StreamService }        from '../streams/service.ts';
+import { BlockedError, StreamError } from '../streams/types.ts';
+import { Limiter }                   from '../util/limiter.ts';
+import { SingleFlight }              from '../util/singleflight.ts';
+import { TtlCache }                  from '../util/ttl-cache.ts';
 
 import {
     avatarOf,
@@ -479,6 +479,20 @@ export class ContentService {
 
             return this.fromBasicInfo(videoId, info, true);
         } catch (err) {
+            // Blocked, whatever the video: SABR's PO token may still get through. No other client would.
+            if (err instanceof BlockedError) {
+                try {
+                    const d = this.fromBasicInfo(videoId, await this.streams.sabrInfo(videoId), true);
+
+                    log.info('plain clients blocked; playing over SABR', { videoId });
+
+                    return d;
+                } catch (sabr) {
+                    // A final answer is about the video (age-restricted, say). 501 (live) isn't: SABR can't play those.
+                    throw sabr instanceof StreamError && sabr.fatal && sabr.status !== 501 ? sabr : err;
+                }
+            }
+
             // Not playable here (age-restricted, removed, refused...). Still show what it is, if YouTube says.
             const reason    = err instanceof Error ? err.message : String(err);
             const yt        = await this.sessions.plain();

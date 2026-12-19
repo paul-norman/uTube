@@ -3,10 +3,12 @@
 // response gives a video's details, and a live stream's HLS URL, which needs no token), but its
 // on-demand URLs aren't used: since August 2026 YouTube refuses them after the first few hundred
 // KB without a PO token. Refusals are read, not guessed: a "not a bot" wall gets one fresh
-// visitor ID; an age check stops everything.
+// visitor ID, and if that's walled too, a pause (for every video: it's the address that is
+// refused); an age check stops everything.
 import { captionTracks }        from './captions.ts';
 import type { Innertube }       from 'youtubei.js';
 import { logger }               from '../log.ts';
+import { Cooldown }             from '../util/cooldown.ts';
 import { TtlCache }             from '../util/ttl-cache.ts';
 import { ytFetch }              from '../net.ts';
 import { stats }                from '../stats.ts';
@@ -14,7 +16,7 @@ import type { YouTubeSessions } from '../youtube/sessions.ts';
 
 import { durationFromFormats, toStreamFormat, toStreamFormats } from './formats.ts';
 
-import { StreamError, type StreamSet } from './types.ts';
+import { BlockedError, isWall, StreamError, type StreamSet, WALL_PAUSES_MS } from './types.ts';
 
 const log     = logger('plain');
 const CLIENTS = ['VISIONOS', 'ANDROID_VR'] as const;
@@ -48,6 +50,8 @@ export class PlainSource {
      * then its manifest within seconds: both come from one request to YouTube.
      */
     private readonly recent = new TtlCache<string, PlayerInfo>(2 * 60_000, 200);
+    /** While YouTube walls every client, whatever the video. */
+    private readonly wall = new Cooldown(WALL_PAUSES_MS);
 
     /**
      * Creates the source.
@@ -76,6 +80,7 @@ export class PlainSource {
      *
      * @return {Promise<PlainSet>}
      *
+     * @throws {BlockedError} When YouTube is blocking this server's address
      * @throws {StreamError} When the video can't be played or no client gives direct links
      */
     async resolve(videoId: string, { fresh = false } = {}): Promise<PlainSet> {
@@ -92,11 +97,17 @@ export class PlainSource {
             }
         }
 
+        if (this.wall.paused) {
+            throw new BlockedError('direct links are paused');
+        }
+
         const refusals: string[] = [];
+        let blocked              = false;
 
         for (let pass = 1; pass <= 2; pass++) {
             const yt   = await this.sessions.plain();
             let walled = false;
+            let heard  = false; // an answer about the video itself
 
             for (const client of CLIENTS) {
                 let info: Info;
@@ -120,6 +131,11 @@ export class PlainSource {
 
                 const status = info.playability_status?.status ?? 'UNKNOWN';
                 const reason = info.playability_status?.reason ?? '';
+
+                if (!isWall(status, reason)) {
+                    heard = true;
+                    this.wall.worked();
+                }
 
                 if (status === 'OK') {
                     this.recent.set(videoId, { info, client });
@@ -147,7 +163,7 @@ export class PlainSource {
                     continue;
                 }
 
-                if (status === 'LOGIN_REQUIRED' && /bot/i.test(reason)) {
+                if (isWall(status, reason)) {
                     walled = true;
                     stats.plain.walls++;
                     refuse('"not a bot" wall');
@@ -170,6 +186,8 @@ export class PlainSource {
                 refuse(`${status}${reason ? ` (${reason})` : ''}`);
             }
 
+            blocked = walled && !heard;
+
             if (walled && pass === 1) {
                 log.warn('visitor ID walled; trying once with a fresh one', { videoId });
                 await this.sessions.rerollPlain();
@@ -181,6 +199,18 @@ export class PlainSource {
         }
 
         stats.plain.failed++;
+
+        if (blocked) {
+            const ms = this.wall.refused();
+
+            if (ms) {
+                log.warn("YouTube is blocking this server's address; not asking for direct links for a while", {
+                    minutes: ms / 60_000,
+                });
+            }
+
+            throw new BlockedError(refusals.join('; '));
+        }
 
         throw new StreamError(`plain clients refused this video: ${refusals.join('; ')}`, 502);
     }

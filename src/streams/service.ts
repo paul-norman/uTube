@@ -7,14 +7,23 @@ import type { SourceOrder }     from '../config.ts';
 import { logger }               from '../log.ts';
 import type { MinterManager }   from '../potoken/manager.ts';
 import { stats }                from '../stats.ts';
+import { Cooldown }             from '../util/cooldown.ts';
 import { SingleFlight }         from '../util/singleflight.ts';
 import type { YouTubeSessions } from '../youtube/sessions.ts';
 
 import { fetchUpstreamRange, PlainSource, type PlainSet, type PlayerInfo } from './plain.ts';
 
-import { SabrVideo, type SabrStatus } from './sabr.ts';
+import { SabrVideo, type SabrInfo, type SabrStatus } from './sabr.ts';
 
-import { StreamError, type SourceChoice, type SourceName, type StreamFormat, type StreamSet } from './types.ts';
+import {
+    BlockedError,
+    StreamError,
+    WALL_PAUSES_MS,
+    type SourceChoice,
+    type SourceName,
+    type StreamFormat,
+    type StreamSet,
+} from './types.ts';
 
 const log = logger('streams');
 
@@ -50,6 +59,8 @@ export class StreamService {
     private readonly plainBroken = new Map<string, number>();
     private readonly plainFlight = new SingleFlight<string, PlainSet>();
     private readonly sabrFlight = new SingleFlight<string, SabrVideo>();
+    /** While YouTube walls SABR's player requests too. */
+    private readonly sabrWall = new Cooldown(WALL_PAUSES_MS);
     private readonly sweeper: Timer;
 
     /**
@@ -122,6 +133,8 @@ export class StreamService {
             return this.getPlain(videoId);
         }
 
+        let blocked: BlockedError | undefined;
+
         if (!this.isPlainBroken(videoId)) {
             try {
                 return await this.getPlain(videoId);
@@ -132,10 +145,16 @@ export class StreamService {
 
                 log.info('plain clients failed; falling back to SABR', { videoId, error: err });
                 stats.manifests.fallbacks++;
+                blocked = err instanceof BlockedError ? err : undefined;
             }
         }
 
-        return (await this.getSabr(videoId)).set;
+        try {
+            return (await this.getSabr(videoId)).set;
+        } catch (err) {
+            // That YouTube is blocking the address says more than why SABR couldn't help.
+            throw blocked && !(err instanceof StreamError && err.fatal) ? blocked : err;
+        }
     }
 
     /**
@@ -287,6 +306,20 @@ export class StreamService {
     }
 
     /**
+     * A video's details from SABR's player response, for when the direct clients are blocked: its PO token may get
+     * through where they don't. The video is then ready to play over SABR.
+     *
+     * @param {string} videoId The video's ID
+     *
+     * @return {Promise<SabrInfo>}
+     *
+     * @throws {StreamError} When SABR can't play it either
+     */
+    async sabrInfo(videoId: string): Promise<SabrInfo> {
+        return (await this.getSabr(videoId)).info;
+    }
+
+    /**
      * A video's cached direct-link set, if it hasn't expired.
      *
      * @param {string} videoId The video's ID
@@ -338,11 +371,28 @@ export class StreamService {
         }
 
         return this.sabrFlight.run(videoId, async () => {
-            const video = await SabrVideo.create(this.deps, videoId);
+            if (this.sabrWall.paused) {
+                throw new BlockedError('SABR is paused');
+            }
 
-            this.sabrVideos.set(videoId, video);
+            try {
+                const video = await SabrVideo.create(this.deps, videoId);
 
-            return video;
+                this.sabrWall.worked();
+                this.sabrVideos.set(videoId, video);
+
+                return video;
+            } catch (err) {
+                if (err instanceof BlockedError) {
+                    const ms = this.sabrWall.refused();
+
+                    if (ms) {
+                        log.warn('YouTube walled SABR too; not trying it for a while', { minutes: ms / 60_000 });
+                    }
+                }
+
+                throw err;
+            }
         });
     }
 

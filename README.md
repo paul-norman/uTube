@@ -302,6 +302,8 @@ With Docker Compose, [`compose.yaml`](compose.yaml) runs it beside μTube on amd
 - A minter is one Chrome tab, attested once and good for about 12 hours. μTube keeps one, opens it only when a video
   needs SABR, and closes it when it is replaced. YouTube's verdicts on its tokens are checked, and rejected minters are
   replaced within rate limits, pausing SABR for longer and longer if YouTube keeps refusing them.
+- When YouTube blocks the server's address ("not a bot"), SABR is tried in place of the direct links, but it may be
+  refused too. μTube then asks less and less often until the block lifts. It's common on VPNs and hosting providers.
 - `--doctor` checks the service answers (without opening a minter); the admin Status page shows the minter, its
   backend and YouTube's verdicts.
 

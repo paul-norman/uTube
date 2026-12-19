@@ -8,23 +8,24 @@
 // READ_AHEAD, and backpressure stops SABR asking YouTube for more. A request for a byte the
 // running fetcher won't reach soon (a seek, a quality change) restarts it at that byte's time,
 // taken from the format's sidx index.
-import { captionTracks }                                  from './captions.ts';
-import fs                                                 from 'node:fs';
-import path                                               from 'node:path';
-import { SabrStream }                                     from 'googlevideo/sabr-stream';
-import type { MediaHeader }                               from 'googlevideo/protos';
-import type { SabrFormat }                                from 'googlevideo/shared-types';
-import { buildSabrFormat, EnabledTrackTypes }             from 'googlevideo/utils';
-import { Constants, YTNodes, type Innertube }             from 'youtubei.js';
-import { logger }                                         from '../log.ts';
-import { ytFetch }                                        from '../net.ts';
-import type { MintedToken, MinterManager }                from '../potoken/manager.ts';
-import { stats }                                          from '../stats.ts';
-import { RangeSet }                                       from '../util/ranges.ts';
-import type { YouTubeSessions }                           from '../youtube/sessions.ts';
-import { durationFromFormats, toStreamFormats }           from './formats.ts';
-import { entryForByte, parseSidx, type IndexEntry }       from './sidx.ts';
-import { StreamError, type StreamFormat, type StreamSet } from './types.ts';
+import { captionTracks }                            from './captions.ts';
+import fs                                           from 'node:fs';
+import path                                         from 'node:path';
+import { SabrStream }                               from 'googlevideo/sabr-stream';
+import type { MediaHeader }                         from 'googlevideo/protos';
+import type { SabrFormat }                          from 'googlevideo/shared-types';
+import { buildSabrFormat, EnabledTrackTypes }       from 'googlevideo/utils';
+import { Constants, YTNodes, type Innertube }       from 'youtubei.js';
+import { logger }                                   from '../log.ts';
+import { ytFetch }                                  from '../net.ts';
+import type { MintedToken, MinterManager }          from '../potoken/manager.ts';
+import { stats }                                    from '../stats.ts';
+import { RangeSet }                                 from '../util/ranges.ts';
+import type { YouTubeSessions }                     from '../youtube/sessions.ts';
+import { durationFromFormats, toStreamFormats }     from './formats.ts';
+import { entryForByte, parseSidx, type IndexEntry } from './sidx.ts';
+
+import { BlockedError, isWall, StreamError, type StreamFormat, type StreamSet } from './types.ts';
 
 const log = logger('sabr');
 
@@ -297,6 +298,12 @@ export interface SabrStatus {
     fetchers: FetcherStatus[];
 }
 
+/** A video's details from the SABR player response, named as in youtubei.js's own `getBasicInfo`. */
+export interface SabrInfo {
+    basic_info:     Record<string, any>;
+    streaming_data: any;
+}
+
 /** Where one SABR fetcher has got to. */
 export interface FetcherStatus {
     kind:       'video' | 'audio';
@@ -331,6 +338,7 @@ export class SabrVideo {
      *
      * @param {SabrDeps}                deps            Sessions, minters and the cache folder
      * @param {StreamSet}               set             The video's formats
+     * @param {SabrInfo}                info            The video's details
      * @param {Innertube}               yt              The session bound to the current minter
      * @param {Streaming}               streaming       Where to ask for the stream
      * @param {SabrFormat[]}            sabrFormats     YouTube's format descriptions, for the SABR requests
@@ -341,6 +349,7 @@ export class SabrVideo {
     private constructor(
         private readonly deps: SabrDeps,
         readonly set: StreamSet,
+        readonly info: SabrInfo,
         private yt: Innertube,
         private readonly streaming: Streaming,
         private readonly sabrFormats: SabrFormat[],
@@ -374,6 +383,10 @@ export class SabrVideo {
 
         if (status !== 'OK') {
             stats.sabr.failed++;
+
+            if (isWall(status, reason)) {
+                throw new BlockedError('SABR: "not a bot" wall');
+            }
 
             const age = /\bage\b/i.test(reason) || status.startsWith('AGE_');
 
@@ -431,6 +444,7 @@ export class SabrVideo {
             formats,
             captions: captionTracks(pr),
         };
+        const info = { basic_info: pr.video_details ?? {}, streaming_data: pr.streaming_data };
         const streaming: Streaming = {
             url,
             ustreamer,
@@ -445,7 +459,7 @@ export class SabrVideo {
 
         const dir = path.join(deps.cacheDir, `${videoId}-${Date.now().toString(36)}`);
 
-        return new SabrVideo(deps, set, yt, streaming, sabrFormats, byKey, dir, generation);
+        return new SabrVideo(deps, set, info, yt, streaming, sabrFormats, byKey, dir, generation);
     }
 
     /**

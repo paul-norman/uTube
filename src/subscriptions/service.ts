@@ -3,6 +3,7 @@
 // follows that channel. A background refresher keeps feeds fresh, gently:
 //   - each channel about every 30 minutes (with jitter), at most 2 fetches per 15 seconds;
 //   - failing feeds back off (5 min, 10, 20 … up to 6 hours);
+//   - when YouTube refuses several in a row (it's blocking this address), all of them wait, longer each time;
 //   - big imports are spread out (one new channel every 15 seconds or so), not fetched at once;
 //   - channels nobody follows any more are dropped.
 // YouTube does learn which channels this server follows (the union of everyone's subscriptions),
@@ -11,6 +12,7 @@ import type { Database }        from 'bun:sqlite';
 import { logger }               from '../log.ts';
 import { ytFetch }              from '../net.ts';
 import { StreamError }          from '../streams/types.ts';
+import { Cooldown }             from '../util/cooldown.ts';
 import type { VideoItem }       from '../youtube/normalize.ts';
 import { videoThumb }           from '../youtube/normalize.ts';
 import type { ImportedChannel } from './formats.ts';
@@ -24,9 +26,15 @@ const TICK_MS           = 15_000;
 const PER_TICK          = 2;
 const IMPORT_SPACING_MS = 15_000;
 const MAX_BACKOFF_MS    = 6 * 60 * MIN;
+/** Refusals in a row, whatever the channel, before every feed waits; and for how long. */
+const REFUSALS_IN_A_ROW = 3;
+const REFUSED_PAUSES_MS = [15 * MIN, 30 * MIN, 60 * MIN, 120 * MIN] as const;
 const KEEP_PER_CHANNEL  = 50;
 const MAX_SUBSCRIPTIONS = 5000;
 const FEED_PAGE         = 30;
+
+/** YouTube refused a feed in a way that's about who asks, not about the channel (403, 429 or 503). */
+export class FeedRefused extends Error {}
 
 /** A channel someone follows, with what μTube last heard from its feed. */
 export interface SubscribedChannel {
@@ -85,6 +93,8 @@ export function relativeTime(ms: number, now = Date.now()): string {
 export class SubscriptionService {
     private timer?: ReturnType<typeof setInterval>;
     private ticking = false;
+    private refusals = 0;
+    private readonly pause = new Cooldown(REFUSED_PAUSES_MS);
 
     /**
      * Creates the service; call start() to begin fetching feeds.
@@ -362,7 +372,7 @@ export class SubscriptionService {
      * @return {Promise<void>}
      */
     async tick(): Promise<void> {
-        if (this.ticking) {
+        if (this.ticking || this.pause.paused) {
             return;
         }
 
@@ -379,6 +389,10 @@ export class SubscriptionService {
 
             for (const c of due) {
                 await this.refresh(c.id, c.failures);
+
+                if (this.pause.paused) {
+                    break;
+                }
             }
         } finally {
             this.ticking = false;
@@ -403,13 +417,30 @@ export class SubscriptionService {
             error = err;
         }
 
+        const refused = error instanceof FeedRefused;
+
+        if (refused) {
+            this.refusals++;
+
+            // After a pause, the first refusal starts the next one.
+            if (this.refusals >= REFUSALS_IN_A_ROW) {
+                const ms = this.pause.refused();
+
+                log.warn('YouTube keeps refusing channel feeds; all of them wait', { minutes: ms / MIN, error });
+            }
+        } else if (feed) {
+            this.refusals = 0;
+            this.pause.worked();
+        }
+
         if (feed) {
             this.store(channelId, feed);
 
             return;
         }
 
-        const backoff = Math.min(5 * MIN * 2 ** failures, MAX_BACKOFF_MS);
+        // A refusal says nothing against the channel: it's due again as usual once YouTube answers.
+        const backoff = Math.min(5 * MIN * 2 ** failures, refused ? REFRESH_MS : MAX_BACKOFF_MS);
 
         this.db.run('UPDATE channels SET failures = failures + 1, next_fetch_at = ? WHERE id = ?', [
             Date.now() + jitter(backoff),
@@ -493,7 +524,8 @@ export class SubscriptionService {
  *
  * @return {Promise<Feed | null>}
  *
- * @throws {Error} When YouTube answers with anything but the feed or a 404
+ * @throws {FeedRefused} When YouTube refuses to answer this server
+ * @throws {Error} When YouTube answers with anything else but the feed or a 404
  */
 export async function fetchChannelFeed(channelId: string): Promise<Feed | null> {
     const res = await ytFetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${channelId}`, {
@@ -502,6 +534,10 @@ export async function fetchChannelFeed(channelId: string): Promise<Feed | null> 
 
     if (res.status === 404) {
         return null;
+    }
+
+    if ([403, 429, 503].includes(res.status)) {
+        throw new FeedRefused(`feed answered ${res.status}`);
     }
 
     if (!res.ok) {

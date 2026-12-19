@@ -131,6 +131,7 @@
     "error.wrongCurrentPassword": "目前的密碼不正確。",
     "error.wrongPassword":        "使用者名稱或密碼錯誤。",
     "error.wrongSetupCode":       "設定代碼錯誤（可在伺服器記錄中找到）。",
+    "error.youtubeBlocked":       "YouTube 目前封鎖了這部伺服器的網路位址（「確認你不是機器人」檢查），因此無法播放影片。這在使用 VPN 或主機代管服務時很常見，通常會自行恢復：請稍後再試，或讓伺服器改用其他方式連線。",
     "error.youtubeFailed":        "YouTube 沒有正常回應。請稍後再試一次。",
 
     "feed.empty": "還沒有影片。請訂閱頻道，或在「訂閱內容 → 管理」中匯入你的訂閱。",

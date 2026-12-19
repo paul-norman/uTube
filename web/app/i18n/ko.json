@@ -131,6 +131,7 @@
     "error.wrongCurrentPassword": "현재 비밀번호가 틀렸습니다.",
     "error.wrongPassword":        "사용자 이름 또는 비밀번호가 틀렸습니다.",
     "error.wrongSetupCode":       "설정 코드가 틀렸습니다(서버 로그에 있습니다).",
+    "error.youtubeBlocked":       "현재 YouTube가 이 서버의 인터넷 주소를 차단하고 있어(봇 확인) 동영상을 재생할 수 없습니다. VPN이나 호스팅 업체에서 흔한 일이며 대개 저절로 풀립니다. 나중에 다시 시도하거나 서버를 다른 방식으로 연결하세요.",
     "error.youtubeFailed":        "YouTube가 제대로 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
 
     "feed.empty": "아직 동영상이 없습니다. 채널을 구독하거나 구독 → 관리에서 구독 목록을 가져오세요.",
