@@ -3,7 +3,7 @@
 // /playlist?list=my-<id>, so playing one works just like a YouTube playlist (Play all, the panel beside the player,
 // autoplay).
 import type { ComponentChildren, JSX }                   from 'preact';
-import { useEffect, useState }                           from 'preact/hooks';
+import { useEffect, useRef, useState }                   from 'preact/hooks';
 import { useLocation }                                   from 'preact-iso';
 import { api, q, type Page, type Video, type VideoItem } from '../api.ts';
 import { fmtDate, t, tj }                                from '../i18n.ts';
@@ -584,7 +584,21 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
     );
     const [items, setItems] = useState<VideoItem[] | null>(null);
 
-    useEffect(() => setItems(data ? data.items : null), [data]);
+    // What's been removed since the list was drawn, and a number that changes to draw it afresh. Removing a video
+    // doesn't draw it afresh: the pages loaded so far stay.
+    const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+    const [drawn, setDrawn]     = useState(0);
+    const redraw                = useRef(false);
+
+    useEffect(() => {
+        setItems(data ? data.items : null);
+
+        if (redraw.current) {
+            redraw.current = false;
+            setRemoved(new Set());
+            setDrawn((n) => n + 1);
+        }
+    }, [data]);
 
     if (error) {
         return <ErrorBox error={error} retry={reload} />;
@@ -598,10 +612,20 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
 
     const list = `my-${data.watchLater ? 'watch-later' : data.id}`;
 
+    const reloadList = () => {
+        redraw.current = true;
+        reload();
+    };
     const remove = async (videoId: string) => {
         setItems(items.filter((i) => i.id !== videoId));
-        await api(`/me/playlists/${data.id}/items/${videoId}`, { method: 'DELETE' });
-        reload(); // the counts
+        setRemoved((ids) => new Set([...ids, videoId]));
+
+        try {
+            await api(`/me/playlists/${data.id}/items/${videoId}`, { method: 'DELETE' });
+            reload(); // the counts
+        } catch {
+            reloadList(); // it's still there
+        }
     };
     const move = async (from: number, to: number) => {
         if (to < 0 || to >= items.length) {
@@ -613,10 +637,21 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
 
         next.splice(to, 0, it!);
         setItems(next);
+        setRemoved(new Set());
+        setDrawn(drawn + 1);
 
-        const before = next[to + 1]?.id;
+        try {
+            // At the bottom of the first page, what comes next is at the top of the second.
+            const before =
+                next[to + 1]?.id ??
+                (data.next
+                    ? (await api<Page<VideoItem>>(`/me/playlists/${data.id}?next=${q(data.next)}`)).items[0]?.id
+                    : undefined);
 
-        await api(`/me/playlists/${data.id}/items/${it!.id}`, { method: 'PATCH', body: before ? { before } : {} });
+            await api(`/me/playlists/${data.id}/items/${it!.id}`, { method: 'PATCH', body: before ? { before } : {} });
+        } catch {
+            reloadList(); // it's where it was
+        }
     };
     const rename = async () => {
         const name = prompt(t('library.renamePrompt'), data.name);
@@ -645,7 +680,7 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
         }
 
         await api(`/me/playlists/${data.id}/items?what=${what}`, { method: 'DELETE' });
-        reload();
+        reloadList();
     };
 
     return (
@@ -684,9 +719,11 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
                 </div>
             </div>
             <ItemList
-                key={items.map((i) => i.id).join()}
+                key={drawn}
                 first={{ items, next: data.next }}
-                more={(n) => `/me/playlists/${data.id}?next=${q(n)}`}
+                // `next` counts the videos before the page: fewer now than when the list was drawn.
+                more={(n) => `/me/playlists/${data.id}?next=${q(String(Number(n) - removed.size))}`}
+                removed={removed}
                 layout="compact"
                 list={list}
                 menu={false}

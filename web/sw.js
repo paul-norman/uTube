@@ -73,7 +73,7 @@ function onActivate(event) {
 /**
  * Pages always come from the server (it decides what each account sees), with a friendly page if it's down. The app's
  * files come from the cache at once and are refreshed in the background. Anything else (the API, other sites, anything
- * but GET) is left to the browser.
+ * but GET, and /healthz, which tells the player whether the server can be reached) is left to the browser.
  *
  * @param {FetchEvent} event The fetch event
  *
@@ -83,7 +83,8 @@ function onFetch(event) {
     const req = event.request;
     const url = new URL(req.url);
 
-    if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/')) {
+    if (req.method !== 'GET' || url.origin !== location.origin || url.pathname.startsWith('/api/') ||
+        url.pathname === '/healthz') {
         return;
     }
 

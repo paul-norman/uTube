@@ -412,6 +412,24 @@ export interface ItemListProps {
 
     /** Takes an item out of the list: each has a cross to do it. */
     remove?: (it: Item) => void;
+
+    /** The IDs of items taken out since the list was loaded: left out, whichever page they're on. */
+    removed?: ReadonlySet<string>;
+}
+
+/**
+ * The items of a list some have been taken out of. Pages loaded after that may overlap the ones before: each item is
+ * kept once.
+ *
+ * @param {Page[]}              pages   The pages loaded
+ * @param {ReadonlySet<string>} removed The IDs of the items taken out
+ *
+ * @return {Item[]}
+ */
+function remaining(pages: Page[], removed: ReadonlySet<string>): Item[] {
+    const seen = new Set(removed);
+
+    return pages.flatMap((p) => p.items).filter((it) => !seen.has(it.id) && !!seen.add(it.id));
 }
 
 /**
@@ -430,11 +448,12 @@ export function ItemList({
     list,
     menu,
     remove,
+    removed,
 }: ItemListProps): JSX.Element {
     const [pages, setPages]     = useState<Page[]>([first]);
     const [loading, setLoading] = useState(false);
     const [error, setError]     = useState<Error>();
-    const items                 = pages.flatMap((p) => p.items);
+    const items                 = removed ? remaining(pages, removed) : pages.flatMap((p) => p.items);
     const marks                 = useWatched(items);
     const next                  = pages.at(-1)?.next;
     const loadMore = async () => {
@@ -443,6 +462,7 @@ export function ItemList({
         }
 
         setLoading(true);
+        setError(undefined);
 
         try {
             const page = await api<Page>(more(next));

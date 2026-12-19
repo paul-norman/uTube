@@ -118,6 +118,7 @@ type HistoryItem = VideoItem & { watchedAt: number; progress?: number };
 export function HistoryPage(): JSX.Element {
     const { data, error, reload } = useAsync(() => api<Page<HistoryItem>>('/history'), []);
     const [removed, setRemoved]   = useState<Set<string>>(new Set());
+    const [cleared, setCleared]   = useState(0);
 
     if (error) {
         return <ErrorBox error={error} retry={reload} />;
@@ -133,26 +134,26 @@ export function HistoryPage(): JSX.Element {
         }
 
         await api('/history?what=history', { method: 'DELETE' });
-        reload();
+        setCleared(cleared + 1);
     };
     const remove = async (id: string) => {
         await api(`/history/${id}`, { method: 'DELETE' });
-        setRemoved(new Set([...removed, id]));
+        setRemoved((ids) => new Set([...ids, id]));
     };
-    const first = { ...data, items: data.items.filter((i) => !removed.has(i.id)) };
+    const first: Page = cleared ? { items: [] } : data;
 
     return (
         <div class="page">
             <div class="page-head">
                 <h1 class="page-title">{t('nav.history')}</h1>
-                {data.items.length > 0 && (
+                {first.items.length > 0 && (
                     <button class="pill" onClick={clear}>
                         {t('history.clearAll')}
                     </button>
                 )}
             </div>
             <ItemList
-                key={removed.size}
+                key={cleared}
                 first={first}
                 layout="compact"
                 more={(n) => `/history?next=${q(n)}`}
@@ -163,6 +164,7 @@ export function HistoryPage(): JSX.Element {
                     </div>
                 )}
                 remove={(it) => remove(it.id)}
+                removed={removed}
             />
         </div>
     );

@@ -12,8 +12,9 @@ import { PlaylistsPage }                                               from './p
 import { Settings }                                                    from './pages/settings.tsx';
 import { WatchHost, WatchRoute }                                       from './pages/watch.tsx';
 import { t }                                                           from './i18n.ts';
-import { instance, loadInstance, loadMe, me }                          from './state.ts';
-import { Spinner }                                                     from './ui.tsx';
+import { ApiError }                                                    from './api.ts';
+import { instance, loadInstance, loadMe, me, meError }                 from './state.ts';
+import { ErrorBox }                                                    from './ui.tsx';
 import { fromYouTubeUrl }                                              from './util.ts';
 
 /**
@@ -81,8 +82,17 @@ function App(): JSX.Element {
     }, [instance.value, path]);
     useEffect(() => window.scrollTo(0, 0), [path]);
 
+    // Not an account, and guests aren't allowed: there's only signing in (or setting μTube up).
+    if (!me.value && instance.value && meError.value instanceof ApiError && meError.value.status === 401) {
+        return (
+            <div class="shell">
+                <main>{instance.value.setupRequired ? <Setup /> : <Login />}</main>
+            </div>
+        );
+    }
+
     if (!me.value || !instance.value) {
-        return <Spinner />;
+        return <ErrorBox error={meError.value ?? new Error(t('error.network'))} retry={() => void load()} />;
     }
 
     return (
@@ -113,6 +123,15 @@ function App(): JSX.Element {
     );
 }
 
+/**
+ * Loads who the viewer is and the server's state; if it can't be reached, the app says so and offers to try again.
+ *
+ * @return {Promise<void>}
+ */
+async function load(): Promise<void> {
+    await Promise.all([loadMe(), loadInstance().catch(() => {})]);
+}
+
 // Installable app. The manifest link is added here, not in index.html: Bun's HTML bundler would
 // try to bundle it as a file. The worker needs HTTPS (or localhost).
 const manifestLink = Object.assign(document.createElement('link'), { rel: 'manifest', href: '/manifest.webmanifest' });
@@ -123,7 +142,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
 
-await Promise.all([loadMe(), loadInstance()]);
+await load();
 render(
     <LocationProvider>
         <App />

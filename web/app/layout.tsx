@@ -210,6 +210,8 @@ function SearchBox(): JSX.Element {
     const [active, setActive]           = useState(-1);
     const timer                         = useRef<ReturnType<typeof setTimeout>>(undefined);
     const input                         = useRef<HTMLInputElement>(null);
+    // Counts what was typed and searched for: suggestions that arrive after either are too late.
+    const typed                         = useRef(0);
 
     // "/" jumps to the search box, as on YouTube (not while typing elsewhere).
     useEffect(() => {
@@ -244,6 +246,8 @@ function SearchBox(): JSX.Element {
             return;
         }
 
+        typed.current++;
+        clearTimeout(timer.current);
         setText(v);
         showSuggestions([]);
         route(fromYouTubeUrl(v) ?? `/results?search_query=${q(v)}`);
@@ -285,11 +289,16 @@ function SearchBox(): JSX.Element {
             return;
         }
 
+        const mine = ++typed.current;
+
         clearTimeout(timer.current);
         timer.current = setTimeout(async () => {
-            showSuggestions(
-                v.trim().length >= 2 ? await api<string[]>(`/search/suggestions?q=${q(v.trim())}`).catch(() => []) : [],
-            );
+            const found =
+                v.trim().length >= 2 ? await api<string[]>(`/search/suggestions?q=${q(v.trim())}`).catch(() => []) : [];
+
+            if (mine === typed.current) {
+                showSuggestions(found);
+            }
         }, 250);
     };
 

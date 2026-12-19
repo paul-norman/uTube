@@ -1,15 +1,18 @@
 // Shared state: who is signed in and their settings. Components read these signals and re-render
 // when they change.
-import { computed, signal, type Signal }   from '@preact/signals';
-import { resolveLocale }                   from '../../src/i18n/languages.ts';
-import { api, type Me, type SettingValue } from './api.ts';
-import { setLanguage }                     from './i18n.ts';
+import { computed, signal, type Signal }             from '@preact/signals';
+import { resolveLocale }                             from '../../src/i18n/languages.ts';
+import { api, ApiError, type Me, type SettingValue } from './api.ts';
+import { setLanguage }                               from './i18n.ts';
 
 /** The language the app is drawn in ('' until the first is loaded). */
 let shownLanguage = '';
 
 /** Who the viewer is, with their settings; null until loaded (or when the server refuses them). */
 export const me = signal<Me | null>(null);
+
+/** Why `me` couldn't be loaded, if the last try failed: 401 when only accounts may use this server. */
+export const meError = signal<Error | null>(null);
 
 /** Whether first-run setup is needed and whether guests are allowed here; null until loaded. */
 export const instance = signal<{ setupRequired: boolean; guests: { enabled: boolean; allowedHere: boolean } } | null>(
@@ -86,12 +89,19 @@ export async function rememberSetting(key: string, value: SettingValue): Promise
     }
 
     await api('/me/settings', { method: 'PATCH', body: { [key]: value } });
+
+    const now = me.value; // another setting may have changed meanwhile
+
+    if (now?.user?.id !== cur.user?.id || !now) {
+        return;
+    }
+
     me.value = {
-        ...cur,
+        ...now,
         settings: {
-            ...cur.settings,
-            values:  { ...cur.settings.values, [key]: value },
-            sources: { ...cur.settings.sources, [key]: 'user' },
+            ...now.settings,
+            values:  { ...now.settings.values, [key]: value },
+            sources: { ...now.settings.sources, [key]: 'user' },
         },
     };
 }
@@ -105,8 +115,16 @@ export async function rememberSetting(key: string, value: SettingValue): Promise
  */
 export async function loadMe(): Promise<void> {
     try {
-        me.value = await api<Me>('/me');
-    } catch {
+        me.value      = await api<Me>('/me');
+        meError.value = null;
+    } catch (err) {
+        meError.value = err as Error;
+
+        // The server couldn't be reached: whoever was signed in still is.
+        if (me.value && !(err instanceof ApiError && err.status === 401)) {
+            return;
+        }
+
         me.value = null;
     }
 

@@ -76,6 +76,25 @@ export function fmtTime(seconds: number): string {
 export const fmtCount = (n: number): string => fmtNumber(n, { notation: 'compact', maximumFractionDigits: 1 });
 
 /**
+ * Whether text is a bare video ID rather than a word of the same length ("PlayStation", "Switzerland", "terminator2"):
+ * an ID is random, so it keeps changing between small letters, capitals and the rest. The odd one that doesn't is
+ * searched for, which finds the video too.
+ *
+ * @param {string} s The text
+ *
+ * @return {boolean}
+ */
+function looksLikeVideoId(s: string): boolean {
+    if (!/^[\w-]{11}$/.test(s)) {
+        return false;
+    }
+
+    const kinds = [...s].map((ch) => (/[a-z]/.test(ch) ? 'a' : /[A-Z]/.test(ch) ? 'A' : '0'));
+
+    return kinds.filter((k, i) => i > 0 && k !== kinds[i - 1]).length >= 4;
+}
+
+/**
  * A YouTube link (or bare video ID) → the matching μTube path, or null.
  *
  * @param {string} input A YouTube link or a video ID
@@ -85,7 +104,7 @@ export const fmtCount = (n: number): string => fmtNumber(n, { notation: 'compact
 export function fromYouTubeUrl(input: string): string | null {
     const s = input.trim();
 
-    if (/^[A-Za-z0-9_-]{11}$/.test(s) && (/[0-9_-]/.test(s) || (/[A-Z]/.test(s) && /[a-z]/.test(s)))) {
+    if (looksLikeVideoId(s)) {
         return `/watch?v=${s}`;
     }
 
