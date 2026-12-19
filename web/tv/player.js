@@ -19,8 +19,15 @@
     /** How often the buffers are looked at (ms). */
     var TICK_MS = 250;
 
-    /** Attempts at a fetch before playback fails. */
-    var TRIES = 4;
+    /** Attempts at a fetch before playback fails, and the wait before the second (ms), doubled for each after that. */
+    var TRIES      = 6;
+    var RETRY_WAIT = 500;
+
+    /** How long one fetch may take (ms). */
+    var FETCH_TIMEOUT = 60000;
+
+    /** How long playback must have gone on after a restart before another is allowed (ms). */
+    var RESTART_AFTER = 60000;
 
     /**
      * An error from an answer: its status, and the server's message and code when it sent them (as JSON).
@@ -61,6 +68,7 @@
         var xhr = new XMLHttpRequest();
 
         xhr.open('GET', url);
+        xhr.timeout      = FETCH_TIMEOUT;
         xhr.responseType = 'arraybuffer';
         xhr.setRequestHeader('Range', 'bytes=' + start + '-' + end);
         xhr.onload = function () {
@@ -70,7 +78,7 @@
                 callback(failure(xhr.status, null), null);
             }
         };
-        xhr.onerror = function () {
+        xhr.onerror = xhr.ontimeout = function () {
             callback(failure(0, null), null);
         };
         xhr.send();
@@ -306,6 +314,7 @@
         this.buffer   = null;
         this.queue    = [];
         this.failures = 0;
+        this.retryAt  = 0;
     }
 
     /**
@@ -322,11 +331,18 @@
             self.request = null;
 
             if (err) {
-                self.player.fail(err);
+                if (self.refused(err)) {
+                    setTimeout(function () {
+                        if (!self.stopped) {
+                            self.start(done);
+                        }
+                    }, self.retryAt - new Date().getTime());
+                }
 
                 return;
             }
 
+            self.failures = 0;
             self.segments = readSidx(data.slice(self.indexAt), self.indexAt);
 
             if (!self.segments.length) {
@@ -338,6 +354,34 @@
             self.append(data.slice(0, self.initEnd + 1));
             done();
         });
+    };
+
+    /**
+     * Notes a fetch that failed: it's tried again after a while, unless it has failed too often.
+     *
+     * @param {Error} err What went wrong, with its HTTP status
+     *
+     * @return {boolean} Whether to try again, once `retryAt` has passed
+     */
+    Track.prototype.refused = function (err) {
+        this.failures++;
+
+        // YouTube refused the source: a new manifest lets the server switch to another.
+        if (err.status === 502) {
+            this.player.restart(err);
+
+            return false;
+        }
+
+        if (this.failures >= TRIES) {
+            this.player.fail(err);
+
+            return false;
+        }
+
+        this.retryAt = new Date().getTime() + RETRY_WAIT * Math.pow(2, this.failures - 1);
+
+        return true;
     };
 
     /**
@@ -450,7 +494,12 @@
      * @return {void}
      */
     Track.prototype.tick = function () {
-        if (!this.segments || this.request || this.queue.length) {
+        // Left over when the buffer was full: there may be room by now.
+        if (this.queue.length) {
+            this.flush();
+        }
+
+        if (!this.segments || this.request || this.queue.length || new Date().getTime() < this.retryAt) {
             return;
         }
 
@@ -479,14 +528,7 @@
             self.request = null;
 
             if (err) {
-                self.failures++;
-
-                // YouTube refused the source: a new manifest lets the server switch to another.
-                if (err.status === 502) {
-                    self.player.restart(err);
-                } else if (self.failures >= TRIES) {
-                    self.player.fail(err);
-                }
+                self.refused(err);
 
                 return;
             }
@@ -514,8 +556,9 @@
             this.request = null;
         }
 
-        this.queue = [];
-        this.next  = this.indexAtTime(Math.max(0, this.bufferedTo(time) - 0.1));
+        this.queue   = [];
+        this.retryAt = 0;
+        this.next    = this.indexAtTime(Math.max(0, this.bufferedTo(time) - 0.1));
     };
 
     /**
@@ -524,6 +567,8 @@
      * @return {void}
      */
     Track.prototype.stop = function () {
+        this.stopped = true;
+
         if (this.request) {
             this.request.abort();
             this.request = null;
@@ -549,7 +594,7 @@
         this.objectUrl   = null;
         this.failed      = false;
         this.stopped     = false;
-        this.restarted   = false;
+        this.restartedAt = 0;
 
         var self = this;
 
@@ -597,7 +642,9 @@
      * @return {void}
      */
     UtubePlayer.prototype.restart = function (err) {
-        if (this.restarted || this.stopped) {
+        var now = new Date().getTime();
+
+        if (this.stopped || now - this.restartedAt < RESTART_AFTER) {
             this.fail(err);
 
             return;
@@ -606,7 +653,9 @@
         var at   = this.video.currentTime;
         var play = !this.video.paused;
 
-        this.restarted = true;
+        // Loading anew would put the speed back to normal.
+        this.video.defaultPlaybackRate = this.video.playbackRate;
+        this.restartedAt = now;
         this.teardown();
         this.tracks = [];
         this.begin(at, play);
@@ -643,7 +692,7 @@
             this.tracks.push(new Track(this, audio, 'audio/mp4'));
         }
 
-        if (this.options.onCaptions) {
+        if (this.options.onCaptions && !this.restartedAt) {
             this.options.onCaptions(captionTracks(doc, this.manifestUrl));
         }
 

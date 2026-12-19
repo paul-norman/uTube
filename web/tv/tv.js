@@ -510,6 +510,21 @@
     }
 
     /**
+     * Forgets a kept screen, so that opening it loads it afresh: the top bar's lists change while the TV is on (Back
+     * still finds them as they were).
+     *
+     * @param {string} hash The screen's hash
+     *
+     * @return {void}
+     */
+    function forgetScreen(hash) {
+        delete kept[hash];
+        keptOrder = keptOrder.filter(function (h) {
+            return h !== hash;
+        });
+    }
+
+    /**
      * Shows a kept screen again, as it was left.
      *
      * @param {string} hash The screen's hash
@@ -627,6 +642,7 @@
         var entry = function (id, label, hash) {
             bar.appendChild(button('tab' + (id === current ? ' on' : ''), label, function () {
                 if (id !== current) {
+                    forgetScreen('#' + hash);
                     go(hash);
                 }
             }));
@@ -1222,6 +1238,9 @@
             showControls();
         });
         video.addEventListener('play', updateButtons);
+        // Played or stepped back after the end: the next video no longer follows.
+        video.addEventListener('play', stayHere);
+        video.addEventListener('seeking', stayHere);
         video.addEventListener('pause', function () {
             updateButtons();
             showControls();
@@ -1278,8 +1297,8 @@
             }
 
             if (!v.playable || v.upcoming) {
-                titleBox.appendChild(el('div', 'error', v.reason && messages['error.' + v.reason] ?
-                    t('error.' + v.reason) : t('watch.cannotPlay')));
+                titleBox.appendChild(el('div', 'error', v.reasonCode && messages['error.' + v.reasonCode] ?
+                    t('error.' + v.reasonCode) : v.reason || t('watch.cannotPlay')));
 
                 return;
             }
@@ -1681,6 +1700,15 @@
         }
 
         /**
+         * Stops counting down to the next video.
+         *
+         * @return {void}
+         */
+        function stayHere() {
+            clearInterval(nextTimer);
+        }
+
+        /**
          * At the end: counts down to the next video, if there is one.
          *
          * @return {void}
@@ -1697,6 +1725,7 @@
 
             var left = UP_NEXT;
 
+            clearInterval(nextTimer);
             toast(t('watch.upNextIn', { n: left }));
             nextTimer = setInterval(function () {
                 left--;
