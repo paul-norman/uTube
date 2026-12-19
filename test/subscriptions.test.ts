@@ -240,6 +240,40 @@ describe('subscription service', () => {
         expect(subs.status()).toMatchObject({ channels: 0, videos: 0 });
     });
 
+    test('a channel unfollowed while its feed is being fetched is forgotten, without an error', async () => {
+        const { db, u1 } = await setup();
+        let answer!: (feed: Feed) => void;
+        const subs = new SubscriptionService(db, () => new Promise((resolve) => (answer = resolve)));
+
+        subs.importChannels(u1.id, [{ id: A, name: 'A' }]);
+
+        const tick = subs.tick();
+
+        await Bun.sleep(1);
+        subs.unsubscribe(u1.id, A);
+        answer(parseFeed(FEED_XML));
+        await tick;
+        expect(subs.status()).toMatchObject({ channels: 0, videos: 0 });
+    });
+
+    test("following a channel works while YouTube doesn't answer: its videos come later", async () => {
+        const { db, u1 } = await setup();
+        let down         = true;
+        const subs = new SubscriptionService(db, async () => {
+            if (down) {
+                throw new FeedRefused('feed answered 429');
+            }
+
+            return parseFeed(FEED_XML);
+        });
+
+        expect(await subs.subscribe(u1.id, A, 'Known name')).toMatchObject({ id: A, name: 'Known name' });
+        expect(subs.feed(u1.id, { shorts: true }).items).toEqual([]);
+        down = false;
+        await subs.tick();
+        expect(subs.feed(u1.id, { shorts: true }).items.length).toBe(2);
+    });
+
     test('refused several times in a row: every feed waits, and one success ends it', async () => {
         const { db, subs, u1, fetched, fail } = await setup();
 

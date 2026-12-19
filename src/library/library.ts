@@ -2,7 +2,9 @@
 // is one of them, made the first time it's used.
 import type { Database } from 'bun:sqlite';
 import { logger }        from '../log.ts';
-import { StreamError }   from '../streams/types.ts';
+import { Cooldown }      from '../util/cooldown.ts';
+
+import { BlockedError, StreamError } from '../streams/types.ts';
 
 const log = logger('library');
 
@@ -513,8 +515,14 @@ export class LibraryStore {
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
             );
 
+            const has = this.db.query('SELECT 1 FROM playlist_items WHERE playlist_id = ? AND video_id = ?');
+
             for (const v of valid) {
                 if (count + added >= MAX_ITEMS) {
+                    if (has.get(id, v.videoId)) {
+                        continue; // already there, so it needs no room
+                    }
+
                     throw new StreamError(`a playlist holds at most ${MAX_ITEMS} videos`, 400, true, 'playlistFull', {
                         max: MAX_ITEMS,
                     });
@@ -694,6 +702,17 @@ export function playlistIdOf(link: string): string | null {
     return /^([\w-]{10,64}|WL|LL|LM)$/.test(id) ? id : null;
 }
 
+/** How often a video's title is looked up before it's marked unavailable, and the waits between the tries (ms). */
+const LOOKUP_TRIES    = 4;
+const LOOKUP_WAITS_MS = [10 * 60_000, 2 * 3600_000, 12 * 3600_000];
+
+/** What YouTube says of a video that's gone for good, rather than of trouble reaching it. */
+const GONE = /video is (unavailable|private|not available)|\bremoved\b|\bterminated\b/i;
+
+/** How many different videos failing in a row look like an outage, and how long everything then waits (ms). */
+const OUTAGE_AFTER     = 5;
+const OUTAGE_PAUSES_MS = [5 * 60_000, 15 * 60_000, 60 * 60_000];
+
 /** Finds a video's title, channel and duration. */
 type LookUp = (videoId: string) => Promise<Omit<SavedVideo, 'videoId'>>;
 
@@ -704,7 +723,11 @@ type LookUp = (videoId: string) => Promise<Omit<SavedVideo, 'videoId'>>;
 export class TitleFiller {
     private timer?: ReturnType<typeof setInterval>;
     private busy = false;
-    private readonly failures = new Map<string, number>();
+    /** The videos whose lookup failed: how often, and when to try again. */
+    private readonly failures = new Map<string, { n: number; after: number }>();
+    /** The videos that failed, without YouTube saying why, since one last worked: several look like an outage. */
+    private readonly inARow = new Set<string>();
+    private readonly pause = new Cooldown(OUTAGE_PAUSES_MS);
 
     /**
      * Creates the filler; call start() to begin.
@@ -754,11 +777,11 @@ export class TitleFiller {
      * @return {Promise<void>}
      */
     async tick(): Promise<void> {
-        if (this.busy) {
+        if (this.busy || this.pause.paused) {
             return;
         }
 
-        const id = this.library.untitled(50).find((v) => (this.failures.get(v) ?? 0) < 3);
+        const id = this.next();
 
         if (!id) {
             return;
@@ -769,23 +792,73 @@ export class TitleFiller {
         try {
             this.library.fill(id, await this.lookUp(id));
             this.failures.delete(id);
+            this.inARow.clear();
+            this.pause.worked();
         } catch (err) {
-            const n = (this.failures.get(id) ?? 0) + 1;
-
-            this.failures.set(id, n);
-
-            // Removed or private videos fail every time; network trouble usually doesn't.
-            if (n >= 3) {
-                this.library.fill(id, null);
-            }
-
-            log.debug('title lookup failed', {
-                videoId: id,
-                attempt: n,
-                error:   err instanceof Error ? err.message : String(err),
-            });
+            this.failed(id, err);
         } finally {
             this.busy = false;
         }
+    }
+
+    /**
+     * The next video to look up: one not tried yet, or else one whose wait after a failure is over.
+     *
+     * @return {string | undefined}
+     */
+    private next(): string | undefined {
+        const fresh = this.library.untitled(this.failures.size + 1).find((v) => !this.failures.has(v));
+
+        if (fresh) {
+            return fresh;
+        }
+
+        for (const [id, f] of this.failures) {
+            if (f.after <= Date.now()) {
+                return id;
+            }
+        }
+
+        return undefined;
+    }
+
+    /**
+     * Notes a failed lookup. A removed or private video fails every time, so it's marked unavailable after a few tries,
+     * spread out; when YouTube can't be reached or is blocking the server, everything waits instead.
+     *
+     * @param {string}  id  The video's ID
+     * @param {unknown} err What went wrong
+     *
+     * @return {void}
+     */
+    private failed(id: string, err: unknown): void {
+        const blocked = err instanceof BlockedError;
+        const n       = (this.failures.get(id)?.n ?? 0) + (blocked ? 0 : 1);
+
+        const message = err instanceof Error ? err.message : String(err);
+        // YouTube's word on the video itself: one more try is enough to be sure.
+        const final   = !blocked && GONE.test(message);
+
+        this.failures.delete(id); // to the back of the queue
+
+        if (!final) {
+            this.inARow.add(id);
+        }
+
+        if (n >= (final ? 2 : LOOKUP_TRIES)) {
+            this.library.fill(id, null);
+        } else {
+            this.failures.set(id, { n, after: Date.now() + LOOKUP_WAITS_MS[Math.max(0, n - 1)]! });
+        }
+
+        if (blocked || this.inARow.size >= OUTAGE_AFTER) {
+            this.pause.refused();
+        }
+
+        log.debug('title lookup failed', {
+            videoId: id,
+            attempt: n,
+            error:   message,
+        });
     }
 }

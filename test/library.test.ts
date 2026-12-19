@@ -1,10 +1,11 @@
-import { describe, expect, test } from 'bun:test';
-import type { Database }          from 'bun:sqlite';
-import { AccountStore }           from '../src/accounts/store.ts';
-import { openDatabase }           from '../src/db/db.ts';
-import { HistoryStore }           from '../src/history/history.ts';
+import { describe, expect, setSystemTime, test } from 'bun:test';
 
-import { LibraryStore, parseTakeoutPlaylist, TitleFiller } from '../src/library/library.ts';
+import type { Database } from 'bun:sqlite';
+import { AccountStore }  from '../src/accounts/store.ts';
+import { openDatabase }  from '../src/db/db.ts';
+import { HistoryStore }  from '../src/history/history.ts';
+
+import { LibraryStore, MAX_ITEMS, parseTakeoutPlaylist, TitleFiller } from '../src/library/library.ts';
 
 /**
  * An in-memory database with two accounts and their playlists' store.
@@ -136,12 +137,64 @@ describe('saved videos', () => {
 
         for (let i = 0; i < 6; i++) {
             await filler.tick();
+            setSystemTime(Date.now() + 11 * 60_000); // past the wait before the second try
         }
+
+        setSystemTime();
 
         expect(lib.items(a, p).items).toMatchObject([
             { videoId: 'ebeNeQFUMa0', title: 'Octopus', unavailable: false },
             { videoId: 'deletedvid1', title: '', unavailable: true },
         ]);
         expect(filler.pending()).toBe(0);
+    });
+
+    test('an outage leaves no video marked unavailable: they all get their titles once it ends', async () => {
+        const { lib, a } = await setup();
+        const p          = lib.create(a, 'Imported').id;
+        let down         = true;
+        let calls        = 0;
+
+        lib.addMany(p, Array.from({ length: 10 }, (_, i) => ({ videoId: `video-no-${String(i).padStart(2, '0')}` })));
+
+        const filler = new TitleFiller(lib, async (id) => {
+            calls++;
+
+            if (down) {
+                throw new Error('fetch failed');
+            }
+
+            return { title: `Title of ${id}` };
+        });
+        // Ticks every 4 seconds, as the timer does.
+        const run = async (minutes: number) => {
+            for (let i = 0; i < minutes * 15; i++) {
+                await filler.tick();
+                setSystemTime(Date.now() + 4000);
+            }
+        };
+
+        try {
+            await run(30);
+            expect(calls).toBeLessThan(12); // paused, rather than asked on and on
+            down = false;
+            await run(120);
+        } finally {
+            setSystemTime();
+        }
+
+        expect(lib.items(a, p).items.every((i) => i.title && !i.unavailable)).toBe(true);
+    });
+
+    test('a full playlist takes a video it already has, but no new one', async () => {
+        const { lib, a } = await setup();
+        const p          = lib.create(a, 'Full').id;
+        const videos = Array.from({ length: MAX_ITEMS }, (_, i) => ({
+            videoId: `v${String(i).padStart(10, '0')}`,
+        }));
+
+        expect(lib.addMany(p, videos)).toBe(MAX_ITEMS);
+        expect(lib.addMany(p, videos)).toBe(0);
+        expect(() => lib.addMany(p, [{ videoId: 'one-too-man' }])).toThrow('at most');
     });
 });

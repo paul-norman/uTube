@@ -144,7 +144,8 @@ export class SubscriptionService {
     }
 
     /**
-     * Subscribe to one channel. A channel nobody here follows yet is fetched now (which also checks it exists).
+     * Subscribe to one channel. A channel nobody here follows yet is fetched now (which also checks it exists); if
+     * YouTube doesn't answer, it's followed all the same and fetched later.
      *
      * @param {number} userId    The account's ID
      * @param {string} channelId The channel's ID
@@ -167,17 +168,24 @@ export class SubscriptionService {
         } | null;
 
         if (!known?.last_ok_at) {
-            const feed = await this.fetchFeed(channelId);
+            const feed = await this.fetchFeed(channelId).catch((error) => {
+                log.warn('a new channel could not be fetched; it is tried again later', { channelId, error });
 
-            if (!feed) {
+                return undefined;
+            });
+
+            if (feed === null) {
                 throw new StreamError('YouTube has no such channel', 404, false, 'noChannel');
             }
 
             this.db.run('INSERT OR IGNORE INTO channels (id, name) VALUES (?, ?)', [
                 channelId,
-                feed.channelName || name || '',
+                feed?.channelName || name || '',
             ]);
-            this.store(channelId, feed);
+
+            if (feed) {
+                this.store(channelId, feed);
+            }
         }
 
         this.db.run('INSERT OR IGNORE INTO subscriptions (user_id, channel_id, created_at) VALUES (?, ?, ?)', [
@@ -352,7 +360,9 @@ export class SubscriptionService {
      * @return {void}
      */
     start(): void {
-        this.timer ??= setInterval(() => void this.tick(), TICK_MS);
+        this.timer ??= setInterval(() => {
+            this.tick().catch((error) => log.error('refreshing the channel feeds failed', { error }));
+        }, TICK_MS);
         this.timer.unref?.();
     }
 
@@ -464,12 +474,17 @@ export class SubscriptionService {
         const now = Date.now();
 
         this.db.transaction(() => {
-            this.db.run(
+            const { changes } = this.db.run(
                 `UPDATE channels
                     SET name = CASE WHEN ? != '' THEN ? ELSE name END, last_ok_at = ?, failures = 0, next_fetch_at = ?
                     WHERE id = ?`,
                 [feed.channelName, feed.channelName, now, now + jitter(REFRESH_MS), channelId],
             );
+
+            // The last follower left while the feed was being fetched, and the channel went too.
+            if (!changes) {
+                return;
+            }
 
             for (const v of feed.videos) {
                 this.db.run(
