@@ -3,6 +3,50 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.9.1] - 2026-12-19
+
+### Added
+
+- Watched videos can stand out in lists: "Watched videos in lists" in Settings, under Appearance. Subtle is the thin
+  red bar, as before; Obvious greys out what you've finished and labels it "Watched", with a thicker bar. In
+  both, a finished video's bar stays full when you watch it again, with how far you are this time over it in pink. It
+  needs the watch history or resuming to be on. (#3)
+- "Remove watched" and "Remove all videos" on Watch later and your own playlists. "Remove watched" needs the watch
+  history or resuming to be on. (#4)
+- "Remove videos from Watch later once watched" in Settings, under Playback (off unless you turn it on). A video goes
+  when you leave it, so nothing disappears while it's playing. (#4)
+- μTube now knows which videos you've finished: those watched to 90 %, or to two minutes before the end if that's
+  later, not counting what SponsorBlock would skip at the end, or end cards. Reaching the end always counts, skipping
+  there included. Videos watched before this version count by where you stopped, if resuming was on.
+- "Background playback log" at the bottom of Settings, on phones and tablets: what the player did while the app was
+  minimised, to copy when playback stops and it isn't clear why. It stays on the device, without titles or links.
+
+### Changed
+
+- Every page except the watch page now has the same width on large screens. Before, there were five different ones, so
+  the page jumped about as you moved between, say, Playlists, History and Watch later.
+- The History and YouTube's playlists have the same smaller rows as Watch later and your own playlists. In the
+  History, a cross below the three-dot menu removes a video.
+
+### Fixed
+
+- When YouTube blocks the server's address ("not a bot"), common on VPNs, opening a video failed before SABR was
+  tried, even with the browser service set up. Now SABR gets its turn, though YouTube may refuse that too. (#5)
+- While it's blocked, μTube no longer asks YouTube again and again: direct links, SABR and channel feeds each pause,
+  for longer every time, until YouTube answers. (#5)
+- The error now says that YouTube is blocking the server, in place of a list of refused clients. (#5)
+- The ☰ button and the side menu were missing from the watch page. The button is there now on every screen, and opens
+  the menu over the page.
+- A YouTube playlist without a channel name showed a stray "•" before its number of videos.
+- A shuffled playlist keeps its order when a video is removed from it while it plays.
+- With the app minimised on Android, a playlist could still stop around the change to the next video. Android 17
+  silences an app in the background once the browser sees nothing playing for a moment, as when the next video was
+  slow to load. Now a tone too quiet and low to hear plays across the change (and while a broken stream loads again),
+  so there's no such moment. It stops a few seconds into the next video, on pause, or after a minute if nothing
+  follows.
+
+This version changes the database (a copy is made first, as always).
+
 ## [1.9.0] - 2026-12-18
 
 ### Added
