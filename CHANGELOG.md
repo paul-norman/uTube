@@ -3,6 +3,58 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.9.2] - 2026-12-19
+
+The result of going through all of the code for bugs.
+
+### Fixed
+
+Server:
+
+- Unfollowing a channel just as its feed was being fetched could stop the whole server. An unexpected error in a
+  background task is now logged, and everyone else's video plays on.
+- The limit on wrong passwords didn't hold when many were sent at the same moment.
+- A short loss of connection could mark videos in an imported playlist as unavailable for good. Now only those YouTube
+  says are gone are marked, and after an outage the rest get their titles.
+- Following a channel failed while YouTube didn't answer. Now it's followed, and its videos come later.
+- Films wider than 16:9 only offered "Audio only" as downloads.
+- A cancelled download, or a tool only asking about its size, could keep counting as a running one, until no more were
+  allowed.
+- Over SABR: a video that had failed couldn't be loaded again for 20 minutes, and a few lost connections spread over a
+  long video added up until it stopped.
+- A connection to YouTube that hung could keep a page loading for good. It's now given up on after 30 seconds.
+- After importing big playlists, μTube kept using a lot of memory for hours.
+- Old thumbnails weren't cleared from the cache if a NAS had put folders of its own there, and one cut short by a full
+  disk was kept.
+- Copying a YouTube playlist again failed when the copy was full, though nothing new had to be added.
+
+Web app:
+
+- With guests switched off, the sign-in page only showed a spinner.
+- In a playlist, a removed or private video stopped playback with an unclear error. Now it's passed over, and the
+  message is clear. A repeating playlist in which nothing can play stops after one round.
+- Captions switched off came back on the next video, or when a video loaded again. Those switched on stay on.
+- Moving on during a part SponsorBlock mutes left the next video muted.
+- Removing a video from a list longer than one page left it showing, or closed the pages already loaded. "Clear all" in
+  the History left the videos on screen.
+- Searching for a word of 11 letters, such as "PlayStation", could open a video that doesn't exist. Search suggestions no
+  longer open over the results.
+- A YouTube playlist with the same video twice went round between the two.
+- The playlist beside the player stayed away after it had failed to load once, and the History could name the wrong
+  playlist.
+- When the server can't be reached as the app opens, it says so and offers to try again, instead of a blank page.
+
+TV:
+
+- The countdown to the next video carried on after going back in the one that ended.
+- A few seconds without a connection ended playback, and a full buffer could stop it.
+- Subscriptions, Watch later and History showed an old copy when opened from the top bar.
+- The reason a video can't play wasn't translated.
+
+Windows:
+
+- Switching "Start with Windows" on or off restarted μTube when it was running on another port than usual.
+
 ## [1.9.1] - 2026-12-19
 
 ### Added
