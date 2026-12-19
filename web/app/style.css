@@ -18,6 +18,7 @@
     --head:       56px;
     --guide:      240px;
     --mini:       72px;
+    --page:       1284px;
     color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -441,8 +442,8 @@ main {
 .guide.mini h3 {
     display: none;
 }
-/* Behind ☰ (narrow screens, or appearance.menuButton): hidden until opened, then over the page, with a scrim behind
-   it that closes it when tapped. */
+/* Behind ☰ (narrow screens, the watch page, or appearance.menuButton): hidden until opened, then over the page, with a
+   scrim behind it that closes it when tapped. */
 .guide.overlay.open {
     position:           fixed;
     z-index:            9;
@@ -677,13 +678,21 @@ main {
     flex:      1;
     min-width: 0;
 }
+.card-side {
+    flex:         none;
+    margin-block: -8px 0;
+    margin-inline: -4px -8px;
+}
+.card-side:empty {
+    display: none;
+}
 .card-menu {
     position: relative;
-    flex:     none;
-    margin:   -8px -8px 0 -4px;
 }
-[dir='rtl'] .card-menu {
-    margin: -8px -4px 0 -8px;
+/* A cross below it, red when pointed at, takes the item out of the list (the History). */
+.card-remove:hover {
+    background: #c00;
+    color:      #fff;
 }
 .card.row .card-body,
 .card.compact .card-body,
@@ -744,12 +753,17 @@ main {
 .page-head .page-title {
     flex: 1;
 }
-.narrow {
-    max-width: 860px;
-    margin:    0 auto;
+/* Room for the scrollbar is kept on short pages too, or they would sit a little to the side of long ones. */
+html {
+    scrollbar-gutter: stable;
 }
-.results {
-    max-width: 1100px;
+/* Not in full screen: it would be a strip beside the video. */
+html:has(:fullscreen) {
+    scrollbar-gutter: auto;
+}
+/* Every page but the watch page has this one width, so that moving between them never shifts the page. */
+.page {
+    max-width: var(--page);
     margin:    0 auto;
 }
 .chips-row {
@@ -1376,11 +1390,6 @@ main:has(> .empty-home) {
 }
 
 /* ---- channel ---------------------------------------------------------------------------------- */
-.channel-page,
-.playlist-page {
-    max-width: 1284px;
-    margin:    0 auto;
-}
 .channel-head {
     display:     flex;
     gap:         24px;
@@ -1538,9 +1547,6 @@ main:has(> .empty-home) {
 }
 
 /* settings side menu */
-.settings-page {
-    max-width: 1080px;
-}
 .settings-layout {
     display:               grid;
     grid-template-columns: 180px minmax(0, 1fr);
@@ -1987,7 +1993,7 @@ main:has(> .empty-home) {
 }
 /* Phones: the compact rows' thumbnails shrink with the screen, as other rows' do. */
 @media (max-width: 650px) {
-    .playlist-page .card.compact .card-link {
+    .page .card.compact .card-link {
         flex-basis: min(168px, 44%);
     }
 }

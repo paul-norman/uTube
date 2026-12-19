@@ -41,7 +41,7 @@ export function Channel(): JSX.Element {
     document.title = `${ch.name} - μTube`;
 
     return (
-        <div class="channel-page">
+        <div class="page">
             <div class="channel-head">
                 <Avatar src={ch.avatar} size={120} />
                 <div>
@@ -128,12 +128,13 @@ function YouTubePlaylist(): JSX.Element {
     document.title = `${data.title} - μTube`;
 
     return (
-        <div class="playlist-page">
+        <div class="page playlist-page">
             <div class="playlist-head">
                 <h1>{data.title}</h1>
                 <div class="muted">
                     {data.channel?.name && <a href={`/channel/${data.channel.id}`}>{data.channel.name}</a>}
-                    {data.videoCount && ` • ${data.videoCount}`}
+                    {data.channel?.name && data.videoCount && ' • '}
+                    {data.videoCount}
                 </div>
                 {data.items.some((i) => i.type === 'video') && (
                     <div class="playlist-actions">
@@ -152,7 +153,7 @@ function YouTubePlaylist(): JSX.Element {
                     </p>
                 )}
             </div>
-            <ItemList first={data} layout="row" list={id} more={(n) => `/playlists/${q(id)}?next=${q(n)}`} />
+            <ItemList first={data} layout="compact" list={id} more={(n) => `/playlists/${q(id)}?next=${q(n)}`} />
         </div>
     );
 }

@@ -49,14 +49,14 @@ export function SubscriptionFeed({ title = t('nav.subscriptions') }: { title?: s
     }
 
     return (
-        <>
+        <div class="page">
             {title && <h1 class="page-title">{title}</h1>}
             <ItemList
                 first={data!}
                 more={(n) => `/feed?next=${q(n)}`}
                 empty={t('feed.empty')}
             />
-        </>
+        </div>
     );
 }
 
@@ -165,7 +165,7 @@ export function Results(): JSX.Element {
         k === 'features' ? filters.features.split(',').includes(v) : filters[k] === v;
 
     return (
-        <div class="results">
+        <div class="page">
             {/* The types scroll sideways on a narrow screen; the filters button stays at the end of the row. */}
             <div class="chips-row">
                 <div class={`chips ${moreAtEnd ? 'more' : ''}`} ref={chips}>

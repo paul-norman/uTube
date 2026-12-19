@@ -45,7 +45,7 @@ export function Settings(): JSX.Element {
     };
 
     return (
-        <div class="narrow settings-page">
+        <div class="page">
             <h1 class="page-title">{t('nav.settings')}</h1>
             {status && (
                 <div class="toast" role="status">

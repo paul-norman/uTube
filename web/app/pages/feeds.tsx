@@ -13,7 +13,7 @@ import { SubscriptionFeed }                  from './home.tsx';
  */
 export function SubscriptionsPage(): JSX.Element {
     return (
-        <>
+        <div class="page">
             <div class="page-head">
                 <h1 class="page-title">{t('nav.subscriptions')}</h1>
                 <a class="pill" href="/feed/channels">
@@ -21,7 +21,7 @@ export function SubscriptionsPage(): JSX.Element {
                 </a>
             </div>
             <SubscriptionFeed title={null} />
-        </>
+        </div>
     );
 }
 
@@ -78,7 +78,7 @@ export function ChannelsPage(): JSX.Element {
     };
 
     return (
-        <div class="narrow">
+        <div class="page">
             <h1 class="page-title">{t('subs.channels', { n: data.length })}</h1>
             <div class="panel">
                 <label class="file">
@@ -142,7 +142,7 @@ export function HistoryPage(): JSX.Element {
     const first = { ...data, items: data.items.filter((i) => !removed.has(i.id)) };
 
     return (
-        <div class="narrow">
+        <div class="page">
             <div class="page-head">
                 <h1 class="page-title">{t('nav.history')}</h1>
                 {data.items.length > 0 && (
@@ -154,17 +154,15 @@ export function HistoryPage(): JSX.Element {
             <ItemList
                 key={removed.size}
                 first={first}
-                layout="row"
+                layout="compact"
                 more={(n) => `/history?next=${q(n)}`}
                 empty={t('history.empty')}
                 extra={(it) => (
                     <div class="muted small">
-                        {t('history.watched', { when: fmtDate((it as HistoryItem).watchedAt) })} ·{' '}
-                        <button class="link" onClick={() => remove(it.id)}>
-                            {t('common.remove')}
-                        </button>
+                        {t('history.watched', { when: fmtDate((it as HistoryItem).watchedAt) })}
                     </div>
                 )}
+                remove={(it) => remove(it.id)}
             />
         </div>
     );

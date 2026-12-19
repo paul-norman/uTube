@@ -401,7 +401,7 @@ export function PlaylistsPage(): JSX.Element {
     };
 
     return (
-        <div class="library">
+        <div class="page library">
             <h1 class="page-title">{t('nav.playlists')}</h1>
             <div class="items grid">
                 {data.filter(shown).map((p) => (
@@ -649,7 +649,7 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
     };
 
     return (
-        <div class="playlist-page">
+        <div class="page playlist-page">
             <div class="playlist-head">
                 <h1>{playlistName(data)}</h1>
                 <div class="muted">

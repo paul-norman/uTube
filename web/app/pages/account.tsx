@@ -204,7 +204,7 @@ export function Account(): JSX.Element {
     }
 
     return (
-        <div class="narrow">
+        <div class="page">
             <h1 class="page-title">{t('account.title')}</h1>
             <p>
                 <strong>{user.displayName}</strong>{' '}

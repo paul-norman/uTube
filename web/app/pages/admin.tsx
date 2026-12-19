@@ -48,7 +48,7 @@ export function Admin(): JSX.Element {
     }
 
     return (
-        <div class="narrow">
+        <div class="page">
             <h1 class="page-title">{t('nav.administration')}</h1>
             <nav class="tabs">
                 {sections.map((k) => (

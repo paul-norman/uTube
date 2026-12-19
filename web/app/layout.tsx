@@ -473,12 +473,15 @@ export function guideHasContent(): boolean {
 }
 
 /**
- * Whether the side guide waits behind the ☰ button and opens over the page: on narrow screens, and on any screen with
- * `appearance.menuButton` on.
+ * Whether the side guide waits behind the ☰ button and opens over the page: on narrow screens, on the watch page
+ * (which needs the width), and everywhere with `appearance.menuButton` on.
+ *
+ * @param {string} path The page's path
  *
  * @return {boolean}
  */
-const guideBehindButton = (): boolean => narrowScreen.value || !!setting('appearance.menuButton');
+const guideBehindButton = (path: string): boolean =>
+    narrowScreen.value || path === '/watch' || !!setting('appearance.menuButton');
 
 /**
  * The side guide: home, subscriptions, history, playlists, and the subscribed channels.
@@ -488,7 +491,7 @@ const guideBehindButton = (): boolean => narrowScreen.value || !!setting('appear
 function Guide(): JSX.Element {
     const subs    = isUser.value && setting('show.subscriptions');
     const history = isUser.value && setting('privacy.history');
-    const overlay = guideBehindButton();
+    const overlay = guideBehindButton(useLocation().path);
     const full    = overlay ? guideOpen.value : wideScreen.value;
 
     // Behind ☰, the open guide lies over the page, so choosing anything in it closes it again.
@@ -558,8 +561,11 @@ function Guide(): JSX.Element {
 export function Layout({ children }: { children: ComponentChildren }): JSX.Element {
     const { path }     = useLocation();
     const setupPending = !!instance.value?.setupRequired;
-    const withGuide    = !setupPending && guideHasContent() && path !== '/watch';
-    const overlay      = withGuide && guideBehindButton();
+    const withGuide    = !setupPending && guideHasContent();
+    const overlay      = withGuide && guideBehindButton(path);
+
+    // Opened over one page, it doesn't stay open over the next (going back, say).
+    useEffect(() => void (guideOpen.value = false), [path]);
 
     return (
         <>

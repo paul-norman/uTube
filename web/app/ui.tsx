@@ -7,6 +7,7 @@ import { api, ApiError, type Item, type Page } from './api.ts';
 
 import { CardMenu }        from './card-menu.tsx';
 import { fmtAgo, t }       from './i18n.ts';
+import { Svg }             from './layout.tsx';
 import { isUser, setting } from './state.ts';
 
 import { fmtCount, fmtTime, linkParts, watchHref, type PlaylistPlay } from './util.ts';
@@ -324,6 +325,9 @@ export interface CardProps {
 
     /** Whether a video has the three-dot menu (it does unless this is false). */
     menu?: boolean;
+
+    /** Takes it out of the list: shows a cross, below the three-dot menu. */
+    remove?: () => void;
 }
 
 /**
@@ -333,7 +337,7 @@ export interface CardProps {
  *
  * @return {JSX.Element}
  */
-export function Card({ it, layout = 'grid', extra, list, mark, menu = true }: CardProps): JSX.Element {
+export function Card({ it, layout = 'grid', extra, list, mark, menu = true, remove }: CardProps): JSX.Element {
     const channel = it.type !== 'channel' ? it.channel : undefined;
     const meta    = metaOf(it);
     const obvious = setting<string>('appearance.watched') === 'obvious';
@@ -365,7 +369,19 @@ export function Card({ it, layout = 'grid', extra, list, mark, menu = true }: Ca
                     {meta.length > 0 && <div class="card-meta">{meta.join(' • ')}</div>}
                     {extra}
                 </div>
-                {menu && it.type === 'video' && <CardMenu video={it} />}
+                <div class="card-side">
+                    {menu && it.type === 'video' && <CardMenu video={it} />}
+                    {remove && (
+                        <button
+                            class="icon-btn card-remove"
+                            onClick={remove}
+                            title={t('common.remove')}
+                            aria-label={t('common.remove')}
+                        >
+                            <Svg d="close" />
+                        </button>
+                    )}
+                </div>
             </div>
         </div>
     );
@@ -393,6 +409,9 @@ export interface ItemListProps {
 
     /** Whether videos have the three-dot menu (they do unless this is false). */
     menu?: boolean;
+
+    /** Takes an item out of the list: each has a cross to do it. */
+    remove?: (it: Item) => void;
 }
 
 /**
@@ -410,6 +429,7 @@ export function ItemList({
     extra,
     list,
     menu,
+    remove,
 }: ItemListProps): JSX.Element {
     const [pages, setPages]     = useState<Page[]>([first]);
     const [loading, setLoading] = useState(false);
@@ -453,6 +473,7 @@ export function ItemList({
                         list={list}
                         mark={marks[it.id]}
                         menu={menu}
+                        remove={remove && (() => remove(it))}
                     />
                 ))}
             </div>
