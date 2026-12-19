@@ -4,8 +4,9 @@ import { api, type SettingDef, type SettingValue } from '../api.ts';
 import { t, tj }                                   from '../i18n.ts';
 import { SettingField, SettingsGroups }            from '../settings-form.tsx';
 import { isUser, loadMe, me }                      from '../state.ts';
+import { clearPlayLog, playLog, playLogText }      from '../play-log.ts';
 import { ErrorBox, Spinner }                       from '../ui.tsx';
-import { useAsync }                                from '../util.ts';
+import { copyText, MOBILE, useAsync }              from '../util.ts';
 
 /**
  * The viewer's settings, saved as they're changed.
@@ -91,6 +92,45 @@ export function Settings(): JSX.Element {
                     );
                 }}
             />
+            {MOBILE && <PlayLog flash={flash} />}
         </div>
+    );
+}
+
+/**
+ * The background playback log of this phone or tablet, to copy or clear.
+ *
+ * @param {{ flash: (text: string) => void }} props Shows a short message
+ *
+ * @return {JSX.Element}
+ */
+function PlayLog({ flash }: { flash: (text: string) => void }): JSX.Element {
+    const [lines, setLines] = useState(() => playLog().length);
+
+    return (
+        <section class="settings-group">
+            <h2>{t('settings.playLog')}</h2>
+            <p class="muted">{t('settings.playLogAbout')}</p>
+            <div class="row-actions">
+                <button
+                    disabled={!lines}
+                    onClick={async () => {
+                        await copyText(await playLogText());
+                        flash(t('settings.playLogCopied'));
+                    }}
+                >
+                    {t('settings.playLogCopy')}
+                </button>
+                <button
+                    disabled={!lines}
+                    onClick={() => {
+                        clearPlayLog();
+                        setLines(0);
+                    }}
+                >
+                    {t('settings.clear')}
+                </button>
+            </div>
+        </section>
     );
 }

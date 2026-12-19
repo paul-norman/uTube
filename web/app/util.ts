@@ -6,6 +6,14 @@ import type { Order, PlaylistPlay, Repeat } from '../../src/history/history.ts';
 export type { Order, PlaylistPlay, Repeat };
 
 /**
+ * Android and iOS / iPadOS (which says it's a Mac, but has a touch screen), whose browsers pause a hidden page's video
+ * but not its sound alone: see useBackgroundSound and the sound-only button.
+ */
+export const MOBILE =
+    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+
+/**
  * Load data for a component; re-runs when `deps` change. Stale responses are ignored. `reload` clears an error at once
  * (not a render later), so a page that shows its last data while it retries never flashes its error in between.
  *

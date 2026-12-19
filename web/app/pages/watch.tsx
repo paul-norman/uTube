@@ -23,12 +23,16 @@ import {
 import { fmtDate, fmtNumber, hasMessage, t }            from '../i18n.ts';
 import { isUser, playerOpen, rememberSetting, setting } from '../state.ts';
 
+import { KeepAlive, quietTone }  from '../keep-alive.ts';
+import { logPlay, watchPlayers } from '../play-log.ts';
+
 import { Avatar, Card, ErrorBox, RichText, SB_COLOURS, Spinner, usePopover, useWatched } from '../ui.tsx';
 
 import {
     copyText,
     fmtCount,
     fmtTime,
+    MOBILE,
     newShuffleSeed,
     parseStartTime,
     playlistFromQuery,
@@ -65,14 +69,6 @@ interface Player {
  * Set just before moving on to the next video, so it starts even with "start playing" off.
  */
 let startNextAutomatically = false;
-
-/**
- * Android and iOS / iPadOS (which says it's a Mac, but has a touch screen), whose browsers pause a hidden page's video
- * but not its sound alone: see useBackgroundSound and the sound-only button.
- */
-const MOBILE =
-    /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
-    (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 /**
  * Sound only "once", from the sound-only button's menu on a phone or tablet: kept from one video to the next until the
@@ -439,11 +435,25 @@ interface Ahead {
     preloaded?: Promise<shaka.media.PreloadManager | null>;
 }
 
+/** How long before a video ends the keep-alive starts in the background (seconds). */
+const KEEP_ALIVE_LEAD = 15;
+
 /** How long before the end the next video is readied (seconds), and how long that lasts (ms). */
 const AHEAD_SECS  = 45;
 const AHEAD_FRESH = 10 * 60_000;
 
 let ahead: Ahead | null = null;
+
+/**
+ * How long a sound has left to play at its speed (seconds).
+ *
+ * @param {HTMLMediaElement} el The element playing it
+ *
+ * @return {number}
+ */
+function secondsLeft(el: HTMLMediaElement): number {
+    return ((el.duration || Infinity) - el.currentTime) / (el.playbackRate || 1);
+}
 
 /**
  * The address of a video's manifest.
@@ -598,6 +608,7 @@ function usePlayer(
     const bridges  = useRef<Bridge[]>([]);
     // The element whose end moves the page on: the main one, or a bridge's in the background.
     const sounding = useRef<HTMLMediaElement | null>(null);
+    const keeping  = useRef<KeepAlive | null>(null);
     const endedRef = useRef(onEnded);
 
     endedRef.current = onEnded;
@@ -655,6 +666,42 @@ function usePlayer(
         document.addEventListener('keydown', unlock, { capture: true, once: true });
         (window as { shakaPlayer?: shaka.Player }).shakaPlayer = player; // for the keyboard shortcuts
 
+        // Only Android cuts an app off between two sounds.
+        const tone = document.createElement('audio');
+        const keep = new KeepAlive(tone, {
+            sounding: () => sounding.current,
+            away:     () => soundAlone(videoEl),
+            moving: () => {
+                const s = sounding.current;
+
+                return !!s && secondsLeft(s) < KEEP_ALIVE_LEAD && !!upcoming.current!();
+            },
+            log: logPlay,
+        });
+        // After a phone call the browser plays on everything that was playing, the tone included.
+        const onTone = () => keep.hold();
+
+        if (/Android/i.test(navigator.userAgent)) {
+            tone.loop       = true;
+            tone.src        = URL.createObjectURL(new Blob([quietTone()], { type: 'audio/wav' }));
+            keeping.current = keep;
+            tone.addEventListener('play', onTone);
+        }
+
+        const unwatch = watchPlayers({ main: videoEl, 'sound 1': pair[0]!.el, 'sound 2': pair[1]!.el, tone });
+
+        const named = [['main', player], ['sound 1', pair[0]!.player], ['sound 2', pair[1]!.player]] as const;
+
+        for (const [name, p] of named) {
+            p.addEventListener('error', (e) => {
+                const err = (e as CustomEvent<shaka.util.Error>).detail;
+
+                if (document.hidden) {
+                    logPlay(`${name}: player error ${err?.code}, severity ${err?.severity}`);
+                }
+            });
+        }
+
         // A speed picked in the player's menu becomes the account's saved speed.
         let saveTimer: ReturnType<typeof setTimeout> | undefined;
         const onRate = () => {
@@ -681,6 +728,10 @@ function usePlayer(
             const next = upcoming.current!();
 
             if (next) {
+                if (soundAlone(videoEl)) {
+                    keeping.current?.hold();
+                }
+
                 pair.find((b) => b.isReady(next))?.start(from);
             }
 
@@ -698,6 +749,8 @@ function usePlayer(
         for (const b of pair) {
             b.el.addEventListener('ended', ended);
             b.onRefused = () => {
+                logPlay('the browser refused to start the next sound');
+
                 if (sounding.current === b.el) {
                     startNextAutomatically = true; // the main player tries instead
                     setReloads((n) => n + 1);
@@ -715,6 +768,13 @@ function usePlayer(
             document.removeEventListener('pointerdown', unlock, { capture: true });
             document.removeEventListener('keydown', unlock, { capture: true });
             pair.forEach((b) => b.destroy());
+            keep.stop('player closed');
+            keeping.current = null;
+            tone.removeEventListener('play', onTone);
+            URL.revokeObjectURL(tone.src);
+            tone.removeAttribute('src');
+            tone.load();
+            unwatch();
             dropAhead();
             void ui.destroy();
         };
@@ -782,6 +842,10 @@ function usePlayer(
 
                 clearTimeout(bridgeTimer);
 
+                if (next && !from.paused && soundAlone(videoEl) && secondsLeft(from) < KEEP_ALIVE_LEAD) {
+                    keeping.current?.hold();
+                }
+
                 if (!next || !free) {
                     return;
                 }
@@ -799,19 +863,33 @@ function usePlayer(
                 }
             };
             const stopTimer = () => clearTimeout(bridgeTimer);
+            const onPause   = () => {
+                stopTimer();
+
+                // Paused by the viewer or the phone, not at its end: nothing to keep going.
+                if (!from.ended && from.paused && sounding.current === from) {
+                    keeping.current?.stop('paused');
+                }
+            };
 
             from.addEventListener('timeupdate', nearEnd);
-            from.addEventListener('pause', stopTimer);
+            from.addEventListener('pause', onPause);
             from.addEventListener('seeking', stopTimer);
 
             return () => {
                 stopTimer();
                 from.removeEventListener('timeupdate', nearEnd);
-                from.removeEventListener('pause', stopTimer);
+                from.removeEventListener('pause', onPause);
                 from.removeEventListener('seeking', stopTimer);
             };
         };
-        const reload = () => {
+        const pausing = () => keeping.current?.stop('paused');
+        const silent  = () => {
+            if (soundAlone(videoEl)) {
+                keeping.current?.hold();
+            }
+        };
+        const reload  = () => {
             if (!cancelled) {
                 setReloads((n) => n + 1);
             }
@@ -853,8 +931,8 @@ function usePlayer(
                 sound.removeEventListener('timeupdate', onTime);
                 document.removeEventListener('visibilitychange', onVisible);
             });
-            cleanups.push(selfHeal(holder.player, sound, manifestSrc(video.id, true), false, fail));
-            cleanups.push(mediaSession(sound, video, true));
+            cleanups.push(selfHeal(holder.player, sound, manifestSrc(video.id, true), false, fail, silent));
+            cleanups.push(mediaSession(sound, video, true, pausing));
             cleanups.push(sponsorBlock(sound, video.segments ?? [], onNote));
 
             if (reports()) {
@@ -942,6 +1020,8 @@ function usePlayer(
             }
 
             if (viaBridge) {
+                keeping.current?.hold();
+
                 const free = bridges.current.find((b) => !b.playing);
 
                 await free?.ready(video.id, at ?? 0);
@@ -1031,8 +1111,8 @@ function usePlayer(
 
             lastAt.current.ready = true;
 
-            cleanups.push(selfHeal(player, videoEl, src, live, fail));
-            cleanups.push(mediaSession(videoEl, video, soundOnly));
+            cleanups.push(selfHeal(player, videoEl, src, live, fail, silent));
+            cleanups.push(mediaSession(videoEl, video, soundOnly, pausing));
 
             if (live) {
                 unbridge();
@@ -1161,6 +1241,7 @@ const RECONNECT_CHECK = 3000;
  * @param {string}                 src     What to load again
  * @param {boolean}                live    A live stream, which starts again at the live edge
  * @param {(msg?: string) => void} fail    Shows the error once it can't be helped, or (with none) takes it away
+ * @param {() => void}             silent  Called just before it loads again while playing, as the sound stops meanwhile
  *
  * @return {() => void} A cleanup that stops watching
  */
@@ -1170,6 +1251,7 @@ function selfHeal(
     src: string,
     live: boolean,
     fail: (msg?: string) => void,
+    silent: () => void,
 ): () => void {
     const recent: number[] = [];
     let healing            = false;
@@ -1222,6 +1304,10 @@ function selfHeal(
         const at    = videoEl.currentTime || lastAt;
         const rate  = player.getPlaybackRate();
         const again = wanted;
+
+        if (again) {
+            silent();
+        }
 
         try {
             await player.load(src, live ? undefined : at || undefined);
@@ -1403,10 +1489,16 @@ function selfHeal(
  * @param {HTMLVideoElement} videoEl   The video element
  * @param {Video}            v         The video playing
  * @param {boolean}          soundOnly Whether it's loaded as sound only (with no picture to show)
+ * @param {() => void}       pausing   Called just before the notification's pause button pauses it
  *
  * @return {() => void} A cleanup that removes the handlers
  */
-function mediaSession(videoEl: HTMLMediaElement, v: Video, soundOnly: boolean): () => void {
+function mediaSession(
+    videoEl: HTMLMediaElement,
+    v: Video,
+    soundOnly: boolean,
+    pausing: () => void,
+): () => void {
     if (!('mediaSession' in navigator)) {
         return () => {};
     }
@@ -1423,7 +1515,13 @@ function mediaSession(videoEl: HTMLMediaElement, v: Video, soundOnly: boolean): 
 
     const handlers: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
         ['play', () => void videoEl.play().catch(() => {})],
-        ['pause', () => videoEl.pause()],
+        [
+            'pause',
+            () => {
+                pausing();
+                videoEl.pause();
+            },
+        ],
         [
             'seekbackward',
             (d) => {
