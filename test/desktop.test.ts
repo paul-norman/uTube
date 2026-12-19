@@ -127,11 +127,23 @@ describe('server settings', () => {
             expect(entry as string | null).toBe('"C:\\uTube\\utube.exe" --autostart');
             expect(control.state().autostart).toBe(true);
             expect(control.update({ port: 8095 }).restarting).toBe(false);
+
+            const fallback = desktopControl({
+                dataDir:   dir,
+                port:      () => 8096, // 8095 was taken
+                lan:       false,
+                autostart: 'utube.exe',
+                restart:   () => restarts.push(Date.now()),
+                registry:  { get: () => entry, set: () => true },
+            });
+
+            expect(fallback.update({}, true).restarting).toBe(false);
+            expect(fallback.update({ port: 8095 }).restarting).toBe(true);
             expect(control.update({ port: 9000 }).restarting).toBe(true);
             expect(control.update({ lan: true }).restarting).toBe(true);
             expect(readServerSettings(dir)).toEqual({ port: 9000, lan: true });
             await Bun.sleep(700);
-            expect(restarts.length).toBe(1);
+            expect(restarts.length).toBe(2); // one each
         } finally {
             fs.rmSync(dir, { recursive: true, force: true });
         }

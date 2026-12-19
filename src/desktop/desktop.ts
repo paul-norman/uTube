@@ -344,7 +344,10 @@ export function desktopControl(options: DesktopControlOptions): DesktopControl {
                 log.info(`start with Windows: ${autostart ? 'on' : 'off'}`);
             }
 
-            const changed = next.port !== options.port() || next.lan !== options.lan;
+            // Only for a change to these: on another port because the usual one was taken, starting with Windows alone
+            // needs no restart.
+            const asked   = patch.port !== undefined || patch.lan !== undefined;
+            const changed = asked && (next.port !== options.port() || next.lan !== options.lan);
 
             if (changed && options.restart && !restarting) {
                 restarting = true;
