@@ -1,7 +1,8 @@
 import { describe, expect, test }       from 'bun:test';
 import { fileName }                     from '../src/http/app.ts';
-import { downloadOptions }              from '../src/streams/download.ts';
+import { downloadOptions, Downloads }   from '../src/streams/download.ts';
 import { joinMp4 }                      from '../src/streams/mp4join.ts';
+import type { StreamService }           from '../src/streams/service.ts';
 import type { StreamFormat, StreamSet } from '../src/streams/types.ts';
 
 // ---- tiny fragmented MP4s, laid out the way YouTube's are --------------------------------------
@@ -246,6 +247,65 @@ describe('download options', () => {
         );
 
         expect(opts[0]!.label).toBe('1080p');
+    });
+});
+
+describe('wide films', () => {
+    test("are offered under YouTube's names for their qualities", () => {
+        const f = (
+            key: string,
+            kind: 'video' | 'audio',
+            codecs: string,
+            width?: number,
+            height?: number,
+            name?: string,
+        ) =>
+            ({
+                key,
+                itag: Number(key),
+                kind,
+                mimeType: `${kind}/mp4`,
+                codecs,
+                bitrate:       1000,
+                contentLength: 1_000_000,
+                width,
+                height,
+                qualityLabel: name,
+            }) as StreamFormat;
+        const opts = downloadOptions({
+            formats: [
+                f('137', 'video', 'avc1.640028', 1920, 818, '1080p'),
+                f('136', 'video', 'avc1.4d401f', 1280, 546, '720p'),
+                f('140', 'audio', 'mp4a.40.2'),
+            ],
+        } as StreamSet);
+
+        expect(opts.map((o) => o.label)).toEqual(['1080p', '720p', 'Audio only']);
+    });
+});
+
+describe('the limit on downloads at once', () => {
+    const opus = {
+        key:           '251',
+        kind:          'audio',
+        mimeType:      'audio/webm',
+        codecs:        'opus',
+        bitrate:       1000,
+        contentLength: 1000,
+    } as StreamFormat;
+    const service = {
+        streamSet: async () => ({ source: 'plain', formats: [opus] }),
+        open:      async () => new ReadableStream<Uint8Array>(),
+    } as unknown as StreamService;
+
+    test('a viewer who leaves before the file starts frees the place', async () => {
+        const downloads = new Downloads(service);
+        const gone      = new AbortController();
+
+        await downloads.open('dQw4w9WgXcQ', '251', gone.signal);
+        expect(downloads.status().running).toBe(1);
+        gone.abort();
+        expect(downloads.status().running).toBe(0);
     });
 });
 

@@ -3,7 +3,7 @@
 import fs                 from 'node:fs';
 import path               from 'node:path';
 import { logger }         from '../log.ts';
-import { ytFetch }        from '../net.ts';
+import { ytFetchAnswer }  from '../net.ts';
 import { DEARROW_THUMBS } from '../community/community.ts';
 import { SingleFlight }   from '../util/singleflight.ts';
 
@@ -91,7 +91,7 @@ export class ImageProxy {
         }
 
         const bytes = await this.flight.run(key, async () => {
-            const res = await ytFetch(url, { redirect: 'follow' });
+            const res = await ytFetchAnswer(url, { redirect: 'follow' });
 
             if (res.status === 404) {
                 return null;
@@ -107,8 +107,7 @@ export class ImageProxy {
                 throw new Error('image too large');
             }
 
-            fs.mkdirSync(path.dirname(file), { recursive: true });
-            await Bun.write(file, buf);
+            await this.keep(file, buf);
 
             return buf;
         });
@@ -152,8 +151,7 @@ export class ImageProxy {
                     return null;
                 }
 
-                fs.mkdirSync(path.dirname(file), { recursive: true });
-                await Bun.write(file, buf);
+                await this.keep(file, buf);
 
                 return buf;
             })
@@ -167,6 +165,21 @@ export class ImageProxy {
     }
 
     /**
+     * Writes an image to the cache under another name first, so that one cut short (a full disk, a restart) is never
+     * taken for the whole image.
+     *
+     * @param {string}     file  Its file
+     * @param {Uint8Array} bytes The image
+     *
+     * @return {Promise<void>}
+     */
+    private async keep(file: string, bytes: Uint8Array): Promise<void> {
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        await Bun.write(`${file}.part`, bytes);
+        fs.renameSync(`${file}.part`, file);
+    }
+
+    /**
      * Drop images older than a week, then the oldest until the cache fits its size limit.
      *
      * @return {void}
@@ -174,12 +187,21 @@ export class ImageProxy {
     prune(): void {
         const entries: Array<{ file: string; size: number; mtime: number }> = [];
 
-        for (const sub of fs.readdirSync(this.dir)) {
-            const d = path.join(this.dir, sub);
+        for (const sub of fs.readdirSync(this.dir, { withFileTypes: true })) {
+            // Only its own folders: a NAS may add some (@eaDir).
+            if (!sub.isDirectory() || !/^[0-9a-f]{2}$/.test(sub.name)) {
+                continue;
+            }
+
+            const d = path.join(this.dir, sub.name);
 
             for (const name of fs.readdirSync(d)) {
                 const file = path.join(d, name);
-                const st   = fs.statSync(file);
+                const st   = fs.statSync(file, { throwIfNoEntry: false });
+
+                if (!st?.isFile()) {
+                    continue;
+                }
 
                 entries.push({ file, size: st.size, mtime: st.mtimeMs });
             }

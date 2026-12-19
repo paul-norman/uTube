@@ -31,6 +31,7 @@ const PLAIN_CHUNK            = 4 * 1024 * 1024;
 const PLAIN_MIN_REMAINING_MS = 30 * 60_000; // re-resolve plain URLs that expire sooner than this
 const PLAIN_BROKEN_MS        = 15 * 60_000;
 const SABR_IDLE_MS           = 20 * 60_000;
+const MAX_PLAIN_SETS         = 100;
 
 /** What the stream service needs: YouTube sessions, the PO token minters, a cache folder and the source order. */
 export interface ServiceDeps {
@@ -115,12 +116,12 @@ export class StreamService {
         }
 
         if (choice === 'sabr') {
-            return (await this.getSabr(videoId)).set;
+            return (await this.renewedSabr(videoId)).set;
         }
 
         if (this.deps.sourceOrder === 'sabr-first') {
             try {
-                return (await this.getSabr(videoId)).set;
+                return (await this.renewedSabr(videoId)).set;
             } catch (err) {
                 if (err instanceof StreamError && err.fatal) {
                     throw err;
@@ -150,7 +151,7 @@ export class StreamService {
         }
 
         try {
-            return (await this.getSabr(videoId)).set;
+            return (await this.renewedSabr(videoId)).set;
         } catch (err) {
             // That YouTube is blocking the address says more than why SABR couldn't help.
             throw blocked && !(err instanceof StreamError && err.fatal) ? blocked : err;
@@ -316,7 +317,7 @@ export class StreamService {
      * @throws {StreamError} When SABR can't play it either
      */
     async sabrInfo(videoId: string): Promise<SabrInfo> {
-        return (await this.getSabr(videoId)).info;
+        return (await this.renewedSabr(videoId)).info;
     }
 
     /**
@@ -344,16 +345,65 @@ export class StreamService {
         const cached = this.plainSets.get(videoId);
 
         if (!force && cached && cached.expiresAt - Date.now() > PLAIN_MIN_REMAINING_MS) {
+            this.keepPlain(videoId, cached);
+
             return Promise.resolve(cached);
         }
 
         return this.plainFlight.run(videoId, async () => {
-            const set = await this.plain.resolve(videoId, { fresh: force });
+            try {
+                const set = await this.plain.resolve(videoId, { fresh: force });
 
-            this.plainSets.set(videoId, set);
+                this.keepPlain(videoId, set);
 
-            return set;
+                return set;
+            } catch (err) {
+                // The links being replaced early still work for a while.
+                if (!force && cached && cached.expiresAt - Date.now() > 60_000) {
+                    return cached;
+                }
+
+                throw err;
+            }
         });
+    }
+
+    /**
+     * Caches a direct-link set as the most recently used, dropping the least recently used ones past the limit: each
+     * holds YouTube's whole answer, and looking up an imported playlist's titles makes thousands.
+     *
+     * @param {string}   videoId The video's ID
+     * @param {PlainSet} set     The set
+     *
+     * @return {void}
+     */
+    private keepPlain(videoId: string, set: PlainSet): void {
+        this.plainSets.delete(videoId);
+        this.plainSets.set(videoId, set);
+
+        while (this.plainSets.size > MAX_PLAIN_SETS) {
+            this.plainSets.delete(this.plainSets.keys().next().value!);
+        }
+    }
+
+    /**
+     * A video's SABR player for a page or player starting afresh: one that has failed is replaced, so that loading the
+     * video again can work. (Byte ranges still under way on the failed one just fail.)
+     *
+     * @param {string} videoId The video's ID
+     *
+     * @return {Promise<SabrVideo>}
+     */
+    private renewedSabr(videoId: string): Promise<SabrVideo> {
+        const existing = this.sabrVideos.get(videoId);
+
+        if (existing?.failed) {
+            log.info('opening a failed SABR video again', { videoId });
+            this.sabrVideos.delete(videoId);
+            existing.close();
+        }
+
+        return this.getSabr(videoId);
     }
 
     /**

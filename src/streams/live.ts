@@ -10,8 +10,10 @@
 // The links carry no YouTube URLs, so nothing a viewer sends can make μTube fetch anything but
 // this video's own playlists and segments. Viewers watching the same stream share each
 // playlist fetch, so YouTube sees one player however many are watching.
-import { logger }       from '../log.ts';
-import { ytFetch }      from '../net.ts';
+import { logger } from '../log.ts';
+
+import { ytFetch, ytFetchAnswer } from '../net.ts';
+
 import { stats }        from '../stats.ts';
 import { SingleFlight } from '../util/singleflight.ts';
 import { StreamError }  from './types.ts';
@@ -331,7 +333,7 @@ export class LiveService {
 
         return this.streamFlight.run(videoId, async () => {
             const { url, expiresAt } = await this.resolve(videoId, fresh || !!s);
-            const res                = await ytFetch(url);
+            const res                = await ytFetchAnswer(url);
 
             if (!res.ok) {
                 await res.body?.cancel().catch(() => {});
@@ -380,7 +382,7 @@ export class LiveService {
                     throw new StreamError('no such live playlist', 404, true);
                 }
 
-                const res = await ytFetch(url);
+                const res = await ytFetchAnswer(url);
 
                 if (res.ok) {
                     stats.live.playlists++;

@@ -140,6 +140,15 @@ export function createApp({
 
     app.use('/api/*', viewerMiddleware(store), csrfMiddleware());
 
+    // A HEAD request runs the GET handler, but nothing reads what it opened (a download, say): that's let go of here.
+    app.use('/api/*', async (c, next) => {
+        await next();
+
+        if (c.req.raw.method === 'HEAD') {
+            await c.res.body?.cancel().catch(() => {});
+        }
+    });
+
     const smallBodies = bodyLimit({
         maxSize: 256 * 1024,
         onError: (c) => c.json({ error: 'request body too large' }, 413),

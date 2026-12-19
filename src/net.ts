@@ -26,3 +26,17 @@ export function getYouTubeProxy(): string | undefined {
 /** Fetch() for requests to YouTube: through the proxy when one is set. */
 export const ytFetch = ((input: RequestInfo | URL, init?: RequestInit) =>
     fetch(input, proxyUrl ? { ...init, proxy: proxyUrl } : init)) as typeof fetch;
+
+/** How long a page, playlist or API answer from YouTube may take, its body included (ms). */
+const ANSWER_TIMEOUT_MS = 30_000;
+
+/**
+ * Like ytFetch, for short answers (not video): given up on after a while, so that a connection that hangs doesn't keep
+ * everyone who waits for the same answer waiting for good.
+ */
+export const ytFetchAnswer = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const timeout = AbortSignal.timeout(ANSWER_TIMEOUT_MS);
+    const own     = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+
+    return ytFetch(input, { ...init, signal: own ? AbortSignal.any([own, timeout]) : timeout });
+}) as typeof fetch;

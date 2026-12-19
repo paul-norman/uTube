@@ -61,13 +61,15 @@ const isAac = (f: StreamFormat): boolean =>
 const isOpus = (f: StreamFormat): boolean => f.kind === 'audio' && f.mimeType === 'audio/webm' && f.codecs === 'opus';
 
 /**
- * 1080 for 1920×1080 and for a vertical 1080×1920 alike; odd sizes (YouTube's extra crops) are left out.
+ * 1080 for 1920×1080, for a vertical 1080×1920 and for a wide 1920×818 alike, as YouTube names them. Without a name,
+ * it's the short side; odd sizes (YouTube's extra crops) are left out.
  *
  * @param {StreamFormat} f The format
  *
  * @return {number}
  */
-const quality = (f: StreamFormat): number => Math.min(f.width ?? 0, f.height ?? 0);
+const quality = (f: StreamFormat): number =>
+    Number(/^(\d+)p/.exec(f.qualityLabel ?? '')?.[1]) || Math.min(f.width ?? 0, f.height ?? 0);
 
 /**
  * The format with the highest bitrate.
@@ -225,6 +227,9 @@ export class Downloads {
                 ((released = true), this.running--);
             }
         };
+
+        // A viewer who leaves before the file starts: no one will read it, or cancel it.
+        signal?.addEventListener('abort', release, { once: true });
 
         try {
             const fmts = id.split('+').map((key) => set.formats.find((f) => f.key === key)!);

@@ -364,6 +364,10 @@ for (let port = config.port; ; port++) {
     }
 }
 
+// A mistake in one task shouldn't take the server, and everyone watching, down with it.
+process.on('unhandledRejection', (error) => log.error('something failed unexpectedly', { error }));
+process.on('uncaughtException', (error) => log.error('something failed unexpectedly', { error }));
+
 log.info(`${APP_NAME} ${VERSION} listening`, {
     url:      `http://${server.hostname}:${server.port}/`,
     dataDir:  config.dataDir,

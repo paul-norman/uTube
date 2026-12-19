@@ -20,16 +20,21 @@ export class Limiter {
      */
     async run<T>(fn: () => Promise<T>): Promise<T> {
         if (this.active >= this.concurrency) {
-            await new Promise<void>((resolve) => this.queue.push(resolve));
+            await new Promise<void>((resolve) => this.queue.push(resolve)); // given the place of one that's done
+        } else {
+            this.active++;
         }
-
-        this.active++;
 
         try {
             return await fn();
         } finally {
-            this.active--;
-            this.queue.shift()?.();
+            const next = this.queue.shift();
+
+            if (next) {
+                next();
+            } else {
+                this.active--;
+            }
         }
     }
 

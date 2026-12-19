@@ -10,9 +10,9 @@ import path from 'node:path';
 
 import { Innertube, Log, UniversalCache } from 'youtubei.js';
 
-import { logger }  from '../log.ts';
-import { ytFetch } from '../net.ts';
-import { stats }   from '../stats.ts';
+import { logger }        from '../log.ts';
+import { ytFetchAnswer } from '../net.ts';
+import { stats }         from '../stats.ts';
 
 Log.setLevel(Log.Level.NONE);
 
@@ -148,7 +148,7 @@ export class YouTubeSessions {
         const session = Innertube.create({
             retrieve_player:          false,
             generate_session_locally: false,
-            fetch:                    ytFetch,
+            fetch:                    ytFetchAnswer,
             cache:                    this.cache,
             enable_session_cache:     false,
             ...options,
@@ -185,7 +185,7 @@ export class YouTubeSessions {
                 retrieve_player:          true,
                 generate_session_locally: false,
                 visitor_data:             visitorData,
-                fetch:                    ytFetch,
+                fetch:                    ytFetchAnswer,
                 cache:                    this.cache,
                 enable_session_cache:     false,
             });

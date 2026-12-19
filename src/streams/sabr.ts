@@ -35,6 +35,7 @@ const NEAR_FRONTIER        = 4 * MiB; // a byte this close ahead of a running fe
 const FETCHER_IDLE_MS      = 90_000; // stop a fetcher nobody has asked anything of for this long
 const WAIT_TIMEOUT_MS      = 45_000;
 const MAX_FETCHER_RESTARTS = 4;
+const RESTARTS_FORGIVEN_MS = 60_000; // a fetcher that ran this long had recovered
 const RESPONSE_SLICE       = 4 * MiB;
 
 /** What SABR playback needs: YouTube sessions, the PO token minters, and a folder for the cached bytes. */
@@ -60,6 +61,7 @@ interface Streaming {
 class SparseFile {
     readonly ranges = new RangeSet();
     private readonly fd: number;
+    private closed = false;
     private readonly listeners = new Set<() => void>();
 
     /**
@@ -86,7 +88,8 @@ class SparseFile {
      * @return {void}
      */
     write(offset: number, data: Uint8Array): void {
-        if (offset >= this.size) {
+        // Once closed, the system may have given the file's number to another file: never write there.
+        if (this.closed || offset >= this.size) {
             return;
         }
 
@@ -119,8 +122,14 @@ class SparseFile {
      * @param {number} end   The last byte (inclusive)
      *
      * @return {Uint8Array}
+     *
+     * @throws {StreamError} When the file has been closed
      */
     read(start: number, end: number): Uint8Array {
+        if (this.closed) {
+            throw new StreamError('stream closed', 410);
+        }
+
         const buf = Buffer.allocUnsafe(end - start + 1);
 
         fs.readSync(this.fd, buf, 0, buf.length, start);
@@ -157,6 +166,12 @@ class SparseFile {
      * @return {void}
      */
     close(): void {
+        if (this.closed) {
+            return;
+        }
+
+        this.closed = true;
+
         try {
             fs.closeSync(this.fd);
         } catch {}
@@ -180,6 +195,7 @@ interface Fetcher {
     allowUntil:         number;
     lastDemand:         number;
     generation:         number;
+    startedAt:          number;
     restarts:           number;
     stopped:            boolean;
     done:               boolean;
@@ -463,6 +479,15 @@ export class SabrVideo {
     }
 
     /**
+     * Whether it has failed for good: only a new one can play the video.
+     *
+     * @return {boolean}
+     */
+    get failed(): boolean {
+        return !!this.failure;
+    }
+
+    /**
      * Bytes [start, end] of a format, as a stream. Resolves once the first bytes are held.
      *
      * @param {string}      key      The format's key
@@ -613,12 +638,12 @@ export class SabrVideo {
         for (;;) {
             this.lastUsed = Date.now();
 
-            if (file.has(start, end)) {
-                return;
-            }
-
             if (this.closed) {
                 throw new StreamError('stream closed', 410);
+            }
+
+            if (file.has(start, end)) {
+                return;
             }
 
             if (signal?.aborted) {
@@ -731,6 +756,7 @@ export class SabrVideo {
             allowUntil,
             lastDemand: Date.now(),
             generation: this.generation,
+            startedAt:  Date.now(),
             restarts,
             stopped:  false,
             done:     false,
@@ -1106,7 +1132,9 @@ export class SabrVideo {
 
         f.stopped = true;
 
-        const message = err instanceof Error ? err.message : String(err);
+        // One that ran well for a while starts counting afresh: a few dropped connections over a long video are fine.
+        const restarts = Date.now() - f.startedAt > RESTARTS_FORGIVEN_MS ? 0 : f.restarts;
+        const message  = err instanceof Error ? err.message : String(err);
 
         if (err instanceof StreamError && err.fatal) {
             this.failure = err;
@@ -1114,7 +1142,7 @@ export class SabrVideo {
             return;
         }
 
-        if (f.restarts >= MAX_FETCHER_RESTARTS) {
+        if (restarts >= MAX_FETCHER_RESTARTS) {
             log.error('SABR fetcher failed too often; giving up on this video', {
                 videoId: this.set.videoId,
                 key:     f.key,
@@ -1130,7 +1158,7 @@ export class SabrVideo {
             videoId:  this.set.videoId,
             key:      f.key,
             error:    message,
-            restarts: f.restarts + 1,
+            restarts: restarts + 1,
         });
 
         try {
@@ -1147,6 +1175,6 @@ export class SabrVideo {
 
         const entry = entryForByte(this.index.get(fmt.key) ?? [], f.frontier + 1);
 
-        this.startFetcher(fmt, entry?.timeStartMs ?? 0, entry?.start ?? 0, f.allowUntil, f.restarts + 1);
+        this.startFetcher(fmt, entry?.timeStartMs ?? 0, entry?.start ?? 0, f.allowUntil, restarts + 1);
     }
 }

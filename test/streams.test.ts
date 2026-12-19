@@ -327,6 +327,63 @@ describe('StreamService.playerInfo', () => {
     });
 });
 
+describe('StreamService caches', () => {
+    const make = async () => {
+        const { StreamService } = await import('../src/streams/service.ts');
+        const os                = await import('node:os');
+
+        return new StreamService({
+            sessions: {} as never,
+            minters:  {} as never,
+            cacheDir: `${os.tmpdir()}/utube-test-${process.pid}`,
+        } as never);
+    };
+
+    test('a SABR video that failed is opened again when the player loads it again', async () => {
+        const svc  = await make();
+        let closed = false;
+        const bad = {
+            failed:   true,
+            lastUsed: Date.now(),
+            close:    () => (closed = true),
+        };
+
+        try {
+            (svc as any).sabrVideos.set('J6DHc9VoWig', bad);
+            // There's no minter here: that it's asked for one shows it isn't using the failed video.
+            await expect(svc.streamSet('J6DHc9VoWig', 'sabr')).rejects.toThrow();
+            expect(closed).toBe(true);
+            expect((svc as any).sabrVideos.size).toBe(0);
+        } finally {
+            svc.close();
+        }
+    });
+
+    test('only the latest direct-link sets are kept; links about to expire still play if new ones fail', async () => {
+        const svc = await make();
+        const set = (videoId: string, expiresAt = Date.now() + 5 * 3600_000) => ({ videoId, expiresAt, formats: [] });
+
+        try {
+            (svc as any).plain.resolve = async (id: string) => set(id);
+
+            for (let i = 0; i < 150; i++) {
+                await svc.streamSet(`video${i}`, 'plain');
+            }
+
+            expect((svc as any).plainSets.size).toBe(100);
+            expect((svc as any).plainSets.has('video149')).toBe(true);
+
+            const old = set('ending', Date.now() + 10 * 60_000);
+
+            (svc as any).plainSets.set('ending', old);
+            (svc as any).plain.resolve = () => Promise.reject(new Error('YouTube is blocking us'));
+            expect(await svc.streamSet('ending', 'plain')).toBe(old as never);
+        } finally {
+            svc.close();
+        }
+    });
+});
+
 describe('StreamService direct links refused', () => {
     test('a client that goes away mid-request is a 499 (not logged as an error), and nothing is retried', async () => {
         const { StreamService } = await import('../src/streams/service.ts');
