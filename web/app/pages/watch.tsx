@@ -494,7 +494,7 @@ function readyNext(id: string, player: shaka.Player | null, soundOnly: boolean, 
     const mine: Ahead = {
         id,
         made:  Date.now(),
-        video: api<Video>(`/videos/${id}`),
+        video: fetchVideo(id),
         position: resume
             ? api<{ position?: number }>(`/history/${id}`).then((r) => r.position, () => undefined)
             : Promise.resolve(undefined),
@@ -576,7 +576,27 @@ function dropAhead(): void {
 function videoDetails(id: string): Promise<Video> {
     const early = ahead?.id === id && Date.now() - ahead.made <= AHEAD_FRESH ? ahead.video : undefined;
 
-    return early ? early.catch(() => api<Video>(`/videos/${id}`)) : api<Video>(`/videos/${id}`);
+    return early ? early.catch(() => fetchVideo(id)) : fetchVideo(id);
+}
+
+/**
+ * Fetches a video's details. One that's no longer on YouTube is a video that can't be played, rather than an error: a
+ * playlist then goes on to the next.
+ *
+ * @param {string} id The video's ID
+ *
+ * @return {Promise<Video>}
+ */
+async function fetchVideo(id: string): Promise<Video> {
+    try {
+        return await api<Video>(`/videos/${id}`);
+    } catch (err) {
+        if (err instanceof ApiError && err.code === 'videoGone') {
+            return { id, title: '', playable: false, reason: err.message, reasonCode: err.code } as Video;
+        }
+
+        throw err;
+    }
 }
 
 /**
@@ -622,8 +642,10 @@ function usePlayer(
 
     // Whether the video loaded is sound only, and the last position a video played at (for reloads): kept only while
     // it's loaded (`ready`), as the old video plays on while the next one loads.
-    const loadedSound = useRef(false);
-    const lastAt      = useRef({ id: '', at: 0, ready: false });
+    const loadedSound  = useRef(false);
+    // The captions (if any) the last video had on when it was left or loaded again.
+    const captionsLeft = useRef<{ id: string; track?: shaka.extern.TextTrack }>(null);
+    const lastAt       = useRef({ id: '', at: 0, ready: false });
     const background            = useBackgroundSound(el, () => {
         if (loadedSound.current && !audioOnly) {
             setReloads((n) => n + 1);
@@ -827,6 +849,10 @@ function usePlayer(
         // effect, above, has been cleaned up by then), rather than this one loading again.
         const leaving = () => currentId.current !== video.id || !shakaRef.current;
 
+        // The playlist this video is played from: once the page has moved on, `playingIn` is the next one's.
+        let playlist   = playingIn.current;
+        const playedIn = () => (leaving() ? playlist : (playlist = playingIn.current));
+
         let cancelled = false;
 
         // Near the end, ready the video that follows straight on (if one does), and in the last second, time the bridge
@@ -931,12 +957,12 @@ function usePlayer(
                 sound.removeEventListener('timeupdate', onTime);
                 document.removeEventListener('visibilitychange', onVisible);
             });
-            cleanups.push(selfHeal(holder.player, sound, manifestSrc(video.id, true), false, fail, silent));
+            cleanups.push(selfHeal(holder.player, sound, manifestSrc(video.id, true), false, fail, silent, () => {}));
             cleanups.push(mediaSession(sound, video, true, pausing));
             cleanups.push(sponsorBlock(sound, video.segments ?? [], onNote));
 
             if (reports()) {
-                cleanups.push(reportProgress(sound, video, playingIn, leaving));
+                cleanups.push(reportProgress(sound, video, playedIn, leaving));
             }
 
             cleanups.push(watchEnd(sound));
@@ -1111,7 +1137,21 @@ function usePlayer(
 
             lastAt.current.ready = true;
 
-            cleanups.push(selfHeal(player, videoEl, src, live, fail, silent));
+            // Chapters: shaka marks them on the bar and names them when hovering. Built here from what
+            // the page already has, so no request.
+            const addChapters = () => {
+                if (!live && video.chapters?.length) {
+                    void player
+                        .addChaptersTrack(
+                            chaptersVtt(video.chapters, videoEl.duration || video.duration || 0),
+                            'und',
+                            'text/vtt',
+                        )
+                        .catch(() => {});
+                }
+            };
+
+            cleanups.push(selfHeal(player, videoEl, src, live, fail, silent, addChapters));
             cleanups.push(mediaSession(videoEl, video, soundOnly, pausing));
 
             if (live) {
@@ -1129,20 +1169,12 @@ function usePlayer(
                 return;
             }
 
-            cleanups.push(sponsorBlock(videoEl, video.segments ?? [], onNote));
+            cleanups.push(
+                sponsorBlock(videoEl, video.segments ?? [], onNote, () => (muted ? wasMuted : videoEl.muted)),
+            );
             cleanups.push(markSegments(box.current!, video.segments ?? [], videoEl.duration || video.duration || 0));
 
-            // Chapters: shaka marks them on the bar and names them when hovering. Built here from what
-            // the page already has, so no request.
-            if (video.chapters?.length) {
-                void player
-                    .addChaptersTrack(
-                        chaptersVtt(video.chapters, videoEl.duration || video.duration || 0),
-                        'und',
-                        'text/vtt',
-                    )
-                    .catch(() => {});
-            }
+            addChapters();
 
             const speed = setting<number>('playback.speed') ?? 1;
 
@@ -1152,7 +1184,10 @@ function usePlayer(
 
             applyQuality(player);
 
-            if (setting('playback.captions')) {
+            if (captionsLeft.current?.id === video.id) {
+                // Loaded again (sound only switched off, say): as the viewer had them.
+                showCaptionsLike(player, captionsLeft.current.track);
+            } else if (setting('playback.captions')) {
                 // Your language, written by the creator if possible; else auto-generated; else any
                 // written track. (Auto-generated tracks in other languages are rarely worth showing.)
                 const lang   = captionLanguage();
@@ -1164,10 +1199,21 @@ function usePlayer(
                 if (track) {
                     player.selectTextTrack(track);
                 }
+            } else if (captionsLeft.current && !captionsLeft.current.track) {
+                // Off in the last video: shaka only remembers the last language chosen, and would show it again.
+                player.selectTextTrack(null);
+            }
+
+            if (!soundOnly) {
+                cleanups.push(() => {
+                    if (shakaRef.current) {
+                        captionsLeft.current = { id: video.id, track: shownCaptions(player) };
+                    }
+                });
             }
 
             if (reports()) {
-                cleanups.push(reportProgress(videoEl, video, playingIn, leaving));
+                cleanups.push(reportProgress(videoEl, video, playedIn, leaving));
             }
 
             cleanups.push(watchEnd(videoEl));
@@ -1192,7 +1238,7 @@ function usePlayer(
             // Left while it was loading again, after it had finished: nothing above was there to say so.
             if (finishedId === video.id && leaving()) {
                 finishedId = '';
-                postProgress(video, playingIn.current, lastAt.current.at, video.duration, true, true);
+                postProgress(video, playedIn(), lastAt.current.at, video.duration, true, true);
             }
         };
     }, [video.id, audioOnly, reloads]);
@@ -1227,6 +1273,34 @@ const RECONNECT_TRIES = 5;
 const RECONNECT_CHECK = 3000;
 
 /**
+ * The captions being shown, if any.
+ *
+ * @param {shaka.Player} player The player
+ *
+ * @return {shaka.extern.TextTrack | undefined}
+ */
+const shownCaptions = (player: shaka.Player): shaka.extern.TextTrack | undefined =>
+    player.getTextTracks().find((track) => track.active);
+
+/**
+ * Shows the captions that match ones shown before the video was loaded again, or none if there were none.
+ *
+ * @param {shaka.Player}                       player The player
+ * @param {shaka.extern.TextTrack | undefined} like   The ones before, or undefined if there were none
+ *
+ * @return {void}
+ */
+function showCaptionsLike(player: shaka.Player, like: shaka.extern.TextTrack | undefined): void {
+    const track = like && player.getTextTracks().find(
+        (tr) => tr.language === like.language && tr.label === like.label && tr.roles.join() === like.roles.join(),
+    );
+
+    if (track || !like) {
+        player.selectTextTrack(track ?? null);
+    }
+}
+
+/**
  * Picks playback up again when it breaks part way through. A lost connection is only waited out: what's loaded plays
  * on, and the player asks again. Otherwise (a stream request refused, or the phone's browser can't restart the picture
  * when the app comes back from the background: Android stops decoding it while only the sound plays) the video loads
@@ -1242,6 +1316,7 @@ const RECONNECT_CHECK = 3000;
  * @param {boolean}                live    A live stream, which starts again at the live edge
  * @param {(msg?: string) => void} fail    Shows the error once it can't be helped, or (with none) takes it away
  * @param {() => void}             silent  Called just before it loads again while playing, as the sound stops meanwhile
+ * @param {() => void}            loaded  Called once it has loaded again (to add the chapters)
  *
  * @return {() => void} A cleanup that stops watching
  */
@@ -1252,6 +1327,7 @@ function selfHeal(
     live: boolean,
     fail: (msg?: string) => void,
     silent: () => void,
+    loaded: () => void,
 ): () => void {
     const recent: number[] = [];
     let healing            = false;
@@ -1264,7 +1340,8 @@ function selfHeal(
     let held               = false;
     let cutOff             = 0;
     let loadedBefore       = 0;
-    let round              = 0; // a newer try (or a reload) overrides one under way
+    let captions: shaka.extern.TextTrack | undefined;
+    let round = 0; // a newer try (or a reload) overrides one under way
     let stuckTimer: ReturnType<typeof setTimeout> | undefined;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -1292,6 +1369,11 @@ function selfHeal(
             giveUp(why);
 
             return;
+        }
+
+        // Loading again drops the captions being shown.
+        if (!held) {
+            captions = shownCaptions(player);
         }
 
         recent.push(now);
@@ -1323,6 +1405,8 @@ function selfHeal(
             }
 
             applyQuality(player);
+            loaded();
+            showCaptionsLike(player, captions);
 
             if (again) {
                 await videoEl.play().catch(() => {});
@@ -1614,10 +1698,16 @@ function useTrackButtons(nav: { next: () => void; prev: () => void }, hasNext: b
  * @param {HTMLVideoElement}    videoEl The video element
  * @param {Segment[]}           segs    The video's segments
  * @param {(s: string) => void} note    Shows a short message over the player
+ * @param {() => boolean}       [viewerMuted] Whether the viewer has it muted (by default: whether it's muted now)
  *
  * @return {() => void} A cleanup
  */
-function sponsorBlock(videoEl: HTMLMediaElement, segs: Segment[], note: (s: string) => void): () => void {
+function sponsorBlock(
+    videoEl: HTMLMediaElement,
+    segs: Segment[],
+    note: (s: string) => void,
+    viewerMuted: () => boolean = () => videoEl.muted,
+): () => void {
     const ranges = segs.filter(
         (x) =>
             (x.action === 'skip' || x.action === 'mute') &&
@@ -1631,13 +1721,15 @@ function sponsorBlock(videoEl: HTMLMediaElement, segs: Segment[], note: (s: stri
     }
 
     let mutedByUs = false;
+    let before    = false; // whether the viewer had it muted
     const onTime = () => {
         const now    = videoEl.currentTime;
         const inMute = ranges.some((r) => r.action === 'mute' && now >= r.start! && now < r.end!);
 
         if (inMute !== mutedByUs) {
-            videoEl.muted = inMute;
-            mutedByUs = inMute;
+            before        = inMute ? viewerMuted() : before;
+            videoEl.muted = inMute || before;
+            mutedByUs     = inMute;
         }
 
         const skip = ranges.find((r) => r.action === 'skip' && now >= r.start! && now < r.end! - 0.5);
@@ -1656,7 +1748,14 @@ function sponsorBlock(videoEl: HTMLMediaElement, segs: Segment[], note: (s: stri
 
     videoEl.addEventListener('timeupdate', onTime);
 
-    return () => videoEl.removeEventListener('timeupdate', onTime);
+    return () => {
+        videoEl.removeEventListener('timeupdate', onTime);
+
+        // Left within a muted part: the next video isn't muted too.
+        if (mutedByUs) {
+            videoEl.muted = before;
+        }
+    };
 }
 
 /**
@@ -2138,7 +2237,7 @@ function postProgress(
  *
  * @param {HTMLVideoElement}                    videoEl   The video element
  * @param {Video}                               v         The video playing
- * @param {RefObject<PlaylistPlay | undefined>} playingIn The playlist it plays in, if any
+ * @param {() => PlaylistPlay | undefined}      playedIn  The playlist it plays in, if any
  * @param {() => boolean}                       leaving   Whether the viewer is leaving the video, at the cleanup
  *
  * @return {() => void} A cleanup that sends the position one last time and stops
@@ -2146,7 +2245,7 @@ function postProgress(
 function reportProgress(
     videoEl: HTMLMediaElement,
     v: Video,
-    playingIn: RefObject<PlaylistPlay | undefined>,
+    playedIn: () => PlaylistPlay | undefined,
     leaving: () => boolean,
 ): () => void {
     let finished = finishedId === v.id;
@@ -2155,7 +2254,7 @@ function reportProgress(
             return;
         }
 
-        postProgress(v, playingIn.current, videoEl.currentTime, videoEl.duration || v.duration, finished, left);
+        postProgress(v, playedIn(), videoEl.currentTime, videoEl.duration || v.duration, finished, left);
     };
     const timer = setInterval(() => !videoEl.paused && send(), 15_000);
     const unwatch = watchFinished(videoEl, v, () => {
@@ -2380,6 +2479,9 @@ interface UpNext {
 
 const COUNTDOWN = 5;
 
+/** The unplayable videos passed over since one last played. */
+const passedOver = new Set<string>();
+
 /** The video to show and how it was reached. */
 interface WatchViewProps {
     /** The video. */
@@ -2430,7 +2532,10 @@ function WatchView(props: WatchViewProps): JSX.Element {
     const list                          = pl?.id;
     const playingIn                     = useRef(pl);
 
-    playingIn.current = pl;
+    // Until the next video takes over, the one still playing is in the playlist it was.
+    if (!loadingNext) {
+        playingIn.current = pl;
+    }
 
     // What plays after this one, if anything.
     const mode = setting<string>('playback.next') ?? 'playlists';
@@ -2531,7 +2636,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
     }, []);
 
     if (!mini) {
-        document.title = `${video.title} - μTube`;
+        document.title = video.title ? `${video.title} - μTube` : 'μTube';
     }
 
     // The next video: its own page, or in the small player without leaving the page you're on.
@@ -2604,9 +2709,16 @@ function WatchView(props: WatchViewProps): JSX.Element {
             v.removeEventListener('resize', measure);
         };
     }, []);
-    // In a playlist, skip past videos that can't be played.
+    // In a playlist, skip past videos that can't be played (once each: with repeat on, they may be all there are).
     useEffect(() => {
-        if (!video.playable && list && next && !loadingNext) {
+        if (loadingNext) {
+            return;
+        }
+
+        if (video.playable) {
+            passedOver.clear();
+        } else if (list && next && !passedOver.has(next.id)) {
+            passedOver.add(video.id);
             go(next.href);
         }
     }, [video.id, !!next, loadingNext]);
@@ -2998,6 +3110,20 @@ interface PlaylistState {
 const MAX_PAGES = 30;
 
 /**
+ * A playlist's videos, each only where it first comes: the address says which video plays, not which copy of it, so a
+ * second one would lead back to what follows the first, round and round.
+ *
+ * @param {Item[]} items The playlist's items
+ *
+ * @return {VideoItem[]}
+ */
+function onceEach(items: Item[]): VideoItem[] {
+    const seen = new Set<string>();
+
+    return items.filter((i): i is VideoItem => i.type === 'video' && !seen.has(i.id) && !!seen.add(i.id));
+}
+
+/**
  * The playlist being played, and what comes before and after `videoId` in the order it plays in. Top to bottom, further
  * pages are loaded when the current video is near the end of what's loaded (or not found in it yet); bottom to top or
  * shuffled, all of them are (up to {@link MAX_PAGES}). Repeating all, the last video is followed by the first.
@@ -3013,9 +3139,18 @@ function usePlaylist(pl: PlaylistPlay | undefined, videoId: string): PlaylistSta
     const [data, setData]   = useState<PlaylistData | undefined>(list ? playlists.get(list) : undefined);
     const [error, setError] = useState<Error>();
 
+    const shownList = useRef(list);
+
     useEffect(() => {
+        // Another playlist: nothing of the last one's applies.
+        if (shownList.current !== list) {
+            shownList.current = list;
+            setError(undefined);
+            setData(list ? playlists.get(list) : undefined);
+        }
+
         if (!list) {
-            return setData(undefined);
+            return;
         }
 
         let stop = false;
@@ -3036,7 +3171,7 @@ function usePlaylist(pl: PlaylistPlay | undefined, videoId: string): PlaylistSta
                         title:      r.watchLater ? t('nav.watchLater') : (r.name ?? r.title),
                         channel:    r.channel,
                         videoCount: r.count !== undefined ? String(r.count) : r.videoCount,
-                        items:      r.items.filter((i): i is VideoItem => i.type === 'video'),
+                        items:      onceEach(r.items),
                         next:       r.next,
                         mine:       !!mine,
                     };
@@ -3059,7 +3194,7 @@ function usePlaylist(pl: PlaylistPlay | undefined, videoId: string): PlaylistSta
 
                     got = {
                         ...got,
-                        items: [...got.items, ...more.items.filter((x: Item): x is VideoItem => x.type === 'video')],
+                        items: onceEach([...got.items, ...more.items]),
                         next:  more.next,
                     };
 
@@ -3069,6 +3204,7 @@ function usePlaylist(pl: PlaylistPlay | undefined, videoId: string): PlaylistSta
                 }
 
                 if (!stop) {
+                    setError(undefined);
                     setData(got);
                 }
             } catch (e) {
@@ -3144,7 +3280,7 @@ function PlaylistPanel({ pl: play, videoId, state }: PlaylistPanelProps): JSX.El
     }, [state.index, !!state.data]);
 
     // A playlist that can't be listed (a private one, say): just play the video.
-    if (state.error) {
+    if (state.error && !state.data) {
         return null;
     }
 
@@ -3416,10 +3552,17 @@ export function SubscribeButton({ channelId }: { channelId: string }): JSX.Eleme
     const [busy, setBusy]   = useState(false);
 
     useEffect(() => {
+        let stop = false;
+
+        setState(null); // the last channel's says nothing about this one
         api<{ subscribed: boolean }>(`/subscriptions/${channelId}`).then(
-            (r) => setState(r.subscribed),
-            () => setState(null),
+            (r) => !stop && setState(r.subscribed),
+            () => {},
         );
+
+        return () => {
+            stop = true;
+        };
     }, [channelId]);
 
     const toggle = async () => {
