@@ -126,6 +126,7 @@
     "error.tvRequestGone":        "Dieser Fernseher wartet nicht mehr. Frag am Fernseher erneut an.",
     "error.tvTooMany":            "Es warten schon zu viele Fernseher. Versuch es in ein paar Minuten noch einmal.",
     "error.usernameTaken":        "Dieser Benutzername ist bereits vergeben.",
+    "error.videoGone":            "Dieses Video gibt es nicht mehr auf YouTube: Es wurde entfernt oder ist jetzt privat.",
     "error.videoNotInKids":       "Dieses Video ist nicht in YouTube Kids.",
     "error.watchLaterRename":     "„Später ansehen“ kann nicht umbenannt werden.",
     "error.wrongCurrentPassword": "Das aktuelle Passwort ist falsch.",

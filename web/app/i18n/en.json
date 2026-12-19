@@ -126,6 +126,7 @@
     "error.tvRequestGone":        "That TV stopped waiting. Ask again from the TV.",
     "error.tvTooMany":            "Too many TVs are waiting already. Try again in a few minutes.",
     "error.usernameTaken":        "That username is taken.",
+    "error.videoGone":            "This video is no longer on YouTube: it was removed, or made private.",
     "error.videoNotInKids":       "This video is not in YouTube Kids.",
     "error.watchLaterRename":     "Watch later can't be renamed.",
     "error.wrongCurrentPassword": "The current password is wrong.",

@@ -126,6 +126,7 @@
     "error.tvRequestGone":        "그 TV는 더 이상 기다리지 않습니다. TV에서 다시 요청하세요.",
     "error.tvTooMany":            "이미 대기 중인 TV가 너무 많습니다. 몇 분 후에 다시 시도하세요.",
     "error.usernameTaken":        "이미 사용 중인 사용자 이름입니다.",
+    "error.videoGone":            "이 동영상은 더 이상 YouTube에 없습니다. 삭제되었거나 비공개로 전환되었습니다.",
     "error.videoNotInKids":       "이 동영상은 YouTube Kids에 없습니다.",
     "error.watchLaterRename":     "'나중에 볼 동영상'은 이름을 바꿀 수 없습니다.",
     "error.wrongCurrentPassword": "현재 비밀번호가 틀렸습니다.",

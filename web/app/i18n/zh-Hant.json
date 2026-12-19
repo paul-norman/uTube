@@ -126,6 +126,7 @@
     "error.tvRequestGone":        "那台電視已不再等待。請在電視上重新要求。",
     "error.tvTooMany":            "等待中的電視太多了。請幾分鐘後再試。",
     "error.usernameTaken":        "該使用者名稱已有人使用。",
+    "error.videoGone":            "這部影片已不在 YouTube 上：已被移除或設為私人影片。",
     "error.videoNotInKids":       "這部影片不在 YouTube Kids 中。",
     "error.watchLaterRename":     "無法重新命名「稍後觀看」。",
     "error.wrongCurrentPassword": "目前的密碼不正確。",

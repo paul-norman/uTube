@@ -5,6 +5,8 @@ import { AccountStore }  from '../src/accounts/store.ts';
 import { openDatabase }  from '../src/db/db.ts';
 import { HistoryStore }  from '../src/history/history.ts';
 
+import { StreamError } from '../src/streams/types.ts';
+
 import { LibraryStore, MAX_ITEMS, parseTakeoutPlaylist, TitleFiller } from '../src/library/library.ts';
 
 /**
@@ -129,7 +131,7 @@ describe('saved videos', () => {
 
         const filler = new TitleFiller(lib, async (id) => {
             if (id === 'deletedvid1') {
-                throw new Error('This video is unavailable');
+                throw new StreamError('no longer on YouTube', 404, true, 'videoGone');
             }
 
             return { title: 'Octopus', channelId: 'UCwmZiChSryoWQCZMIQezgTg', channelName: 'BBC Earth', duration: 235 };

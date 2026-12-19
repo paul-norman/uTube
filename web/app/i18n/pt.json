@@ -126,6 +126,7 @@
     "error.tvRequestGone":        "Essa TV parou de esperar. Peça de novo pela TV.",
     "error.tvTooMany":            "Já há TVs demais esperando. Tente de novo em alguns minutos.",
     "error.usernameTaken":        "Esse nome de usuário já está em uso.",
+    "error.videoGone":            "Este vídeo não está mais no YouTube: foi removido ou tornado privado.",
     "error.videoNotInKids":       "Este vídeo não está no YouTube Kids.",
     "error.watchLaterRename":     "\"Assistir mais tarde\" não pode ser renomeada.",
     "error.wrongCurrentPassword": "A senha atual está errada.",

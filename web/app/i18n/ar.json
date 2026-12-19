@@ -126,6 +126,7 @@
     "error.tvRequestGone":        "توقف ذلك التلفاز عن الانتظار. اطلب مرة أخرى من التلفاز.",
     "error.tvTooMany":            "هناك عدد كبير جدًا من أجهزة التلفاز في الانتظار. حاول مرة أخرى بعد بضع دقائق.",
     "error.usernameTaken":        "اسم المستخدم هذا مستخدَم بالفعل.",
+    "error.videoGone":            "لم يعد هذا الفيديو متاحًا على YouTube: إما أنه أُزيل أو أصبح خاصًا.",
     "error.videoNotInKids":       "هذا الفيديو غير متوفر في YouTube Kids.",
     "error.watchLaterRename":     "لا يمكن إعادة تسمية «المشاهدة لاحقًا».",
     "error.wrongCurrentPassword": "كلمة المرور الحالية غير صحيحة.",

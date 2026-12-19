@@ -126,6 +126,7 @@
     "error.tvRequestGone":        "TV đó đã ngừng chờ. Hãy yêu cầu lại từ TV.",
     "error.tvTooMany":            "Đã có quá nhiều TV đang chờ. Hãy thử lại sau vài phút.",
     "error.usernameTaken":        "Tên người dùng đó đã có người dùng.",
+    "error.videoGone":            "Video này không còn trên YouTube: đã bị xóa hoặc chuyển sang riêng tư.",
     "error.videoNotInKids":       "Video này không có trên YouTube Kids.",
     "error.watchLaterRename":     "Không thể đổi tên danh sách Xem sau.",
     "error.wrongCurrentPassword": "Mật khẩu hiện tại không đúng.",

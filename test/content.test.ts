@@ -184,6 +184,20 @@ describe('details while YouTube blocks the direct clients', () => {
     });
 });
 
+test("a video that's gone says so; trouble reaching YouTube isn't taken for that", async () => {
+    const aud = { filter: 'off', locale: { hl: 'en', gl: 'GB' } } as const;
+    const details = (why: string) =>
+        new ContentService(
+            {
+                plain: async () => ({ getBasicInfo: () => Promise.reject(new Error(why)) }),
+            } as unknown as YouTubeSessions,
+            { playerInfo: () => Promise.reject(new StreamError(`VISIONOS: ${why}`)) } as unknown as StreamService,
+        ).video('ebeNeQFUMa0', aud, {} as never);
+
+    await expect(details('This video is unavailable')).rejects.toMatchObject({ code: 'videoGone', status: 404 });
+    await expect(details('The operation timed out.')).rejects.toMatchObject({ code: undefined, status: 502 });
+});
+
 describe('Mixes', () => {
     /** One video beside the player, as YouTube's watch-next data gives it (December 2026). */
     const panelVideo = (videoId: string, title: string, channel: string, channelId: string) => ({

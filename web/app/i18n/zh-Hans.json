@@ -126,6 +126,7 @@
     "error.tvRequestGone":        "那台电视已不再等待。请在电视上重新请求。",
     "error.tvTooMany":            "等待中的电视太多了。请几分钟后再试。",
     "error.usernameTaken":        "该用户名已被使用。",
+    "error.videoGone":            "此视频已不在 YouTube 上：已被移除或设为私享。",
     "error.videoNotInKids":       "此视频不在 YouTube Kids 中。",
     "error.watchLaterRename":     "无法重命名“稍后观看”。",
     "error.wrongCurrentPassword": "当前密码不正确。",

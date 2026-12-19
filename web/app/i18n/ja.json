@@ -126,6 +126,7 @@
     "error.tvRequestGone":        "そのテレビは待機を終了しました。テレビからもう一度リクエストしてください。",
     "error.tvTooMany":            "待機中のテレビが多すぎます。数分後にもう一度お試しください。",
     "error.usernameTaken":        "そのユーザー名はすでに使われています。",
+    "error.videoGone":            "この動画は YouTube にありません。削除されたか、非公開になっています。",
     "error.videoNotInKids":       "この動画は YouTube Kids にありません。",
     "error.watchLaterRename":     "「後で見る」の名前は変更できません。",
     "error.wrongCurrentPassword": "現在のパスワードが違います。",

@@ -706,9 +706,6 @@ export function playlistIdOf(link: string): string | null {
 const LOOKUP_TRIES    = 4;
 const LOOKUP_WAITS_MS = [10 * 60_000, 2 * 3600_000, 12 * 3600_000];
 
-/** What YouTube says of a video that's gone for good, rather than of trouble reaching it. */
-const GONE = /video is (unavailable|private|not available)|\bremoved\b|\bterminated\b/i;
-
 /** How many different videos failing in a row look like an outage, and how long everything then waits (ms). */
 const OUTAGE_AFTER     = 5;
 const OUTAGE_PAUSES_MS = [5 * 60_000, 15 * 60_000, 60 * 60_000];
@@ -835,9 +832,8 @@ export class TitleFiller {
         const blocked = err instanceof BlockedError;
         const n       = (this.failures.get(id)?.n ?? 0) + (blocked ? 0 : 1);
 
-        const message = err instanceof Error ? err.message : String(err);
         // YouTube's word on the video itself: one more try is enough to be sure.
-        const final   = !blocked && GONE.test(message);
+        const final = err instanceof StreamError && err.code === 'videoGone';
 
         this.failures.delete(id); // to the back of the queue
 
@@ -858,7 +854,7 @@ export class TitleFiller {
         log.debug('title lookup failed', {
             videoId: id,
             attempt: n,
-            error:   message,
+            error:   err instanceof Error ? err.message : String(err),
         });
     }
 }

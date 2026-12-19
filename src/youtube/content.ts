@@ -179,6 +179,9 @@ interface Continuation {
     more:     () => Promise<Page<unknown>>;
 }
 
+/** What YouTube says of a video that's gone for good, rather than of trouble reaching it. */
+const GONE = /video is (unavailable|private|not available)|\bremoved\b|\bterminated\b/i;
+
 /**
  * Search, videos, channels, playlists and comments from YouTube, through the content filter the viewer has. Results are
  * cached briefly, calls to YouTube are limited to four at once, and identical requests in flight are shared.
@@ -499,7 +502,14 @@ export class ContentService {
             const info: Any = await this.yt(() => yt.getBasicInfo(videoId)).catch(() => null);
 
             if (!info?.basic_info?.title) {
-                throw err;
+                throw GONE.test(reason)
+                    ? new StreamError(
+                        'This video is no longer on YouTube: it was removed, or made private.',
+                        404,
+                        true,
+                        'videoGone',
+                    )
+                    : err;
             }
 
             // The plain clients refuse some videos that YouTube's website plays: then SABR, its player, gets its turn
