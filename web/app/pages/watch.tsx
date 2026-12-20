@@ -38,6 +38,7 @@ import {
     parseStartTime,
     playlistFromQuery,
     playOrder,
+    previewsVtt,
     shareLink,
     useAsync,
     watchHref,
@@ -1139,8 +1140,16 @@ function usePlayer(
             lastAt.current.ready = true;
 
             // Chapters: shaka marks them on the bar and names them when hovering. Built here from what
-            // the page already has, so no request.
-            const addChapters = () => {
+            // the page already has, so no request. The preview pictures likewise, each fetched when hovered over.
+            const addTracks = () => {
+                const length = videoEl.duration || video.duration || 0;
+
+                if (!live && !soundOnly && video.previews && Number.isFinite(length)) {
+                    void player
+                        .addThumbnailsTrack(previewsVtt(video.previews, length, location.origin), 'text/vtt')
+                        .catch(() => {});
+                }
+
                 if (!live && video.chapters?.length) {
                     void player
                         .addChaptersTrack(
@@ -1152,7 +1161,7 @@ function usePlayer(
                 }
             };
 
-            cleanups.push(selfHeal(player, videoEl, src, live, fail, silent, addChapters));
+            cleanups.push(selfHeal(player, videoEl, src, live, fail, silent, addTracks));
             cleanups.push(mediaSession(videoEl, video, soundOnly, pausing));
 
             if (live) {
@@ -1175,7 +1184,7 @@ function usePlayer(
             );
             cleanups.push(markSegments(box.current!, video.segments ?? [], videoEl.duration || video.duration || 0));
 
-            addChapters();
+            addTracks();
 
             const speed = setting<number>('playback.speed') ?? 1;
 
@@ -1317,7 +1326,7 @@ function showCaptionsLike(player: shaka.Player, like: shaka.extern.TextTrack | u
  * @param {boolean}                live    A live stream, which starts again at the live edge
  * @param {(msg?: string) => void} fail    Shows the error once it can't be helped, or (with none) takes it away
  * @param {() => void}             silent  Called just before it loads again while playing, as the sound stops meanwhile
- * @param {() => void}            loaded  Called once it has loaded again (to add the chapters)
+ * @param {() => void}            loaded  Called once it has loaded again (to add the chapters and preview pictures)
  *
  * @return {() => void} A cleanup that stops watching
  */

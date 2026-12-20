@@ -3,6 +3,8 @@ import { fmtNumber }           from './i18n.ts';
 
 import type { Order, PlaylistPlay, Repeat } from '../../src/history/history.ts';
 
+import type { Video } from './api.ts';
+
 export type { Order, PlaylistPlay, Repeat };
 
 /**
@@ -237,6 +239,33 @@ export function linkParts(text: string): Array<{ text: string; href?: string; se
     }
 
     return out;
+}
+
+/**
+ * The seek bar's preview pictures as a WebVTT thumbnails track (a data: URL).
+ *
+ * @param {NonNullable<Video['previews']>} p        The pictures
+ * @param {number}                         duration The video's length (seconds), where the last picture ends
+ * @param {string}                         origin   μTube's own address: the track can't hold relative ones
+ *
+ * @return {string}
+ */
+export function previewsVtt(p: NonNullable<Video['previews']>, duration: number, origin: string): string {
+    const stamp          = (s: number) => new Date(s * 1000).toISOString().slice(11, 23);
+    const each           = p.columns * p.rows;
+    const cues: string[] = [];
+
+    for (let i = 0; i < p.count && i * p.interval < duration; i++) {
+        const at  = i % each;
+        const end = i === p.count - 1 ? duration : Math.min((i + 1) * p.interval, duration);
+        const x   = (at % p.columns) * p.width;
+        const y   = Math.floor(at / p.columns) * p.height;
+        const src = origin + p.sheet.replace('$M', String(Math.floor(i / each)));
+
+        cues.push(`${stamp(i * p.interval)} --> ${stamp(end)}\n${src}#xywh=${x},${y},${p.width},${p.height}`);
+    }
+
+    return `data:text/vtt;charset=utf-8,${encodeURIComponent(`WEBVTT\n\n${cues.join('\n\n')}\n`)}`;
 }
 
 /**

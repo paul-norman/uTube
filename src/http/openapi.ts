@@ -568,6 +568,7 @@ const SCHEMAS = {
         thumbnail:     str,
         aspect:        num,
         chapters:      { type: 'array', items: S({ title: str, start: num }) },
+        previews:      S({ sheet: str, width: num, height: num, count: num, columns: num, rows: num, interval: num }),
         related:       { type: 'array', items: ref('Item') },
         segments:      { type: 'array', items: ref('Segment') },
         finishAt:      num,

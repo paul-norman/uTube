@@ -361,6 +361,7 @@
     "setting.show.live":                     "Трансляции",
     "setting.show.menuChannels":             "Подписки на каналы в боковом меню",
     "setting.show.menuPlaylists":            "Ваши плейлисты в боковом меню",
+    "setting.show.previews":                 "Кадры предпросмотра на шкале времени",
     "setting.show.related":                  "Похожие видео",
     "setting.show.searchSuggestions":        "Подсказки при поиске (каждое нажатие клавиши уходит в Google через сервер)",
     "setting.show.shorts":                   "Shorts",

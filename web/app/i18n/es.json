@@ -361,6 +361,7 @@
     "setting.show.live":                     "Emisiones en directo",
     "setting.show.menuChannels":             "Canales suscritos en el menú lateral",
     "setting.show.menuPlaylists":            "Tus listas en el menú lateral",
+    "setting.show.previews":                 "Imágenes de vista previa en la barra de progreso",
     "setting.show.related":                  "Vídeos relacionados",
     "setting.show.searchSuggestions":        "Sugerencias de búsqueda (cada pulsación se envía a Google a través del servidor)",
     "setting.show.shorts":                   "Shorts",

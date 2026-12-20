@@ -126,6 +126,8 @@ export const SETTINGS: readonly SettingDef[] = [
     bool('show.shorts', 'Shorts', false),
     bool('show.live', 'Live streams', false),
     bool('show.chapters', 'Chapters', false),
+    // Fetched only as the pointer (or a finger) moves along the bar.
+    bool('show.previews', 'Preview pictures on the seek bar', false),
     bool('show.searchSuggestions', 'Search suggestions (each keystroke goes to Google via the server)', false),
     bool('show.subscriptions', 'Subscriptions', false, { accountOnly: true }),
     bool('show.library', 'Saved videos', false, { accountOnly: true }),
@@ -221,6 +223,7 @@ export const YOUTUBE_PRESET: Readonly<Record<string, SettingValue>> = {
     'show.shorts':            true,
     'show.live':              true,
     'show.chapters':          true,
+    'show.previews':          true,
     'show.searchSuggestions': true,
     'show.subscriptions':     true,
     'show.library':           true,

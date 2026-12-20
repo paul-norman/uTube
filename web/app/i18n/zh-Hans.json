@@ -361,6 +361,7 @@
     "setting.show.live":                     "直播",
     "setting.show.menuChannels":             "侧边菜单中的已订阅频道",
     "setting.show.menuPlaylists":            "侧边菜单中的我的播放列表",
+    "setting.show.previews":                 "进度条上的预览图",
     "setting.show.related":                  "相关视频",
     "setting.show.searchSuggestions":        "搜索建议（每次按键都会经服务器发送到 Google）",
     "setting.show.shorts":                   "Shorts",

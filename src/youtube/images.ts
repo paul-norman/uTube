@@ -17,6 +17,8 @@ export type ImageHost = keyof typeof HOSTS;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const MAX_AGE_MS      = 7 * 86_400_000;
 const MAX_CACHE_BYTES = 500 * 1024 * 1024;
+/** The seek bar's preview pictures have the longest: some 350 characters. */
+const MAX_QUERY       = 600;
 const SAFE_PATH       = /^\/[\w\-./=~,]+$/;
 
 /**
@@ -70,7 +72,7 @@ export class ImageProxy {
     async get(host: ImageHost, pathAndQuery: string): Promise<{ bytes: Uint8Array; type: string } | null> {
         const [p, q = ''] = pathAndQuery.split('?', 2) as [string, string?];
 
-        if (!(host in HOSTS) || !SAFE_PATH.test(p) || p.includes('..') || q.length > 300) {
+        if (!(host in HOSTS) || !SAFE_PATH.test(p) || p.includes('..') || q.length > MAX_QUERY) {
             return null;
         }
 

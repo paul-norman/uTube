@@ -22,6 +22,8 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
 - A channel's videos can be searched, with the box at the end of its tabs (not with the YouTube Kids filter, which can't).
 - A queue: while a video is open, the three-dot menu on any other has "Play next" and "Add to queue". Queued videos show
   beside the player and play straight after one another, before anything else; then the playlist they interrupted goes on.
+- Preview pictures on the seek bar: point at a moment, or drag to it, to see it (Settings → What to show, off at first;
+  on with "Like YouTube"). They come through this server, like all pictures, and only as you move along the bar.
 
 ## [1.10.0] - 2026-12-20
 

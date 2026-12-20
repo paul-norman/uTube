@@ -361,6 +361,7 @@
     "setting.show.live":                     "실시간 스트리밍",
     "setting.show.menuChannels":             "사이드 메뉴에 구독 채널 표시",
     "setting.show.menuPlaylists":            "사이드 메뉴에 내 재생목록 표시",
+    "setting.show.previews":                 "탐색 막대의 미리보기 이미지",
     "setting.show.related":                  "관련 동영상",
     "setting.show.searchSuggestions":        "검색어 추천(입력할 때마다 서버를 거쳐 Google로 전송)",
     "setting.show.shorts":                   "Shorts",

@@ -119,12 +119,31 @@ export interface VideoDetails {
     /** The picture's width divided by its height (16:9 is 1.78), from YouTube's formats; missing when unknown. */
     aspect?:      number;
     chapters?:    Chapter[];
+    previews?:    Previews;
     related?:     Item[];
     /** Whether μTube can play it; `reason` says why not. */
     playable:     boolean;
     reason?:      string;
     /** The reason's error code, when it's μTube's own (for the web app's translations). */
     reasonCode?:  string;
+}
+
+/**
+ * The seek bar's preview pictures: small frames of the video at equal intervals, in sheets of `columns` by `rows`, left
+ * to right and top to bottom.
+ */
+export interface Previews {
+    /** A sheet's address, with `$M` for its number (from 0). */
+    sheet:    string;
+    /** One picture's size (pixels). */
+    width:    number;
+    height:   number;
+    /** How many pictures there are in all. */
+    count:    number;
+    columns:  number;
+    rows:     number;
+    /** Seconds from one picture to the next. */
+    interval: number;
 }
 
 /** A channel's header: name, handle, description, pictures and which tabs it has. */
@@ -171,6 +190,9 @@ const TTL = {
     handle:      24 * 60 * MIN,
     suggestions: 60 * MIN,
 };
+
+/** Where YouTube's preview pictures are. */
+const YTIMG = 'https://i.ytimg.com';
 
 /** The wait between a playlist's pages when all of it is fetched (ms). */
 const PAGE_WAIT = 300;
@@ -554,6 +576,7 @@ export class ContentService {
             upcoming:    !!b.is_upcoming,
             thumbnail:   `/api/v1/img/ytimg/vi/${videoId}/hqdefault.jpg`,
             aspect:      aspectOf(info),
+            previews:    b.is_live || upcoming ? undefined : previewsOf(info),
             startsAt,
             playable: playable && !upcoming,
             reason:   upcoming ? "This live stream hasn't started yet." : undefined,
@@ -1158,6 +1181,37 @@ export class ContentService {
     status(): Record<string, number> {
         return { cached: this.cache.size, continuations: this.continuations.size, waiting: this.limiter.waiting };
     }
+}
+
+/**
+ * The seek bar's preview pictures, from a player response: the largest set it lists.
+ *
+ * @param {Any} info The player response
+ *
+ * @return {Previews | undefined} Undefined when it has none (live streams, and some very short or new videos)
+ */
+export function previewsOf(info: Any): Previews | undefined {
+    const boards = ((info.storyboards?.boards ?? []) as Any[]).filter((b) =>
+        // Interval 0 is the overview, with no set times.
+        String(b.template_url).startsWith(`${YTIMG}/sb/`) &&
+        [b.interval, b.thumbnail_width, b.thumbnail_height, b.thumbnail_count, b.columns, b.rows].every((n) => n > 0),
+    );
+
+    if (!boards.length) {
+        return undefined;
+    }
+
+    const b = boards.reduce((a, x) => (x.thumbnail_width > a.thumbnail_width ? x : a));
+
+    return {
+        sheet:    `/api/v1/img/ytimg${b.template_url.slice(YTIMG.length)}`,
+        width:    b.thumbnail_width,
+        height:   b.thumbnail_height,
+        count:    b.thumbnail_count,
+        columns:  b.columns,
+        rows:     b.rows,
+        interval: b.interval / 1000,
+    };
 }
 
 /**

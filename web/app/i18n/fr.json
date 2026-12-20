@@ -361,6 +361,7 @@
     "setting.show.live":                     "Diffusions en direct",
     "setting.show.menuChannels":             "Chaînes abonnées dans le menu latéral",
     "setting.show.menuPlaylists":            "Vos playlists dans le menu latéral",
+    "setting.show.previews":                 "Images d’aperçu sur la barre de lecture",
     "setting.show.related":                  "Vidéos similaires",
     "setting.show.searchSuggestions":        "Suggestions de recherche (chaque frappe est envoyée à Google via le serveur)",
     "setting.show.shorts":                   "Shorts",

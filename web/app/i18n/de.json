@@ -361,6 +361,7 @@
     "setting.show.live":                     "Livestreams",
     "setting.show.menuChannels":             "Abonnierte Kanäle im Seitenmenü",
     "setting.show.menuPlaylists":            "Deine Playlists im Seitenmenü",
+    "setting.show.previews":                 "Vorschaubilder auf der Zeitleiste",
     "setting.show.related":                  "Ähnliche Videos",
     "setting.show.searchSuggestions":        "Suchvorschläge (jeder Tastendruck geht über den Server an Google)",
     "setting.show.shorts":                   "Shorts",

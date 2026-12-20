@@ -361,6 +361,7 @@
     "setting.show.live":                     "Live streams",
     "setting.show.menuChannels":             "Subscribed channels in the side menu",
     "setting.show.menuPlaylists":            "Your playlists in the side menu",
+    "setting.show.previews":                 "Preview pictures on the seek bar",
     "setting.show.related":                  "Related videos",
     "setting.show.searchSuggestions":        "Search suggestions (each keystroke goes to Google via the server)",
     "setting.show.shorts":                   "Shorts",

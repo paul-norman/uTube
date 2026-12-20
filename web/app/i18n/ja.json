@@ -361,6 +361,7 @@
     "setting.show.live":                     "ライブ配信",
     "setting.show.menuChannels":             "サイドメニューに登録チャンネルを表示",
     "setting.show.menuPlaylists":            "サイドメニューに自分の再生リストを表示",
+    "setting.show.previews":                 "シークバーのプレビュー画像",
     "setting.show.related":                  "関連動画",
     "setting.show.searchSuggestions":        "検索候補（入力するたびにサーバー経由で Google に送信）",
     "setting.show.shorts":                   "ショート",

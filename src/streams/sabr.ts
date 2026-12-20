@@ -318,6 +318,7 @@ export interface SabrStatus {
 export interface SabrInfo {
     basic_info:     Record<string, any>;
     streaming_data: any;
+    storyboards?:   any;
 }
 
 /** Where one SABR fetcher has got to. */
@@ -460,7 +461,11 @@ export class SabrVideo {
             formats,
             captions: captionTracks(pr),
         };
-        const info = { basic_info: pr.video_details ?? {}, streaming_data: pr.streaming_data };
+        const info = {
+            basic_info:     pr.video_details ?? {},
+            streaming_data: pr.streaming_data,
+            storyboards:    pr.storyboards,
+        };
         const streaming: Streaming = {
             url,
             ustreamer,

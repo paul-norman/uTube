@@ -94,7 +94,7 @@ Lists come as `{items, next?}`; pass `next` back as `?next=` for more (tokens la
 |---|---|---|
 | GET | `/api/v1/search?q=&type=all\|video\|channel\|playlist` | items: `video`, `channel` or `playlist` |
 | GET | `/api/v1/search/suggestions?q=` | string list; `403` unless `show.searchSuggestions` is on |
-| GET | `/api/v1/videos/:id` | `{id, title, description, channel, duration, views, likes, published, live, upcoming, thumbnail, aspect, chapters, related, playable, reason}` |
+| GET | `/api/v1/videos/:id` | `{id, title, description, channel, duration, views, likes, published, live, upcoming, thumbnail, aspect, chapters, previews?, related, playable, reason}`; `previews` (with `show.previews` on): `{sheet, width, height, count, columns, rows, interval}`, the seek bar's pictures in sheets, `$M` in `sheet` being the sheet's number from 0 |
 | GET | `/api/v1/channels/:id` | `:id` is a `UC…` id or an `@handle`; `{id, name, handle, description, avatar, subscribers, tabs, search?}`; `search: true` when it can be searched |
 | GET | `/api/v1/channels/:id/search?q=&next=` | search the channel's videos and playlists, `{items, next}`; `403` with the Kids filter |
 | GET | `/api/v1/channels/:id/:tab` | `videos`, `shorts`, `live` or `playlists` |
