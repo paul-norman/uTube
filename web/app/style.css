@@ -2202,3 +2202,25 @@ h1,
     height:       18px;
     accent-color: var(--link);
 }
+
+/* A section of the side menu that folds away: its link or heading, and the chevron at the far end (pointing up while
+   it's unfolded). */
+.guide-head {
+    display:     flex;
+    align-items: center;
+    gap:         4px;
+}
+.guide-head > :first-child {
+    flex:      1;
+    min-width: 0;
+}
+.guide-chevron svg {
+    transition: transform 0.15s;
+}
+.guide-chevron.open svg {
+    transform: rotate(180deg);
+}
+.guide-link.nested {
+    padding-inline-start: 60px;
+    unicode-bidi:         plaintext;
+}

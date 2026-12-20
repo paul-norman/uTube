@@ -1,5 +1,6 @@
 // The browser's client for μTube's API. Types come straight from the server code (type-only
 // imports, erased at build), so the two can't drift apart.
+import { signal }                     from '@preact/signals';
 import type { Locale }                from '../../src/i18n/languages.ts';
 import type { Comment, VideoDetails } from '../../src/youtube/content.ts';
 
@@ -129,6 +130,9 @@ function errorMessage(data: any, status: number): string {
     return typeof data?.error === 'string' ? data.error : t('error.http', { status: String(status) });
 }
 
+/** Goes up whenever the viewer's playlists or subscriptions change, so the side menu lists them afresh. */
+export const listsChanged = signal(0);
+
 /**
  * Calls the μTube API: JSON in and out.
  *
@@ -174,6 +178,10 @@ export async function api<T = unknown>(
 
     if (!res.ok) {
         throw new ApiError(errorMessage(data, res.status), res.status, data?.code);
+    }
+
+    if ((init.method ?? 'GET') !== 'GET' && /^\/(me\/playlists|subscriptions)\b/.test(path)) {
+        listsChanged.value++;
     }
 
     return data as T;

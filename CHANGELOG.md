@@ -10,6 +10,9 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
 - A new account is asked, when it first signs in, how μTube should start out: "Minimal" (the server's defaults, as
   before) or "Like YouTube" (subscriptions, playlists, related videos, comments, Shorts, counts and so on), and whether
   to keep a history and resume positions. Settings has the same two under "Starting point". Children aren't asked.
+- The side menu can list your own playlists, under a chevron beside Playlists (Settings → What to show, off at first; on
+  with "Like YouTube"). The subscribed channels fold away under a chevron too, and can be switched off. Both lists follow
+  as you subscribe or make playlists.
 
 ## [1.10.0] - 2026-12-20
 

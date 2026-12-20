@@ -4,7 +4,7 @@ import type { JSX }                    from 'preact';
 import type { ComponentChildren }      from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useLocation }                 from 'preact-iso';
-import { api, q }                      from './api.ts';
+import { api, listsChanged, q }        from './api.ts';
 import { t }                           from './i18n.ts';
 import {
     guideOpen,
@@ -117,6 +117,7 @@ const Icon = {
                 c.67-.99 3.09-1.72 4.97-1.72z`}
         />
     ),
+    chevron:  <g {...STROKED}><path d="m6 9 6 6 6-6" /></g>,
     channels: <path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z" />,
     more: (
         <path
@@ -444,13 +445,73 @@ function GuideLink({ href, icon, children }: GuideLinkProps): JSX.Element {
     );
 }
 
+/** How many channels or playlists a section of the guide lists before linking to the rest. */
+const SECTION_MAX = 12;
+
+/**
+ * Whether a section of the guide is unfolded, remembered in this browser.
+ *
+ * @param {string}  name   The section
+ * @param {boolean} before Whether it's unfolded until the viewer chooses
+ *
+ * @return {[boolean, () => void]} Whether it is, and a way to switch it
+ */
+function useUnfolded(name: string, before: boolean): [boolean, () => void] {
+    const key = `utube.guide.${name}`;
+    const [open, setOpen] = useState(() => {
+        try {
+            return (localStorage.getItem(key) ?? String(before)) === 'true';
+        } catch {
+            return before; // no storage (a private window, say)
+        }
+    });
+    const toggle = () => {
+        setOpen(!open);
+
+        try {
+            localStorage.setItem(key, String(!open));
+        } catch {
+            // It just isn't remembered.
+        }
+    };
+
+    return [open, toggle];
+}
+
+/**
+ * The chevron that folds a section of the guide away, or unfolds it.
+ *
+ * @param {{ open: boolean; toggle: () => void; of: string }} props Whether it's unfolded, the switch, and its name
+ *
+ * @return {JSX.Element}
+ */
+function Chevron({ open, toggle, of }: { open: boolean; toggle: () => void; of: string }): JSX.Element {
+    const label = t(open ? 'nav.fold' : 'nav.unfold', { name: of });
+
+    return (
+        <button
+            class={`icon-btn guide-chevron ${open ? 'open' : ''}`}
+            onClick={toggle}
+            aria-expanded={open}
+            title={label}
+            aria-label={label}
+        >
+            <Svg d="chevron" />
+        </button>
+    );
+}
+
 /**
  * The viewer's subscriptions in the side guide.
  *
  * @return {JSX.Element | null}
  */
 function SubscribedChannels(): JSX.Element | null {
-    const { data } = useAsync(() => api<Array<{ id: string; name: string }>>('/subscriptions'), [me.value?.user?.id]);
+    const [open, toggle] = useUnfolded('channels', true);
+    const { data } = useAsync(
+        () => api<Array<{ id: string; name: string }>>('/subscriptions'),
+        [me.value?.user?.id, listsChanged.value],
+    );
 
     if (!data?.length) {
         return null;
@@ -458,17 +519,63 @@ function SubscribedChannels(): JSX.Element | null {
 
     return (
         <>
-            <h3>{t('nav.subscriptions')}</h3>
-            {data.slice(0, 12).map((c) => (
-                <a key={c.id} href={`/channel/${c.id}`} class="guide-link channel">
-                    <span class="dot">{c.name.slice(0, 1)}</span>
-                    <span>{c.name}</span>
-                </a>
-            ))}
-            {data.length > 12 && (
+            <hr />
+            <div class="guide-head">
+                <h3>{t('nav.subscriptions')}</h3>
+                <Chevron open={open} toggle={toggle} of={t('nav.subscriptions')} />
+            </div>
+            {open &&
+                data.slice(0, SECTION_MAX).map((c) => (
+                    <a key={c.id} href={`/channel/${c.id}`} class="guide-link channel">
+                        <span class="dot">{c.name.slice(0, 1)}</span>
+                        <span>{c.name}</span>
+                    </a>
+                ))}
+            {open && data.length > SECTION_MAX && (
                 <a href="/feed/channels" class="guide-link">
                     <Svg d="channels" />
                     <span>{t('nav.allChannels', { n: data.length })}</span>
+                </a>
+            )}
+        </>
+    );
+}
+
+/**
+ * The Playlists link with, under its chevron, the viewer's own playlists (Watch later has a link of its own).
+ *
+ * @return {JSX.Element}
+ */
+function PlaylistsSection(): JSX.Element {
+    const [open, toggle] = useUnfolded('playlists', false);
+    const { url }        = useLocation();
+    const { data } = useAsync(
+        () => api<Array<{ id: number; name: string; watchLater: boolean }>>('/me/playlists'),
+        [me.value?.user?.id, listsChanged.value],
+    );
+    const own = data?.filter((p) => !p.watchLater) ?? [];
+
+    return (
+        <>
+            <div class="guide-head">
+                <GuideLink href="/feed/playlists" icon="playlists">
+                    {t('nav.playlists')}
+                </GuideLink>
+                {own.length > 0 && <Chevron open={open} toggle={toggle} of={t('nav.playlists')} />}
+            </div>
+            {open &&
+                own.slice(0, SECTION_MAX).map((p) => {
+                    const href = `/playlist?list=my-${p.id}`;
+
+                    return (
+                        <a key={p.id} href={href} class={`guide-link nested ${url === href ? 'on' : ''}`}>
+                            <span>{p.name}</span>
+                        </a>
+                    );
+                })}
+            {open && own.length > SECTION_MAX && (
+                <a href="/feed/playlists" class="guide-link nested">
+                    <span>{t('nav.allPlaylists', { n: own.length })}</span>
                 </a>
             )}
         </>
@@ -534,9 +641,13 @@ function Guide(): JSX.Element {
             )}
             {isUser.value && setting('show.library') && (
                 <>
-                    <GuideLink href="/feed/playlists" icon="playlists">
-                        {t('nav.playlists')}
-                    </GuideLink>
+                    {full && setting('show.menuPlaylists') ? (
+                        <PlaylistsSection />
+                    ) : (
+                        <GuideLink href="/feed/playlists" icon="playlists">
+                            {t('nav.playlists')}
+                        </GuideLink>
+                    )}
                     {setting('show.watchLater') !== false && (
                         <GuideLink href="/playlist?list=my-watch-later" icon="later">
                             {t('nav.watchLater')}
@@ -544,12 +655,7 @@ function Guide(): JSX.Element {
                     )}
                 </>
             )}
-            {full && subs && (
-                <>
-                    <hr />
-                    <SubscribedChannels />
-                </>
-            )}
+            {full && subs && setting('show.menuChannels') && <SubscribedChannels />}
             <hr />
             <GuideLink href="/settings" icon="settings">
                 {t('nav.settings')}
