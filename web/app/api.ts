@@ -75,6 +75,8 @@ export interface Me {
     user:     User | null;
     settings: EffectiveSettings;
     locale:   Locale;
+    /** A new account that hasn't chosen how μTube starts out for it yet. */
+    welcome?: boolean;
 }
 
 /** A setting as the API describes it, for the settings page. */

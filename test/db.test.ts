@@ -24,9 +24,9 @@ test('an upgrade copies the database first; a new database is not copied', () =>
         const latest = version(db);
 
         expect(fs.existsSync(path.join(dir, 'backups'))).toBe(false);
-        // Pretend it was made before the last five migrations (which turned "show.comments" from on / off into
-        // expanded / collapsed / hidden, gave the history its playlists, gave playlists their source, and marked
-        // finished videos and where they finish).
+        // Pretend it was made before the last six migrations (which turned "show.comments" from on / off into
+        // expanded / collapsed / hidden, gave the history its playlists, gave playlists their source, marked
+        // finished videos and where they finish, and asked new accounts how to start out).
         db.run(
             `INSERT INTO users (username, password_hash, display_name, role, created_at, updated_at)
                 VALUES ('kept', 'x', 'kept', 'member', 1, 1)`,
@@ -37,6 +37,7 @@ test('an upgrade copies the database first; a new database is not copied', () =>
         db.run('ALTER TABLE playlists DROP COLUMN source');
         db.run('ALTER TABLE watch_history DROP COLUMN finished');
         db.run('ALTER TABLE watch_history DROP COLUMN finish_at');
+        db.run('ALTER TABLE users DROP COLUMN welcome');
 
         // Ten minutes: finished from 9:00. Two hours: from 1:58:00. Without a position, unknown.
         for (const [id, duration, position] of [
@@ -53,7 +54,7 @@ test('an upgrade copies the database first; a new database is not copied', () =>
             );
         }
 
-        db.run(`PRAGMA user_version = ${latest - 5}`);
+        db.run(`PRAGMA user_version = ${latest - 6}`);
         db.close();
 
         db = openDatabase(file);
@@ -75,11 +76,11 @@ test('an upgrade copies the database first; a new database is not copied', () =>
         const copies = fs.readdirSync(path.join(dir, 'backups'));
 
         expect(copies).toHaveLength(1);
-        expect(copies[0]).toMatch(new RegExp(`^utube-schema${latest - 5}-\\d{8}-\\d{6}\\.db$`));
+        expect(copies[0]).toMatch(new RegExp(`^utube-schema${latest - 6}-\\d{8}-\\d{6}\\.db$`));
 
         const copy = new Database(path.join(dir, 'backups', copies[0]!), { readonly: true });
 
-        expect(version(copy)).toBe(latest - 5);
+        expect(version(copy)).toBe(latest - 6);
         expect(copy.query("SELECT username FROM users WHERE username = 'kept'").get()).toEqual({ username: 'kept' });
         copy.close();
 

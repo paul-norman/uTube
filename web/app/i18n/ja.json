@@ -241,6 +241,17 @@
     "playlist.saved":   "✓ 再生リストに保存しました",
     "playlist.saving":  "保存中…",
 
+    "preset.about":   "下の表示項目の大部分をまとめて設定します。その後、自由に変更できます。",
+    "preset.confirm": "表示項目の現在の設定が置き換えられます。続けますか？",
+    "preset.intro":   "μTube の見た目を選んでください。すべて後から設定で変更できます。",
+    "preset.minimal": "シンプル",
+    "preset.minimalAbout": "検索と動画だけ。このサーバーの標準設定で、余計なものはありません。",
+    "preset.record":  "視聴履歴と、どこまで見たかを保存する（このサーバーのみ）",
+    "preset.title":   "初期スタイル",
+    "preset.welcome": "{name} さん、ようこそ",
+    "preset.youtube": "YouTube 風",
+    "preset.youtubeAbout": "登録チャンネル、再生リスト、関連動画、コメント、ショート、ライブ配信、チャンネル名、日付、各種の数。検索候補も表示され、そのために入力内容がこのサーバーから Google に送られます。",
+
     "role.admin":  "管理者",
     "role.child":  "子ども",
     "role.member": "メンバー",

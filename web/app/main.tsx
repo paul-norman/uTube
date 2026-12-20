@@ -10,6 +10,7 @@ import { ChannelsPage, HistoryPage, SubscriptionsPage }                from './p
 import { Home, Results }                                               from './pages/home.tsx';
 import { PlaylistsPage }                                               from './pages/library.tsx';
 import { Settings }                                                    from './pages/settings.tsx';
+import { Welcome }                                                     from './pages/welcome.tsx';
 import { WatchHost, WatchRoute }                                       from './pages/watch.tsx';
 import { t }                                                           from './i18n.ts';
 import { ApiError }                                                    from './api.ts';
@@ -93,6 +94,14 @@ function App(): JSX.Element {
 
     if (!me.value || !instance.value) {
         return <ErrorBox error={meError.value ?? new Error(t('error.network'))} retry={() => void load()} />;
+    }
+
+    if (me.value.welcome) {
+        return (
+            <Layout>
+                <Welcome />
+            </Layout>
+        );
     }
 
     return (

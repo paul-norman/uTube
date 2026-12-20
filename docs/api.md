@@ -52,9 +52,10 @@ are kept in memory and wait 10 minutes; at most 5 wait at once, and a TV asking 
 
 | Method | Path | |
 |---|---|---|
-| GET | `/api/v1/me` | `{kind: "user" \| "guest", user, settings, locale}`; `locale` is `{lang, dir, hl, gl}`: the language, `ltr` or `rtl`, and YouTube's language and region codes for this viewer |
+| GET | `/api/v1/me` | `{kind: "user" \| "guest", user, settings, locale}`; `locale` is `{lang, dir, hl, gl}`: the language, `ltr` or `rtl`, and YouTube's language and region codes for this viewer. `welcome: true` when the account hasn't chosen how to start out yet (`POST /api/v1/me/preset`) |
 | GET | `/api/v1/me/settings` | `{values, locked, sources}`; `sources[key]` is `builtin`, `default`, `user` or `locked` |
 | PATCH | `/api/v1/me/settings` | `{key: value, …}`; `null` resets a key to its default. Users only. |
+| POST | `/api/v1/me/preset` | `{preset: "minimal" \| "youtube", record?}`: sets the account's settings to a starting point, and returns them all. `"youtube"` shows much of what YouTube does; `"minimal"` puts the same settings back to the server's defaults. `record: true` also switches on the history and resume positions. Locked settings stay |
 | POST | `/api/v1/me/password` | `{currentPassword, newPassword}`; signs out your other sessions |
 | GET | `/api/v1/me/sessions` | web sessions, device tokens and signed-in TVs (`current` marks this one) |
 | DELETE | `/api/v1/me/sessions/:id` | revoke one |

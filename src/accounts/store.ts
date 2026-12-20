@@ -2,7 +2,15 @@
 import type { Database }    from 'bun:sqlite';
 import type { ErrorParams } from '../streams/types.ts';
 
-import { builtInDefaults, SETTINGS, SETTINGS_BY_KEY, validateSetting, type SettingValue } from '../settings/schema.ts';
+import {
+    builtInDefaults,
+    SETTINGS,
+    SETTINGS_BY_KEY,
+    validateSetting,
+    YOUTUBE_PRESET,
+    type Preset,
+    type SettingValue,
+} from '../settings/schema.ts';
 
 /** What an account may do: admins manage the instance, members use it, children get the safer content settings. */
 export type Role = 'admin' | 'member' | 'child';
@@ -239,10 +247,11 @@ export class AccountStore {
         try {
             const r = this.db
                 .query(
-                    `INSERT INTO users (username, display_name, password_hash, role, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?) RETURNING *`,
+                    `INSERT INTO users (username, display_name, password_hash, role, created_at, updated_at, welcome)
+                        VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING *`,
                 )
-                .get(username, displayName, hash, input.role, now, now) as UserRow;
+                // Children aren't asked how μTube should start out: the admin sets theirs up.
+                .get(username, displayName, hash, input.role, now, now, input.role === 'child' ? 0 : 1) as UserRow;
 
             if (input.role === 'child') {
                 for (const [k, v] of Object.entries(CHILD_LOCKS)) {
@@ -784,6 +793,50 @@ export class AccountStore {
         this.dropRedundantSettings();
 
         return this.effectiveSettings({ kind: 'user', userId });
+    }
+
+    /**
+     * Whether an account has yet to choose how μTube starts out for it (asked when it first signs in).
+     *
+     * @param {number} userId The account's ID
+     *
+     * @return {boolean}
+     */
+    needsWelcome(userId: number): boolean {
+        const r = this.db.query('SELECT welcome FROM users WHERE id = ?').get(userId) as { welcome: number } | null;
+
+        return !!r?.welcome;
+    }
+
+    /**
+     * Sets an account up from a preset: "youtube" shows much of what YouTube does, "minimal" puts the same settings
+     * back to this server's defaults. Locked settings, and those the preset has no say in, stay as they are.
+     *
+     * @param {number}  userId The account's ID
+     * @param {Preset}  preset The preset
+     * @param {boolean} record Also keep a history and resume positions from now on
+     *
+     * @return {EffectiveSettings}
+     */
+    applyPreset(userId: number, preset: Preset, record: boolean): EffectiveSettings {
+        const locks = this.locks({ kind: 'user', userId });
+
+        const patch: Record<string, unknown> = {};
+
+        for (const [key, value] of Object.entries(YOUTUBE_PRESET)) {
+            patch[key] = preset === 'youtube' ? value : null;
+        }
+
+        if (record) {
+            patch['privacy.history'] = true;
+            patch['privacy.resume']  = true;
+        }
+
+        const open = Object.fromEntries(Object.entries(patch).filter(([key]) => !(key in locks)));
+
+        this.db.run('UPDATE users SET welcome = 0 WHERE id = ?', [userId]);
+
+        return this.updateOwnSettings(userId, open);
     }
 
     /**

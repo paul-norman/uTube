@@ -3,6 +3,14 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [Unreleased]
+
+### Added
+
+- A new account is asked, when it first signs in, how μTube should start out: "Minimal" (the server's defaults, as
+  before) or "Like YouTube" (subscriptions, playlists, related videos, comments, Shorts, counts and so on), and whether
+  to keep a history and resume positions. Settings has the same two under "Starting point". Children aren't asked.
+
 ## [1.10.0] - 2026-12-20
 
 ### Added

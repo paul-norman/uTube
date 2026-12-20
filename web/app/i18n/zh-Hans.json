@@ -241,6 +241,17 @@
     "playlist.saved":   "✓ 已保存到您的播放列表",
     "playlist.saving":  "正在保存…",
 
+    "preset.about":   "一次设置下方大部分显示内容，然后按喜好更改。",
+    "preset.confirm": "这将替换你选择显示的内容。继续吗？",
+    "preset.intro":   "你希望 μTube 是什么样子？之后可以在设置中更改每一项。",
+    "preset.minimal": "简洁",
+    "preset.minimalAbout": "搜索和视频。本服务器的常用设置，没有杂乱内容。",
+    "preset.record":  "保留观看历史和上次停止的位置（仅在本服务器上）",
+    "preset.title":   "起始样式",
+    "preset.welcome": "欢迎，{name}",
+    "preset.youtube": "类似 YouTube",
+    "preset.youtubeAbout": "订阅、播放列表、相关视频、评论、Shorts、直播、频道名称、日期和数量。还有搜索建议，为此本服务器会将你输入的内容发送给 Google。",
+
     "role.admin":  "管理员",
     "role.child":  "儿童",
     "role.member": "成员",

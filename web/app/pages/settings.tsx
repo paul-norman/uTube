@@ -6,6 +6,7 @@ import { SettingField, SettingsGroups }            from '../settings-form.tsx';
 import { isUser, loadMe, me }                      from '../state.ts';
 import { clearPlayLog, playLog, playLogText }      from '../play-log.ts';
 import { ErrorBox, Spinner }                       from '../ui.tsx';
+import { Presets }                                 from './welcome.tsx';
 import { copyText, MOBILE, useAsync }              from '../util.ts';
 
 /**
@@ -56,6 +57,16 @@ export function Settings(): JSX.Element {
                 <p class="notice">
                     {tj('settings.guestNotice', { signIn: <a href="/login">{t('nav.signIn')}</a> })}
                 </p>
+            )}
+            {isUser.value && (
+                <section class="settings-group">
+                    <h2>{t('preset.title')}</h2>
+                    <p class="muted">{t('preset.about')}</p>
+                    <Presets
+                        ask={() => confirm(t('preset.confirm'))}
+                        onDone={(failed) => flash(failed ?? t('settings.saved'))}
+                    />
+                </section>
             )}
             <SettingsGroups
                 nav

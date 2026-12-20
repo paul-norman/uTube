@@ -241,6 +241,17 @@
     "playlist.saved":   "✓ In deinen Playlists gespeichert",
     "playlist.saving":  "Wird gespeichert…",
 
+    "preset.about":   "Stellt den Großteil von „Was angezeigt wird“ unten auf einmal ein; danach kannst du alles anpassen.",
+    "preset.confirm": "Das ersetzt deine Auswahl, was angezeigt wird. Fortfahren?",
+    "preset.intro":   "Wie soll μTube für dich aussehen? Alles lässt sich später in den Einstellungen ändern.",
+    "preset.minimal": "Minimal",
+    "preset.minimalAbout": "Suche und das Video. Die üblichen Einstellungen dieses Servers, ohne Ballast.",
+    "preset.record":  "Einen Verlauf meiner Videos führen und merken, wo ich aufgehört habe (nur auf diesem Server)",
+    "preset.title":   "Ausgangspunkt",
+    "preset.welcome": "Willkommen, {name}",
+    "preset.youtube": "Wie YouTube",
+    "preset.youtubeAbout": "Abos, Playlists, ähnliche Videos, Kommentare, Shorts, Livestreams, Kanalnamen, Daten und Zahlen. Auch Suchvorschläge, wofür dieser Server deine Eingaben an Google sendet.",
+
     "role.admin":  "Administrator",
     "role.child":  "Kind",
     "role.member": "Mitglied",

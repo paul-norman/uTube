@@ -241,6 +241,17 @@
     "playlist.saved":   "✓ Đã lưu vào danh sách phát của bạn",
     "playlist.saving":  "Đang lưu…",
 
+    "preset.about":   "Đặt một lần phần lớn những gì được hiển thị bên dưới, rồi thay đổi tùy ý.",
+    "preset.confirm": "Thao tác này thay thế những gì bạn đã chọn hiển thị. Tiếp tục?",
+    "preset.intro":   "Bạn muốn μTube trông như thế nào? Bạn có thể thay đổi mọi thứ sau trong Cài đặt.",
+    "preset.minimal": "Tối giản",
+    "preset.minimalAbout": "Tìm kiếm và video. Cài đặt thông thường của máy chủ này, không rườm rà.",
+    "preset.record":  "Lưu lịch sử những gì tôi xem và vị trí đã dừng (chỉ trên máy chủ này)",
+    "preset.title":   "Điểm khởi đầu",
+    "preset.welcome": "Chào mừng, {name}",
+    "preset.youtube": "Giống YouTube",
+    "preset.youtubeAbout": "Kênh đăng ký, danh sách phát, video liên quan, bình luận, Shorts, phát trực tiếp, tên kênh, ngày và số liệu. Cả gợi ý tìm kiếm, khi đó máy chủ này gửi cho Google những gì bạn gõ.",
+
     "role.admin":  "Quản trị viên",
     "role.child":  "Trẻ em",
     "role.member": "Thành viên",

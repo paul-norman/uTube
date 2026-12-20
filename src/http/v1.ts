@@ -5,11 +5,11 @@ import { timingSafeEqual } from 'node:crypto';
 
 import { AccountError, AccountStore, type Role, type Subject, type User } from '../accounts/store.ts';
 
-import { viewerLocale }      from '../i18n/languages.ts';
-import { logger }            from '../log.ts';
-import { schemaJson }        from '../settings/schema.ts';
-import { openApiDocument }   from './openapi.ts';
-import { APP_NAME, VERSION } from '../version.ts';
+import { viewerLocale }        from '../i18n/languages.ts';
+import { logger }              from '../log.ts';
+import { PRESETS, schemaJson } from '../settings/schema.ts';
+import { openApiDocument }     from './openapi.ts';
+import { APP_NAME, VERSION }   from '../version.ts';
 import {
     FailureLimiter,
     isLocalNetwork,
@@ -259,7 +259,8 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
             kind: v.kind,
             user: v.kind === 'user' ? publicUser(v.user) : null,
             settings,
-            locale: viewerLocale(settings.values, c.req.header('accept-language')),
+            welcome: v.kind === 'user' && store.needsWelcome(v.user.id) ? true : undefined,
+            locale:  viewerLocale(settings.values, c.req.header('accept-language')),
         });
     });
 
@@ -286,6 +287,23 @@ export function createV1(store: AccountStore, setup: SetupState, hooks: V1Hooks 
         const result = store.updateOwnSettings(u.user.id, await body(c));
 
         changed(u.user.id);
+
+        return c.json(result);
+    });
+
+    /** Start from a preset, when first signing in (which is then done) or later. */
+    api.post('/me/preset', async (c) => {
+        const v      = requireUser(c);
+        const b      = await body(c);
+        const preset = PRESETS.find((p) => p === b.preset);
+
+        if (!preset) {
+            throw new AccountError(`preset must be one of: ${PRESETS.join(', ')}`);
+        }
+
+        const result = store.applyPreset(v.user.id, preset, b.record === true);
+
+        changed(v.user.id);
 
         return c.json(result);
     });

@@ -94,6 +94,15 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
             response: 'EffectiveSettings',
         },
     },
+    '/me/preset': {
+        post: {
+            summary:  'Start from a preset: "minimal" (the defaults) or "youtube"; settings it has no say in stay',
+            tag:      'settings',
+            auth:     'user',
+            body:     'PresetChoice',
+            response: 'EffectiveSettings',
+        },
+    },
     '/me/password': {
         post: {
             summary: 'Change your password (signs out other sessions)',
@@ -569,7 +578,8 @@ const SCHEMAS = {
         subscribers: str,
         tabs:        { type: 'array', items: { enum: ['videos', 'shorts', 'live', 'playlists'] } },
     }),
-    Import: S({ data: str }, ['data']),
+    Import:       S({ data: str }, ['data']),
+    PresetChoice: S({ preset: { enum: ['minimal', 'youtube'] }, record: bool }, ['preset']),
     Progress: S(
         {
             position:    num,

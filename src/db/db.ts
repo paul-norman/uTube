@@ -199,6 +199,12 @@ const MIGRATIONS: string[] = [
     `
   ALTER TABLE watch_history ADD COLUMN finish_at REAL;
   `,
+
+    // 13: whether an account has yet to choose how μTube starts out for it (see PRESETS), asked when it first signs in.
+    // Accounts made before this aren't asked.
+    `
+  ALTER TABLE users ADD COLUMN welcome INTEGER NOT NULL DEFAULT 0;
+  `,
 ];
 
 /**

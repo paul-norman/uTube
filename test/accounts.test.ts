@@ -1164,3 +1164,55 @@ describe('saved videos', () => {
         expect((await c.call('GET', '/api/v1/me/playlists')).json).toHaveLength(before);
     });
 });
+
+describe('presets', () => {
+    const PRESET = '/api/v1/me/preset';
+
+    test('a new account is asked once how to start out, a child never', async () => {
+        const { adminClient, client } = setupApp();
+
+        const admin = await adminClient();
+
+        expect((await admin.call('GET', '/api/v1/me')).json.welcome).toBe(true);
+        expect((await admin.call('POST', PRESET, { preset: 'minimal' })).status).toBe(200);
+        expect((await admin.call('GET', '/api/v1/me')).json.welcome).toBeUndefined();
+
+        await admin.call('POST', '/api/v1/admin/users', { username: 'kid', password: 'password1', role: 'child' });
+
+        const kid = client();
+
+        await kid.call('POST', '/api/v1/auth/login', { username: 'kid', password: 'password1' });
+        expect((await kid.call('GET', '/api/v1/me')).json.welcome).toBeUndefined();
+    });
+
+    test('"youtube" shows more, records only if asked, and "minimal" takes it back', async () => {
+        const { adminClient } = setupApp();
+        const admin           = await adminClient();
+        const more            = (await admin.call('POST', PRESET, { preset: 'youtube' })).json;
+
+        expect(more.values).toMatchObject({
+            'show.related': true, 'show.comments': 'collapsed', 'privacy.history': false, 'privacy.resume': false,
+        });
+        await admin.call('PATCH', '/api/v1/me/settings', { 'appearance.theme': 'dark' });
+
+        const less = (await admin.call('POST', PRESET, { preset: 'minimal', record: true })).json;
+
+        expect(less.values).toMatchObject({
+            'show.related': false, 'show.comments': 'hidden', 'privacy.history': true, 'appearance.theme': 'dark',
+        });
+    });
+
+    test('leaves locked settings alone, and guests and unknown presets are refused', async () => {
+        const { adminClient, client } = setupApp();
+
+        const admin = await adminClient();
+
+        await admin.call('PATCH', '/api/v1/admin/users/1/locks', { 'show.shorts': false, 'privacy.history': false });
+
+        const r = (await admin.call('POST', PRESET, { preset: 'youtube', record: true })).json;
+
+        expect(r.values).toMatchObject({ 'show.shorts': false, 'privacy.history': false, 'privacy.resume': true });
+        expect((await admin.call('POST', PRESET, { preset: 'other' })).status).toBe(400);
+        expect((await client().call('POST', PRESET, { preset: 'youtube' })).status).toBe(401);
+    });
+});

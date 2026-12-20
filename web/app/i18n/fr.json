@@ -241,6 +241,17 @@
     "playlist.saved":   "✓ Enregistrée dans vos playlists",
     "playlist.saving":  "Enregistrement…",
 
+    "preset.about":   "Règle en une fois l’essentiel de ce qui est affiché ; modifiez ensuite ce que vous voulez.",
+    "preset.confirm": "Cela remplace ce que vous avez choisi d’afficher. Continuer ?",
+    "preset.intro":   "À quoi doit ressembler μTube pour vous ? Tout peut être modifié plus tard dans les paramètres.",
+    "preset.minimal": "Minimaliste",
+    "preset.minimalAbout": "La recherche et la vidéo. Les paramètres habituels de ce serveur, sans superflu.",
+    "preset.record":  "Garder un historique de ce que je regarde et de l’endroit où je me suis arrêté (sur ce serveur uniquement)",
+    "preset.title":   "Point de départ",
+    "preset.welcome": "Bienvenue, {name}",
+    "preset.youtube": "Comme YouTube",
+    "preset.youtubeAbout": "Abonnements, playlists, vidéos similaires, commentaires, Shorts, directs, noms des chaînes, dates et chiffres. Les suggestions de recherche aussi, pour lesquelles ce serveur envoie à Google ce que vous tapez.",
+
     "role.admin":  "Administrateur",
     "role.child":  "Enfant",
     "role.member": "Membre",

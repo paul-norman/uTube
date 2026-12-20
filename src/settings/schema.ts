@@ -188,6 +188,36 @@ export const SETTINGS: readonly SettingDef[] = [
     choice('filter.content', 'Content filter', ['off', 'restricted', 'kids'], 'off', { adminOnly: true }),
 ];
 
+/** Starting points an account can choose, when it first signs in or later in its settings. */
+export const PRESETS = ['minimal', 'youtube'] as const;
+
+/** A starting point: this server's defaults (minimal, unless the admin changed them), or much as YouTube looks. */
+export type Preset = (typeof PRESETS)[number];
+
+/**
+ * What the "youtube" preset changes. Not the history or resume positions (what's recorded is asked about separately),
+ * nor anything that sends more to others than YouTube itself: dislike counts and DeArrow stay as they are.
+ */
+export const YOUTUBE_PRESET: Readonly<Record<string, SettingValue>> = {
+    'show.description':       'collapsed',
+    'show.comments':          'collapsed',
+    'show.channelName':       true,
+    'show.channelAvatars':    true,
+    'show.duration':          true,
+    'show.uploadDate':        true,
+    'show.viewCount':         true,
+    'show.likeCount':         true,
+    'show.subscriberCount':   true,
+    'show.related':           true,
+    'show.shorts':            true,
+    'show.live':              true,
+    'show.chapters':          true,
+    'show.searchSuggestions': true,
+    'show.subscriptions':     true,
+    'show.library':           true,
+    'playback.autoplay':      true,
+};
+
 /** Every setting, by key. */
 export const SETTINGS_BY_KEY: ReadonlyMap<string, SettingDef> = new Map(SETTINGS.map((s) => [s.key, s]));
 

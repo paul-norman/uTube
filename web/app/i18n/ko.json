@@ -241,6 +241,17 @@
     "playlist.saved":   "✓ 내 재생목록에 저장됨",
     "playlist.saving":  "저장 중…",
 
+    "preset.about":   "아래 표시 항목 대부분을 한 번에 설정한 뒤 원하는 대로 바꿀 수 있습니다.",
+    "preset.confirm": "표시하도록 선택한 항목이 대체됩니다. 계속할까요?",
+    "preset.intro":   "μTube를 어떤 모습으로 사용할까요? 모든 항목은 나중에 설정에서 바꿀 수 있습니다.",
+    "preset.minimal": "간결하게",
+    "preset.minimalAbout": "검색과 동영상만. 이 서버의 기본 설정이며 군더더기가 없습니다.",
+    "preset.record":  "시청 기록과 멈춘 위치 저장(이 서버에만)",
+    "preset.title":   "시작 구성",
+    "preset.welcome": "{name} 님, 환영합니다",
+    "preset.youtube": "YouTube처럼",
+    "preset.youtubeAbout": "구독, 재생목록, 관련 동영상, 댓글, Shorts, 실시간 스트림, 채널 이름, 날짜와 수치. 검색어 제안도 표시되며, 이를 위해 서버가 입력한 내용을 Google에 보냅니다.",
+
     "role.admin":  "관리자",
     "role.child":  "어린이",
     "role.member": "구성원",
