@@ -261,6 +261,11 @@
     "preset.youtube": "Like YouTube",
     "preset.youtubeAbout": "Subscriptions, playlists, related videos, comments, Shorts, live streams, channel names, dates and counts. Search suggestions too, for which this server sends Google what you type.",
 
+    "queue.add": "Add to queue",
+    "queue.added": "✓ Added to the queue",
+    "queue.playNext": "Play next",
+    "queue.title": "Queue",
+
     "role.admin":  "Admin",
     "role.child":  "Child",
     "role.member": "Member",

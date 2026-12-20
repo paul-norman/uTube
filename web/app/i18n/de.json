@@ -261,6 +261,11 @@
     "preset.youtube": "Wie YouTube",
     "preset.youtubeAbout": "Abos, Playlists, ähnliche Videos, Kommentare, Shorts, Livestreams, Kanalnamen, Daten und Zahlen. Auch Suchvorschläge, wofür dieser Server deine Eingaben an Google sendet.",
 
+    "queue.add": "Zur Warteschlange hinzufügen",
+    "queue.added": "✓ Zur Warteschlange hinzugefügt",
+    "queue.playNext": "Als Nächstes abspielen",
+    "queue.title": "Warteschlange",
+
     "role.admin":  "Administrator",
     "role.child":  "Kind",
     "role.member": "Mitglied",

@@ -261,6 +261,11 @@
     "preset.youtube": "Come YouTube",
     "preset.youtubeAbout": "Iscrizioni, playlist, video correlati, commenti, Shorts, dirette, nomi dei canali, date e numeri. Anche i suggerimenti di ricerca, per i quali questo server invia a Google ciò che scrivi.",
 
+    "queue.add": "Aggiungi alla coda",
+    "queue.added": "✓ Aggiunto alla coda",
+    "queue.playNext": "Riproduci dopo",
+    "queue.title": "Coda",
+
     "role.admin":  "Amministratore",
     "role.child":  "Bambino",
     "role.member": "Membro",

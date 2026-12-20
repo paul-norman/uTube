@@ -261,6 +261,11 @@
     "preset.youtube": "类似 YouTube",
     "preset.youtubeAbout": "订阅、播放列表、相关视频、评论、Shorts、直播、频道名称、日期和数量。还有搜索建议，为此本服务器会将你输入的内容发送给 Google。",
 
+    "queue.add": "添加到队列",
+    "queue.added": "✓ 已添加到队列",
+    "queue.playNext": "接下来播放",
+    "queue.title": "队列",
+
     "role.admin":  "管理员",
     "role.child":  "儿童",
     "role.member": "成员",

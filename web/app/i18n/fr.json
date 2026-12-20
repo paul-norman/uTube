@@ -261,6 +261,11 @@
     "preset.youtube": "Comme YouTube",
     "preset.youtubeAbout": "Abonnements, playlists, vidéos similaires, commentaires, Shorts, directs, noms des chaînes, dates et chiffres. Les suggestions de recherche aussi, pour lesquelles ce serveur envoie à Google ce que vous tapez.",
 
+    "queue.add": "Ajouter à la file d’attente",
+    "queue.added": "✓ Ajoutée à la file d’attente",
+    "queue.playNext": "Lire ensuite",
+    "queue.title": "File d’attente",
+
     "role.admin":  "Administrateur",
     "role.child":  "Enfant",
     "role.member": "Membre",

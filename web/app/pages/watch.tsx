@@ -21,6 +21,7 @@ import {
 } from '../api.ts';
 
 import { fmtDate, fmtNumber, hasMessage, t }            from '../i18n.ts';
+import { dequeue, Detour, queue }                       from '../queue.ts';
 import { isUser, playerOpen, rememberSetting, setting } from '../state.ts';
 
 import { KeepAlive, quietTone }  from '../keep-alive.ts';
@@ -2525,9 +2526,15 @@ interface UpNext {
     /** Seconds, when known. */
     duration?: number;
 
-    /** The next in the playlist being played (which follows straight on, with no countdown). */
+    /** The next in the playlist being played, or queued (which follow straight on, with no countdown). */
     inList?: boolean;
+
+    /** From the queue, which comes before everything else. */
+    queued?: boolean;
 }
+
+/** What the queue interrupted: gone back to once it's empty. */
+const detour = new Detour<UpNext>();
 
 const COUNTDOWN = 5;
 
@@ -2595,10 +2602,12 @@ function WatchView(props: WatchViewProps): JSX.Element {
         (it): it is VideoItem => it.type === 'video' && !it.live && !it.upcoming,
     );
     let next: UpNext | null = null;
+    // What the playlist has next, queue or not.
+    let inPlaylist: UpNext | undefined;
 
     if (list && mode !== 'never') {
         if (playlist.next) {
-            next = {
+            next = inPlaylist = {
                 id:        playlist.next.id,
                 href:      watchHref(playlist.next.id, pl),
                 title:     playlist.next.title,
@@ -2619,6 +2628,27 @@ function WatchView(props: WatchViewProps): JSX.Element {
         };
     }
 
+    // The queue goes first, and then back to what it interrupted.
+    const queued = queue.value.find((v) => v.id !== video.id);
+
+    if (queued) {
+        next = {
+            id:        queued.id,
+            href:      watchHref(queued.id),
+            title:     queued.title,
+            thumbnail: queued.thumbnail,
+            channel:   queued.channel?.name,
+            duration:  queued.duration,
+            inList:    true,
+            queued:    true,
+        };
+    } else if (!list) {
+        next = detour.back(video.id) ?? next;
+    }
+
+    // Once it's on, it's no longer waiting.
+    useEffect(() => dequeue(video.id), [video.id, queue.value]);
+
     const nextRef = useRef(next);
 
     nextRef.current = next;
@@ -2631,7 +2661,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
     const ended = () => {
         const n = nextRef.current;
 
-        if (playingIn.current?.repeat === 'one' || n?.id === video.id) {
+        if ((playingIn.current?.repeat === 'one' && !n?.queued) || n?.id === video.id) {
             replay();
         } else if (n) {
             if (n.inList || mini || document.hidden) {
@@ -2645,9 +2675,9 @@ function WatchView(props: WatchViewProps): JSX.Element {
     const followsOn = () => {
         const n = nextRef.current;
 
-        return n && (n.inList || mini || document.hidden) && playingIn.current?.repeat !== 'one' && n.id !== video.id
-            ? n.id
-            : undefined;
+        const again = playingIn.current?.repeat === 'one' && !n?.queued;
+
+        return n && (n.inList || mini || document.hidden) && !again && n.id !== video.id ? n.id : undefined;
     };
     const upcoming = useRef(followsOn);
 
@@ -2695,6 +2725,10 @@ function WatchView(props: WatchViewProps): JSX.Element {
     const go = (href: string) => {
         startNextAutomatically = true;
         setUpNext(null);
+
+        if (nextRef.current?.queued && nextRef.current.href === href) {
+            detour.enter(video.id, nextRef.current.id, inPlaylist);
+        }
 
         if (!mini) {
             return route(href);
@@ -2775,7 +2809,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
 
         if (video.playable) {
             passedOver.clear();
-        } else if (list && next && !passedOver.has(next.id)) {
+        } else if ((list || detour.on(video.id)) && next && !passedOver.has(next.id)) {
             passedOver.add(video.id);
             go(next.href);
         }
@@ -2808,7 +2842,8 @@ function WatchView(props: WatchViewProps): JSX.Element {
 
     const related   = video.related ?? [];
     const marks     = useWatched(related);
-    const sideBar   = related.length > 0 || !!list;
+    const waiting   = queue.value.filter((v) => v.id !== video.id);
+    const sideBar   = related.length > 0 || !!list || waiting.length > 0;
     const reasonKey = `error.${video.reasonCode}`;
     const reason =
         video.reasonCode && hasMessage(reasonKey) ? t(reasonKey) : (video.reason ?? t('watch.cannotPlay'));
@@ -2934,6 +2969,9 @@ function WatchView(props: WatchViewProps): JSX.Element {
             </div>
             {sideBar && (
                 <aside class="secondary">
+                    {waiting.length > 0 && (
+                        <QueuePanel videos={waiting} onPick={(id) => detour.enter(video.id, id, inPlaylist)} />
+                    )}
                     {pl && <PlaylistPanel pl={pl} videoId={video.id} state={playlist} />}
                     {related.map((it) => (
                         <Card key={`${it.type}:${it.id}`} it={it} layout="compact" mark={marks[it.id]} />
@@ -3306,6 +3344,60 @@ function usePlaylist(pl: PlaylistPlay | undefined, videoId: string): PlaylistSta
         prev: at >= 0 ? pick(order[at - 1] ?? (round ? order.at(-1) : undefined)) : undefined,
         error,
     };
+}
+
+/** The videos waiting, and what to do when one is picked. */
+interface QueuePanelProps {
+    /** The videos, the next first. */
+    videos: VideoItem[];
+
+    /** Called with the ID of a video about to be opened from the queue. */
+    onPick: (id: string) => void;
+}
+
+/**
+ * The queue beside the player: open one of its videos at once, take it out, or clear it.
+ *
+ * @param {QueuePanelProps} props The videos waiting, and what to do when one is picked
+ *
+ * @return {JSX.Element}
+ */
+function QueuePanel({ videos, onPick }: QueuePanelProps): JSX.Element {
+    return (
+        <section class="playlist-panel">
+            <header>
+                <div class="pl-head-text">
+                    <span class="pl-title">{t('queue.title')}</span>
+                    <div class="muted small">{t('library.videoCount', { n: videos.length })}</div>
+                </div>
+                <button class="link small" onClick={() => (queue.value = [])}>
+                    {t('settings.clear')}
+                </button>
+            </header>
+            <div class="pl-items">
+                {videos.map((v, i) => (
+                    <div key={v.id} class="queue-item">
+                        <a href={watchHref(v.id)} class="pl-item" onClick={() => onPick(v.id)}>
+                            <span class="pl-n">{i + 1}</span>
+                            {v.thumbnail && <img src={v.thumbnail} alt="" loading="lazy" />}
+                            <span class="pl-text">
+                                <span class="pl-item-title">{v.title}</span>
+                                {v.channel?.name && <span class="muted small">{v.channel.name}</span>}
+                            </span>
+                        </a>
+                        <button
+                            class="icon-btn"
+                            onClick={() => dequeue(v.id)}
+                            title={t('common.remove')}
+                            aria-label={t('common.remove')}
+                        >
+                            <Svg d="close" size={20} />
+                        </button>
+                    </div>
+                ))}
+            </div>
+        </section>
+    );
 }
 
 /** The playlist, how it plays, and where the current video is in it. */

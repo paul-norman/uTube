@@ -2291,3 +2291,13 @@ h1,
         margin-bottom: 8px;
     }
 }
+
+/* A video in the queue, with a cross to take it out. */
+.queue-item {
+    display:     flex;
+    align-items: center;
+}
+.queue-item .pl-item {
+    flex:      1;
+    min-width: 0;
+}

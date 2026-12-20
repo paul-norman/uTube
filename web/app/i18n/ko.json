@@ -261,6 +261,11 @@
     "preset.youtube": "YouTube처럼",
     "preset.youtubeAbout": "구독, 재생목록, 관련 동영상, 댓글, Shorts, 실시간 스트림, 채널 이름, 날짜와 수치. 검색어 제안도 표시되며, 이를 위해 서버가 입력한 내용을 Google에 보냅니다.",
 
+    "queue.add": "대기열에 추가",
+    "queue.added": "✓ 대기열에 추가됨",
+    "queue.playNext": "다음에 재생",
+    "queue.title": "대기열",
+
     "role.admin":  "관리자",
     "role.child":  "어린이",
     "role.member": "구성원",

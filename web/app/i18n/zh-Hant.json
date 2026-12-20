@@ -261,6 +261,11 @@
     "preset.youtube": "類似 YouTube",
     "preset.youtubeAbout": "訂閱、播放清單、相關影片、留言、Shorts、直播、頻道名稱、日期和數量。還有搜尋建議，為此本伺服器會將你輸入的內容傳送給 Google。",
 
+    "queue.add": "加入佇列",
+    "queue.added": "✓ 已加入佇列",
+    "queue.playNext": "接著播放",
+    "queue.title": "佇列",
+
     "role.admin":  "管理員",
     "role.child":  "兒童",
     "role.member": "成員",

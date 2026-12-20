@@ -261,6 +261,11 @@
     "preset.youtube": "Como o YouTube",
     "preset.youtubeAbout": "Inscrições, playlists, vídeos relacionados, comentários, Shorts, transmissões ao vivo, nomes de canais, datas e números. Também sugestões de busca, para as quais este servidor envia ao Google o que você digita.",
 
+    "queue.add": "Adicionar à fila",
+    "queue.added": "✓ Adicionado à fila",
+    "queue.playNext": "Assistir a seguir",
+    "queue.title": "Fila",
+
     "role.admin":  "Administrador",
     "role.child":  "Criança",
     "role.member": "Membro",

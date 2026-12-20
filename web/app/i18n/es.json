@@ -261,6 +261,11 @@
     "preset.youtube": "Como YouTube",
     "preset.youtubeAbout": "Suscripciones, listas, vídeos relacionados, comentarios, Shorts, directos, nombres de canales, fechas y cifras. También sugerencias de búsqueda, para las que este servidor envía a Google lo que escribes.",
 
+    "queue.add": "Añadir a la cola",
+    "queue.added": "✓ Añadido a la cola",
+    "queue.playNext": "Reproducir a continuación",
+    "queue.title": "Cola",
+
     "role.admin":  "Administrador",
     "role.child":  "Infantil",
     "role.member": "Miembro",

@@ -117,6 +117,9 @@ const Icon = {
                 c.67-.99 3.09-1.72 4.97-1.72z`}
         />
     ),
+    // Lined up to play: straight after this one (an arrow), or at the end of the list (a plus).
+    playNext: <g {...STROKED}><path d="M4 6h16M4 12h8M4 18h8M15 11.5v7l5.5-3.5z" /></g>,
+    queue:    <g {...STROKED}><path d="M4 6h16M4 12h16M4 18h8M18 15v6m-3-3h6" /></g>,
     chevron:  <g {...STROKED}><path d="m6 9 6 6 6-6" /></g>,
     channels: <path d="M4 6h16v2H4zm0 5h16v2H4zm0 5h10v2H4z" />,
     more: (

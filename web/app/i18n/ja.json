@@ -261,6 +261,11 @@
     "preset.youtube": "YouTube 風",
     "preset.youtubeAbout": "登録チャンネル、再生リスト、関連動画、コメント、ショート、ライブ配信、チャンネル名、日付、各種の数。検索候補も表示され、そのために入力内容がこのサーバーから Google に送られます。",
 
+    "queue.add": "キューに追加",
+    "queue.added": "✓ キューに追加しました",
+    "queue.playNext": "次に再生",
+    "queue.title": "キュー",
+
     "role.admin":  "管理者",
     "role.child":  "子ども",
     "role.member": "メンバー",

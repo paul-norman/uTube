@@ -1,16 +1,17 @@
 // The three-dot menu on a video in any list: save it, mark it as watched, download it or copy its link
 // without opening it.
-import type { JSX }                 from 'preact';
-import type { PlaylistPlay }        from '../../src/history/history.ts';
-import { useRef, useState }         from 'preact/hooks';
-import { api, type VideoItem }      from './api.ts';
-import { t }                        from './i18n.ts';
-import { Svg }                      from './layout.tsx';
-import { DownloadMenu }             from './pages/download.tsx';
-import { aboutVideo, SaveMenu }     from './pages/library.tsx';
-import { isUser, setting }          from './state.ts';
-import { keepsWatched, usePopover } from './ui.tsx';
-import { copyText, shareLink }      from './util.ts';
+import type { JSX }                    from 'preact';
+import type { PlaylistPlay }           from '../../src/history/history.ts';
+import { useRef, useState }            from 'preact/hooks';
+import { api, type VideoItem }         from './api.ts';
+import { t }                           from './i18n.ts';
+import { Svg }                         from './layout.tsx';
+import { DownloadMenu }                from './pages/download.tsx';
+import { aboutVideo, SaveMenu }        from './pages/library.tsx';
+import { enqueue }                     from './queue.ts';
+import { isUser, playerOpen, setting } from './state.ts';
+import { keepsWatched, usePopover }    from './ui.tsx';
+import { copyText, shareLink }         from './util.ts';
 
 /** How long a finished action's tick shows before the menu closes (ms). */
 const DONE_SHOWN = 1200;
@@ -47,8 +48,8 @@ const markWatched = (video: VideoItem): Promise<unknown> =>
     });
 
 /**
- * A video's three-dot menu: Save to Watch later, Save to playlist, Mark as watched (or not), Save to device and Share,
- * each only when the viewer can use it.
+ * A video's three-dot menu: Play next and Add to queue (while a video is open), Save to Watch later, Save to playlist,
+ * Mark as watched (or not), Save to device and Share, each only when the viewer can use it.
  *
  * @param {CardMenuProps} props The video, and whether it counts as watched
  *
@@ -57,7 +58,7 @@ const markWatched = (video: VideoItem): Promise<unknown> =>
 export function CardMenu({ video, finished, onWatched }: CardMenuProps): JSX.Element {
     const { open, setOpen, ref: box } = usePopover();
     const [view, setView]             = useState<'actions' | 'playlists' | 'device'>('actions');
-    const [done, setDone]             = useState<'later' | 'share' | null>(null);
+    const [done, setDone]             = useState<'later' | 'share' | 'next' | 'last' | null>(null);
     const [error, setError]           = useState('');
     const closing                     = useRef<ReturnType<typeof setTimeout>>(undefined);
     const canSave                     = isUser.value && !!setting('show.library');
@@ -70,7 +71,11 @@ export function CardMenu({ video, finished, onWatched }: CardMenuProps): JSX.Ele
         setError('');
         setOpen(!open);
     };
-    const finish = (what: 'later' | 'share') => {
+    const line = (where: 'next' | 'last') => {
+        enqueue(video, where);
+        finish(where);
+    };
+    const finish = (what: 'later' | 'share' | 'next' | 'last') => {
         setDone(what);
         clearTimeout(closing.current);
         closing.current = setTimeout(() => setOpen(false), DONE_SHOWN);
@@ -117,6 +122,19 @@ export function CardMenu({ video, finished, onWatched }: CardMenuProps): JSX.Ele
             {open && view === 'device' && <DownloadMenu videoId={video.id} done={() => setOpen(false)} />}
             {open && view === 'actions' && (
                 <div class="save-menu" role="menu" aria-label={t('watch.moreActions')}>
+                    {/* Only with something on to play after. */}
+                    {playerOpen.value && !video.upcoming && (
+                        <>
+                            <button class="save-row" role="menuitem" onClick={() => line('next')}>
+                                <Svg d="playNext" />
+                                {t(done === 'next' ? 'queue.added' : 'queue.playNext')}
+                            </button>
+                            <button class="save-row" role="menuitem" onClick={() => line('last')}>
+                                <Svg d="queue" />
+                                {t(done === 'last' ? 'queue.added' : 'queue.add')}
+                            </button>
+                        </>
+                    )}
                     {canSave && setting('show.watchLater') !== false && (
                         <button class="save-row" role="menuitem" onClick={saveForLater}>
                             <Svg d="later" />
