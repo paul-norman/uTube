@@ -24,8 +24,8 @@ import { fmtDate, fmtNumber, hasMessage, t }            from '../i18n.ts';
 import { dequeue, Detour, queue }                       from '../queue.ts';
 import { isUser, playerOpen, rememberSetting, setting } from '../state.ts';
 
-import { KeepAlive, quietTone }  from '../keep-alive.ts';
-import { logPlay, watchPlayers } from '../play-log.ts';
+import { KeepAlive, quietTone }              from '../keep-alive.ts';
+import { logPlay, logRefused, watchPlayers } from '../play-log.ts';
 
 import { Avatar, Card, ErrorBox, RichText, SB_COLOURS, Spinner, usePopover, useWatched } from '../ui.tsx';
 
@@ -751,6 +751,12 @@ function usePlayer(
 
             const next = upcoming.current!();
 
+            if (document.hidden) {
+                const ready = pair.some((b) => b.isReady(next ?? ''));
+
+                logPlay(next ? `on to the next video, ${ready ? '' : 'not '}loaded ahead` : 'nothing follows');
+            }
+
             if (next) {
                 if (soundAlone(videoEl)) {
                     keeping.current?.hold();
@@ -1099,6 +1105,8 @@ function usePlayer(
                     return;
                 }
 
+                logPlay(`loading failed: ${e?.code ?? e?.name ?? '?'}`); // no more than that: it may name the video
+
                 if (bridging && soundAlone(videoEl)) {
                     return reload(); // left meanwhile: the bridge plays on
                 }
@@ -1229,7 +1237,7 @@ function usePlayer(
             cleanups.push(watchEnd(videoEl));
 
             if (autoStart || setting('playback.autoplay')) {
-                await videoEl.play().catch(() => {});
+                await videoEl.play().catch(logRefused('the video'));
             }
 
             if (bridging && !cancelled) {
@@ -1386,6 +1394,7 @@ function selfHeal(
             captions = shownCaptions(player);
         }
 
+        logPlay(`loading again at ${(videoEl.currentTime || lastAt).toFixed(1)}`);
         recent.push(now);
         healing = true;
         held    = false;
@@ -1419,7 +1428,7 @@ function selfHeal(
             showCaptionsLike(player, captions);
 
             if (again) {
-                await videoEl.play().catch(() => {});
+                await videoEl.play().catch(logRefused('the reloaded video'));
             }
         } catch (e: any) {
             if (!stopped) {
@@ -1450,7 +1459,10 @@ function selfHeal(
 
         clearTimeout(reconnectTimer);
         reconnectTimer = setTimeout(async () => {
-            const tries    = ++cutOff;
+            const tries = ++cutOff;
+
+            logPlay(`asking the server again, try ${tries}`);
+
             const given    = () => stopped || mine !== round;
             const arriving = () => loadedTo() > loadedBefore + 0.1;
 
@@ -1608,7 +1620,7 @@ function mediaSession(
     });
 
     const handlers: Array<[MediaSessionAction, MediaSessionActionHandler]> = [
-        ['play', () => void videoEl.play().catch(() => {})],
+        ['play', () => void videoEl.play().catch(logRefused('play from the controls'))],
         [
             'pause',
             () => {
@@ -1647,7 +1659,10 @@ function mediaSession(
 
     for (const [action, handler] of handlers) {
         try {
-            ms.setActionHandler(action, handler);
+            ms.setActionHandler(action, (d) => {
+                logPlay(`${action} from the notification, lock screen or headphones`);
+                handler(d);
+            });
         } catch {
             // Not supported by this browser.
         }
@@ -1692,8 +1707,13 @@ function useTrackButtons(nav: { next: () => void; prev: () => void }, hasNext: b
             }
         };
 
-        set('nexttrack', hasNext ? () => navRef.current.next() : null);
-        set('previoustrack', hasPrev ? () => navRef.current.prev() : null);
+        const pressed = (what: 'next' | 'prev') => () => {
+            logPlay(`${what} from the notification, lock screen or headphones`);
+            navRef.current[what]();
+        };
+
+        set('nexttrack', hasNext ? pressed('next') : null);
+        set('previoustrack', hasPrev ? pressed('prev') : null);
 
         return () => {
             set('nexttrack', null);
@@ -2476,6 +2496,12 @@ function Watch({ current: c, mini, onSwitch, onExpand, onShrink, onClose }: Watc
     // μTube's server couldn't be reached: as when a phone cuts a hidden app off just as it moves on to the next video.
     // Tried again as soon as the app is back on screen or the connection returns; until then, the page stays put.
     const unreachable = error instanceof ApiError && error.status === 0;
+
+    useEffect(() => {
+        if (error) {
+            logPlay(`the video's details didn't load: ${error instanceof ApiError ? error.status : error.name}`);
+        }
+    }, [error]);
 
     useEffect(() => {
         if (!mini && !/^[\w-]{11}$/.test(id)) {

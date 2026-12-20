@@ -15,9 +15,11 @@ export const me = signal<Me | null>(null);
 export const meError = signal<Error | null>(null);
 
 /** Whether first-run setup is needed and whether guests are allowed here; null until loaded. */
-export const instance = signal<{ setupRequired: boolean; guests: { enabled: boolean; allowedHere: boolean } } | null>(
-    null,
-);
+export const instance = signal<{
+    version:       string;
+    setupRequired: boolean;
+    guests:        { enabled: boolean; allowedHere: boolean };
+} | null>(null);
 
 /** Whether a video is open, on its page or in the small player: a language change then switches without a reload. */
 export const playerOpen = signal(false);

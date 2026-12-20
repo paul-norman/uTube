@@ -3,6 +3,14 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.11.1] - 2026-12-20
+
+### Changed
+
+- The "Background playback log" on phones and tablets says who paused a video: μTube and its controls, or the phone or
+  browser (for another app's sound, say). It also has the buttons pressed outside the app, sound devices coming and
+  going, what failed to load or start, the speed, the battery level and μTube's version. Still without titles or links.
+
 ## [1.11.0] - 2026-12-20
 
 ### Added

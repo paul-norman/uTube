@@ -1,14 +1,16 @@
-// What the players did while the app was in the background on a phone, where there's no other way to see why playback
-// stopped. It's kept on the phone only (in the browser's storage), without titles or video IDs, and is shown to
-// nobody unless it's copied from Settings.
-import { MOBILE } from './util.ts';
+// What the players did on a phone, above all while the app was in the background: there's no other way to see why
+// playback stopped. It's kept on the phone only (in the browser's storage), without titles or video IDs, and is shown
+// to nobody unless it's copied from Settings.
+import { instance } from './state.ts';
+import { MOBILE }   from './util.ts';
 
 /** Where it's kept, and how many lines. */
 const KEY   = 'utube-play-log';
 const LINES = 400;
 
-/** The media events worth a line. */
+/** The media events worth a line, and those that are even with the app on screen (they show what led up to a stop). */
 const EVENTS = ['play', 'playing', 'pause', 'ended', 'waiting', 'emptied', 'error'];
+const ALWAYS = ['play', 'pause', 'ended', 'error'];
 
 /** How often to check that the page still runs (ms), and how late that may be. */
 const PULSE      = 5000;
@@ -79,8 +81,55 @@ export async function playLogText(): Promise<string> {
     return [navigator.userAgent, details ? JSON.stringify(details) : '', app, '', ...playLog()].join('\n');
 }
 
+/** Whether this page has written its first line: another one in the log means the app was started again. */
+let begun = false;
+
 /**
- * Notes what the players do while the app is hidden.
+ * Tells who paused a media element: μTube itself (a tap, a key, the controls outside the app, a change of video) always
+ * does it through the element's pause(), the browser and the phone never do.
+ *
+ * @param {Pick<HTMLMediaElement, 'ended' | 'pause' | 'paused'>} el The element, whose pause() this watches
+ *
+ * @return {{ who: () => string; stop: () => void }} Who it was, to ask at each pause event; and an end to it
+ */
+export function watchPauses(
+    el: Pick<HTMLMediaElement, 'ended' | 'pause' | 'paused'>,
+): { who: () => string; stop: () => void } {
+    const pause = el.pause;
+    let asked   = false;
+
+    el.pause = () => {
+        asked ||= !el.paused;
+        pause.call(el);
+    };
+
+    return {
+        who: () => {
+            const ours = asked;
+
+            asked = false;
+
+            return el.ended ? 'at its end' : ours ? 'by μTube or its controls' : 'BY THE PHONE OR BROWSER';
+        },
+        stop: () => {
+            el.pause = pause;
+        },
+    };
+}
+
+/**
+ * Notes why play() failed.
+ *
+ * @param {string} what What was to play
+ *
+ * @return {(e: unknown) => void} For the promise's catch()
+ */
+export function logRefused(what: string): (e: unknown) => void {
+    return (e) => logPlay(`${what} didn't start: ${(e as Error | undefined)?.name ?? e}`);
+}
+
+/**
+ * Notes what the players do: everything while the app is hidden, and only starts and stops while it's on screen.
  *
  * @param {Record<string, HTMLMediaElement>} players The elements, by the name they get in the log
  *
@@ -91,22 +140,45 @@ export function watchPlayers(players: Record<string, HTMLMediaElement>): () => v
         return () => {};
     }
 
-    const stop = new AbortController();
-    const on   = { signal: stop.signal };
-    const all  = Object.entries(players);
-    const how  = ([name, el]: [string, HTMLMediaElement]) =>
+    const stop  = new AbortController();
+    const on    = { signal: stop.signal };
+    const all   = Object.entries(players);
+    let battery = '';
+    const how = ([name, el]: [string, HTMLMediaElement]) =>
         `${name} ${el.paused ? 'paused' : 'playing'} at ${el.currentTime.toFixed(1)}/${(el.duration || 0).toFixed(1)}` +
-        ` ready ${el.readyState}${el.muted ? ' muted' : ''}`;
+        ` ready ${el.readyState}${el.muted ? ' muted' : ''}${el.playbackRate === 1 ? '' : ` speed ${el.playbackRate}`}`;
     const state = () => all.filter(([, el]) => el.readyState || !el.paused).map(how).join('; ') || 'nothing loaded';
 
+    if (!begun) {
+        begun = true;
+        logPlay(`μTube ${instance.value?.version ?? '?'} started`);
+    }
+
+    // Phones rest apps sooner with little power left. Only Chrome and its relatives tell.
+    type Battery = { level: number; charging: boolean };
+
+    const readBattery = () =>
+        void (navigator as { getBattery?: () => Promise<Battery> }).getBattery?.().then(
+            (b) => (battery = `; battery ${Math.round(b.level * 100)} %${b.charging ? ' charging' : ''}`),
+            () => {},
+        );
+
+    readBattery();
+
     for (const entry of all) {
+        const pauses = watchPauses(entry[1]);
+
+        stop.signal.addEventListener('abort', pauses.stop);
+
         for (const type of EVENTS) {
             entry[1].addEventListener(
                 type,
                 () => {
+                    const who = type === 'pause' ? ` ${pauses.who()}` : '';
+
                     // A repeating sound "waits" and "plays" at each turn.
-                    if (document.hidden && !(entry[1].loop && /ing$/.test(type))) {
-                        logPlay(`${type}: ${how(entry)}${entry[1].error ? ` (${entry[1].error.message})` : ''}`);
+                    if ((document.hidden || ALWAYS.includes(type)) && !(entry[1].loop && /ing$/.test(type))) {
+                        logPlay(`${type}${who}: ${how(entry)}${entry[1].error ? ` (${entry[1].error.message})` : ''}`);
                     }
                 },
                 on,
@@ -114,7 +186,16 @@ export function watchPlayers(players: Record<string, HTMLMediaElement>): () => v
         }
     }
 
-    document.addEventListener('visibilitychange', () => logPlay(`app ${document.visibilityState}: ${state()}`), on);
+    document.addEventListener(
+        'visibilitychange',
+        () => {
+            logPlay(`app ${document.visibilityState}: ${state()}${battery}`);
+            readBattery();
+        },
+        on,
+    );
+    // Headphones plugged in or out, or a Bluetooth speaker gone.
+    navigator.mediaDevices?.addEventListener('devicechange', () => logPlay('a sound device came or went'), on);
     document.addEventListener('freeze', () => logPlay(`page frozen: ${state()}`), on);
     document.addEventListener('resume', () => logPlay('page unfrozen'), on);
     window.addEventListener('offline', () => document.hidden && logPlay('connection lost'), on);
