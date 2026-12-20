@@ -17,7 +17,8 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
   What to show, off at first; on with "Like YouTube"). It needs "Remember where I stopped watching".
 - Videos you've watched to the end can be left out of your subscriptions: "Hide watched" on the Subscriptions page, or
   Settings → What to show (with the History or resuming on).
-- Theatre mode: a button below the video, or `t`, stretches the player across the window, with everything else below it.
+- Theatre mode: a button below the video, or `t`, makes the player fill the window, with the title and everything else
+  below it. The header is out of sight too: move the pointer to the window's top edge, press `/` or scroll down for it.
   It's remembered, and is a setting too. Not on narrow screens, where the player has the whole width anyway.
 - A channel's videos can be searched, with the box at the end of its tabs (not with the YouTube Kids filter, which can't).
 - A queue: while a video is open, the three-dot menu on any other has "Play next" and "Add to queue". Queued videos show

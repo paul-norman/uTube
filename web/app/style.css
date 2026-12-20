@@ -2230,19 +2230,19 @@ h1,
     margin-bottom: 40px;
 }
 
-/* Theatre mode: the player right across the page, as high as still leaves room for the title; the rest in its usual
-   columns below. The column's parts are laid out beside the player, so that it needn't move in the page (which would
+/* Theatre mode: the player fills the window (or is as high as its picture needs), and the rest is in its usual columns
+   below. The column's parts are laid out beside the player, so that it needn't move in the page (which would
    stop it). The last row takes up the height of the side column where that's longer. */
 @media (min-width: 1001px) {
     .watch.theatre {
         display:               grid;
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1328px) 402px minmax(0, 1fr);
+        grid-template-columns: minmax(24px, 1fr) minmax(0, 1328px) 402px minmax(24px, 1fr);
         grid-template-rows:    repeat(20, auto) 1fr;
         gap:                   0;
         max-width:             none;
     }
     .watch.theatre.solo {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 1280px) minmax(0, 1fr);
+        grid-template-columns: minmax(24px, 1fr) minmax(0, 1280px) minmax(24px, 1fr);
     }
     .watch.theatre > .primary {
         display: contents;
@@ -2252,18 +2252,43 @@ h1,
         min-width:   0;
     }
     .watch.theatre > .primary > .player {
-        grid-column:  1 / -1;
-        aspect-ratio: auto;
-        width:        100%;
-        height:       min(100vw / var(--video-aspect, 1.7778), 100dvh - var(--head) - 112px);
-        max-height:   none;
-        margin:       0;
+        grid-column:   1 / -1;
+        aspect-ratio:  auto;
+        width:         100%;
+        height:        min(100vw / var(--video-aspect, 1.7778), 100dvh);
+        max-height:    none;
+        margin:        0;
+        border-radius: 0;
     }
     .watch.theatre > .secondary {
         grid-column:         3;
         grid-row:            2 / -1;
         margin-block-start:  16px;
         margin-inline-start: 24px;
+    }
+    .theatre-on main {
+        padding: 0 0 48px;
+    }
+    /* The header waits above the window. It slides in over the video when the pointer reaches the window's top edge (the
+       strip below it), when something in it is open or has the keyboard, and once the player is scrolled away. */
+    .theatre-on .masthead {
+        position:     fixed;
+        inset-inline: 0;
+        transform:    translateY(-100%);
+        transition:   transform 0.2s;
+    }
+    .theatre-on .masthead::after {
+        content:      '';
+        position:     absolute;
+        inset-inline: 0;
+        top:          100%;
+        height:       10px;
+    }
+    .theatre-scrolled .masthead,
+    .theatre-on .masthead:hover,
+    .theatre-on .masthead:has(:focus-visible),
+    .theatre-on .masthead:has([aria-expanded='true']) {
+        transform: none;
     }
 }
 @media (max-width: 1000px) {

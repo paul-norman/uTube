@@ -2524,6 +2524,34 @@ function Watch({ current: c, mini, onSwitch, onExpand, onShrink, onClose }: Watc
     );
 }
 
+/**
+ * Theatre mode has the header out of sight above the page (see the styles, which also bring it back when it's pointed
+ * at or used). It returns too once the player is mostly scrolled away.
+ *
+ * @param {boolean} on Whether the page is in theatre mode
+ *
+ * @return {void}
+ */
+function useTheatreHeader(on: boolean): void {
+    useEffect(() => {
+        if (!on) {
+            return;
+        }
+
+        const page     = document.documentElement.classList;
+        const onScroll = () => page.toggle('theatre-scrolled', window.scrollY > window.innerHeight / 2);
+
+        page.add('theatre-on');
+        onScroll();
+        window.addEventListener('scroll', onScroll, { passive: true });
+
+        return () => {
+            window.removeEventListener('scroll', onScroll);
+            page.remove('theatre-on', 'theatre-scrolled');
+        };
+    }, [on]);
+}
+
 /** What plays after this video: the next in the playlist or the first related video. */
 interface UpNext {
     id:         string;
@@ -2769,9 +2797,14 @@ function WatchView(props: WatchViewProps): JSX.Element {
     const [theatre, setTheatre] = useState(() => !!setting('playback.theatre'));
     const toggleTheatre = () => {
         setTheatre(!theatre);
+        window.scrollTo(0, 0);
         void rememberSetting('playback.theatre', !theatre).catch(() => {});
     };
-    const flash = useShortcuts(el, box, { ...nav, theatre: toggleTheatre }, !mini);
+    const flash     = useShortcuts(el, box, { ...nav, theatre: toggleTheatre }, !mini);
+    // Only with something to see, and not in the small player, which leaves the other pages as they are.
+    const inTheatre = theatre && !mini && video.playable;
+
+    useTheatreHeader(inTheatre);
 
     useTrackButtons(nav, !!(next || relatedNext), !!(list && playlist.prev));
 
@@ -2857,7 +2890,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
     const reason =
         video.reasonCode && hasMessage(reasonKey) ? t(reasonKey) : (video.reason ?? t('watch.cannotPlay'));
 
-    const layout = mini ? 'mini' : theatre ? 'theatre' : '';
+    const layout = mini ? 'mini' : inTheatre ? 'theatre' : '';
     const classes =
         `watch ${sideBar ? 'with-side' : 'solo'} ${loadingNext ? 'loading-next' : ''} ${layout}`;
     // The player takes the picture's shape (not with sound only: its thumbnail is always 16:9). "tall" is anything
