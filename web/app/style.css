@@ -2269,22 +2269,16 @@ h1,
     .theatre-on main {
         padding: 0 0 48px;
     }
-    /* The header waits above the window. It slides in over the video when the pointer reaches the window's top edge (the
-       strip below it), when something in it is open or has the keyboard, and once the player is scrolled away. */
+    /* The header waits above the window. It slides in over the video when the mouse comes near the window's top edge,
+       when something in it is open or has the keyboard, and once the player is scrolled away. */
     .theatre-on .masthead {
         position:     fixed;
         inset-inline: 0;
         transform:    translateY(-100%);
         transition:   transform 0.2s;
     }
-    .theatre-on .masthead::after {
-        content:      '';
-        position:     absolute;
-        inset-inline: 0;
-        top:          100%;
-        height:       10px;
-    }
     .theatre-scrolled .masthead,
+    .theatre-near .masthead,
     .theatre-on .masthead:hover,
     .theatre-on .masthead:has(:focus-visible),
     .theatre-on .masthead:has([aria-expanded='true']) {

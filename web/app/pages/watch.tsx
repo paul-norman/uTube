@@ -2524,9 +2524,12 @@ function Watch({ current: c, mini, onSwitch, onExpand, onShrink, onClose }: Watc
     );
 }
 
+/** How near the window's top edge the mouse brings the header back in theatre mode (pixels; the header has 56). */
+const HEADER_REACH = 100;
+
 /**
- * Theatre mode has the header out of sight above the page (see the styles, which also bring it back when it's pointed
- * at or used). It returns too once the player is mostly scrolled away.
+ * Theatre mode has the header out of sight above the page (see the styles, which also keep it while it's in use). It
+ * returns when the mouse comes near the window's top edge, and once the player is mostly scrolled away.
  *
  * @param {boolean} on Whether the page is in theatre mode
  *
@@ -2541,13 +2544,21 @@ function useTheatreHeader(on: boolean): void {
         const page     = document.documentElement.classList;
         const onScroll = () => page.toggle('theatre-scrolled', window.scrollY > window.innerHeight / 2);
 
+        const onMove = (e: PointerEvent) =>
+            page.toggle('theatre-near', e.pointerType === 'mouse' && e.clientY < HEADER_REACH);
+        const onLeave = () => page.remove('theatre-near');
+
         page.add('theatre-on');
         onScroll();
         window.addEventListener('scroll', onScroll, { passive: true });
+        window.addEventListener('pointermove', onMove, { passive: true, capture: true });
+        document.documentElement.addEventListener('pointerleave', onLeave);
 
         return () => {
             window.removeEventListener('scroll', onScroll);
-            page.remove('theatre-on', 'theatre-scrolled');
+            window.removeEventListener('pointermove', onMove, { capture: true });
+            document.documentElement.removeEventListener('pointerleave', onLeave);
+            page.remove('theatre-on', 'theatre-scrolled', 'theatre-near');
         };
     }, [on]);
 }
