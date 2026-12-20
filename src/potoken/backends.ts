@@ -33,6 +33,12 @@ export interface MinterBackend {
 /** The minter is gone (closed or expired at the service, or its browser restarted): replace it. */
 export class MinterGoneError extends Error {}
 
+/**
+ * Nothing answered at the browser service's address, or the address doesn't resolve: no minter was opened, and nothing
+ * reached YouTube, so it isn't one of the minters the rate limit counts.
+ */
+export class ServiceUnreachableError extends Error {}
+
 // ---------------------------------------------------------------------------------------------
 
 /**
@@ -128,6 +134,9 @@ export class WorkerBackend implements MinterBackend {
 }
 
 // ---------------------------------------------------------------------------------------------
+
+/** The fetch error codes for a service that isn't there: refused, or a name that doesn't resolve. */
+const UNREACHABLE_CODES = new Set<unknown>(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN']);
 
 const SERVICE_OPEN_TIMEOUT_MS = 120_000; // first use launches Chrome, then loads youtube.com
 const SERVICE_CALL_TIMEOUT_MS = 15_000;
@@ -260,7 +269,10 @@ export class ServiceBackend implements MinterBackend {
                 signal: AbortSignal.timeout(timeoutMs),
             });
         } catch (err) {
-            throw new Error(`the browser service at ${this.base} did not answer: ${(err as Error).message}`);
+            const e    = err as Error & { code?: unknown };
+            const Kind = UNREACHABLE_CODES.has(e.code) ? ServiceUnreachableError : Error;
+
+            throw new Kind(unreachable(this.base, e));
         }
 
         if (res.status === 404 && path !== '/youtube/minters') {
@@ -279,6 +291,37 @@ export class ServiceBackend implements MinterBackend {
 
         return text ? JSON.parse(text) : {};
     }
+}
+
+/**
+ * Why the browser service couldn't be reached, worded so the address can be checked. Compose's own address (the host
+ * `browser`) also gets how μTube's compose file starts it, as that's the usual reason it isn't there.
+ *
+ * @param {string}                     base The service's address
+ * @param {Error & { code?: unknown }} err  What fetch threw
+ *
+ * @return {string}
+ */
+export function unreachable(base: string, err: Error & { code?: unknown }): string {
+    let why: string;
+
+    if (err.code === 'ECONNREFUSED') {
+        why = `nothing answered at ${base} (connection refused)`;
+    } else if (UNREACHABLE_CODES.has(err.code)) {
+        why = `the browser service's address ${base} doesn't resolve (no such host)`;
+    } else {
+        return `the browser service at ${base} did not answer: ${err.message}`;
+    }
+
+    why += ': is the browser service running, and is this its address?';
+
+    if (URL.parse(base)?.hostname === 'browser') {
+        why +=
+            " With μTube's compose file, the browser container only starts when .env has" +
+            ' COMPOSE_PROFILES=browser, and its address is http://browser:3000.';
+    }
+
+    return why;
 }
 
 /**

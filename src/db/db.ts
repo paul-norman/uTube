@@ -205,6 +205,14 @@ const MIGRATIONS: string[] = [
     `
   ALTER TABLE users ADD COLUMN welcome INTEGER NOT NULL DEFAULT 0;
   `,
+
+    // 14: the lengths of the subscription feed's videos (seconds), which channel RSS feeds don't give: from the
+    // channel's Videos tab, read when a new video turns up (lengths_at: when it was last read; NULL: never; 0: the
+    // last read failed).
+    `
+  ALTER TABLE feed_videos ADD COLUMN duration INTEGER;
+  ALTER TABLE channels ADD COLUMN lengths_at INTEGER;
+  `,
 ];
 
 /**

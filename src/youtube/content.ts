@@ -825,6 +825,28 @@ export class ContentService {
     }
 
     /**
+     * The lengths of a channel's latest videos (about 30), from its Videos tab, for the subscriptions feed (whose RSS
+     * feeds don't have them). Not cached: it's asked when a new video has appeared, which a cached page could miss.
+     *
+     * @param {string} id The channel's ID
+     *
+     * @return {Promise<Map<string, number>>} Seconds, by video ID
+     */
+    async channelLengths(id: string): Promise<Map<string, number>> {
+        const ch: Any = await this.channelObject(id, { filter: 'off', locale: { hl: 'en', gl: 'US' } });
+        const r: Any  = await this.yt(() => ch.getVideos());
+        const lengths = new Map<string, number>();
+
+        for (const it of collectItems(r.current_tab?.content ?? r.contents ?? r.videos)) {
+            if (it.type === 'video' && it.duration) {
+                lengths.set(it.id, it.duration);
+            }
+        }
+
+        return lengths;
+    }
+
+    /**
      * Searches a channel's videos (and playlists), as the magnifying glass on its page does on YouTube.
      *
      * @param {string}   idOrHandle The channel's ID (UC…) or handle (@…)

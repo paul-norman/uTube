@@ -11,6 +11,7 @@ import { useLocation } from 'preact-iso';
 import {
     api,
     ApiError,
+    errorMessage,
     q,
     type Comment,
     type Item,
@@ -457,6 +458,30 @@ let ahead: Ahead | null = null;
  */
 function secondsLeft(el: HTMLMediaElement): number {
     return ((el.duration || Infinity) - el.currentTime) / (el.playbackRate || 1);
+}
+
+/**
+ * Why a video couldn't be loaded, for the viewer: μTube's own message when the manifest request failed (shaka gives the
+ * response's text with its status), otherwise what shaka says.
+ *
+ * @param {any} e What player.load threw
+ *
+ * @return {string}
+ */
+function loadError(e: any): string {
+    if (e?.code === shaka.util.Error.Code.BAD_HTTP_STATUS && typeof e.data?.[2] === 'string') {
+        try {
+            const body = JSON.parse(e.data[2]);
+
+            if (typeof body?.error === 'string') {
+                return errorMessage(body, Number(e.data[1]));
+            }
+        } catch {
+            // Not μTube's JSON: the status will do.
+        }
+    }
+
+    return String(e?.data?.[1] ?? e?.message ?? e?.code ?? e);
 }
 
 /**
@@ -1118,7 +1143,7 @@ function usePlayer(
                 // Out of sight there's no one to tell, and the phone may have cut the app off: it's tried again when
                 // the app is back on screen or the connection returns.
                 if (!document.hidden) {
-                    fail(String(e?.data?.[1] ?? e?.message ?? e?.code ?? e));
+                    fail(loadError(e));
                 }
 
                 const again = () => {
@@ -1435,7 +1460,7 @@ function selfHeal(
         } catch (e: any) {
             if (!stopped) {
                 wanted = again;
-                giveUp(String(e?.data?.[1] ?? e?.message ?? e?.code ?? e));
+                giveUp(loadError(e));
             }
         } finally {
             healing = false;

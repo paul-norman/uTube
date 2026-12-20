@@ -182,6 +182,83 @@ describe('subscription service', () => {
         await expect(subs.subscribe(u1.id, 'UC0000000000000000000000')).rejects.toThrow('no such channel');
     });
 
+    test("lengths come from the channel's Videos tab, read only when a new video (not a Short) turns up", async () => {
+        const db              = openDatabase(':memory:');
+        const accounts        = new AccountStore(db);
+        const user            = await accounts.createUser({ username: 'one', password: 'password1', role: 'member' });
+        const feed            = parseFeed(FEED_XML);
+        const asked: string[] = [];
+        let fail              = false;
+        const subs  = new SubscriptionService(
+            db,
+            async () => feed,
+            async (id) => {
+                asked.push(id);
+
+                if (fail) {
+                    throw new Error('YouTube said no');
+                }
+
+                return new Map([
+                    ['GQu6jygFjB8', 754],
+                    ['newVideo123', 61],
+                    ['notInFeed00', 30],
+                ]);
+            },
+        );
+        const lengths = () =>
+            Object.fromEntries(subs.feed(user.id, { shorts: true }).items.map((i) => [i.id, (i as any).duration]));
+        const refresh = async () => {
+            db.run('UPDATE channels SET next_fetch_at = 0');
+            await subs.tick();
+        };
+        const add = (id: string, short: boolean) =>
+            feed.videos.unshift({ id, title: id, publishedAt: Date.now(), views: undefined, short });
+
+        // A new channel: never read, so read now.
+        await subs.subscribe(user.id, A);
+        expect(asked).toEqual([A]);
+        expect(lengths()).toEqual({ GQu6jygFjB8: 754, vrjulDWaIS8: undefined });
+
+        // Nothing new, or only a Short: not read again.
+        await refresh();
+        add('newShort123', true);
+        await refresh();
+        expect(asked).toHaveLength(1);
+
+        // A failed read leaves the feed up to date, without the new video's length.
+        fail = true;
+        add('newVideo123', false);
+        await refresh();
+        expect(asked).toHaveLength(2);
+        expect(lengths()).toMatchObject({ newVideo123: undefined, newShort123: undefined, GQu6jygFjB8: 754 });
+
+        // The next feed check reads them again, the new video's included.
+        fail = false;
+        await refresh();
+        expect(asked).toHaveLength(3);
+        expect(lengths()).toMatchObject({ newVideo123: 61 });
+
+        // Never read (as after the upgrade): read by the next tick, without waiting for the channel's feed check.
+        db.run('UPDATE channels SET lengths_at = NULL, next_fetch_at = ?', [Date.now() + 3600_000]);
+        db.run('UPDATE feed_videos SET duration = NULL');
+        await subs.tick();
+        expect(asked).toHaveLength(4);
+        expect(lengths()).toMatchObject({ GQu6jygFjB8: 754 });
+        await subs.tick();
+        expect(asked).toHaveLength(4);
+
+        // A backfill that fails isn't tried every tick: the feed check tries again.
+        db.run('UPDATE channels SET lengths_at = NULL');
+        fail = true;
+        await subs.tick();
+        await subs.tick();
+        expect(asked).toHaveLength(5);
+        fail = false;
+        await refresh();
+        expect(asked).toHaveLength(6);
+    });
+
     test('the feed can leave out what was watched to the end, for that account only', async () => {
         const { db, subs, u1, u2 } = await setup();
         const history              = new HistoryStore(db);

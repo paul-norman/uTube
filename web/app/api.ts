@@ -122,7 +122,7 @@ export class ApiError extends Error {
  *
  * @return {string}
  */
-function errorMessage(data: any, status: number): string {
+export function errorMessage(data: any, status: number): string {
     const key = `error.${data?.code}`;
 
     if (data?.code && hasMessage(key)) {

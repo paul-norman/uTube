@@ -55,6 +55,9 @@ import {
 
 const log = logger('main');
 
+/** How long after starting the browser service (if any) is checked: long enough for Compose to have started it too. */
+const BROWSER_CHECK_DELAY_MS = 10_000;
+
 /** Windows desktop mode (μTube.exe double-clicked): a tray icon and no console. See desktop/desktop.ts. */
 const DESKTOP = isDesktopLaunch(process.argv.slice(2), process.env, process.platform, process.execPath);
 
@@ -159,9 +162,10 @@ fs.mkdirSync(cacheDir, { recursive: true });
 installEvaluator();
 
 const sessions = new YouTubeSessions(config.dataDir);
-const minters = new MinterManager(
-    config.potokenService ? new ServiceBackend(config.potokenService, config.potokenServiceToken) : new WorkerBackend(),
-);
+const browser  = config.potokenService
+    ? new ServiceBackend(config.potokenService, config.potokenServiceToken)
+    : undefined;
+const minters = new MinterManager(browser ?? new WorkerBackend());
 const service = new StreamService({ sessions, minters, cacheDir, sourceOrder: config.sourceOrder });
 let db: ReturnType<typeof openDatabase>;
 
@@ -200,7 +204,7 @@ const imagePruneTimer = setInterval(() => images.prune(), 3600_000);
 imagePruneTimer.unref();
 
 const community = new CommunityService();
-const subs      = new SubscriptionService(db);
+const subs      = new SubscriptionService(db, undefined, (id) => content.channelLengths(id));
 
 subs.dropOrphans();
 subs.start();
@@ -378,6 +382,14 @@ log.info(`${APP_NAME} ${VERSION} listening`, {
 
 if (setup.code) {
     log.info(`no accounts yet: create the first admin with setup code ${setup.code}`);
+}
+
+// A browser service that can't be reached shows up now, not when a video first needs SABR. Once, a little later, as
+// Docker Compose starts it alongside μTube; if it comes up after that, nothing is lost: it's asked again when needed.
+if (browser) {
+    setTimeout(() => {
+        browser.list().catch((error) => log.warn('the PO token browser service is not answering', { error }));
+    }, BROWSER_CHECK_DELAY_MS).unref();
 }
 
 /**

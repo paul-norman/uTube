@@ -57,7 +57,8 @@ export class StreamService {
     private readonly plain: PlainSource;
     private readonly plainSets = new Map<string, PlainSet>();
     private readonly sabrVideos = new Map<string, SabrVideo>();
-    private readonly plainBroken = new Map<string, number>();
+    /** Videos whose direct links failed: until when SABR is used for them, and what failed. */
+    private readonly plainBroken = new Map<string, { until: number; why: string }>();
     private readonly plainFlight = new SingleFlight<string, PlainSet>();
     private readonly sabrFlight = new SingleFlight<string, SabrVideo>();
     /** While YouTube walls SABR's player requests too. */
@@ -135,8 +136,11 @@ export class StreamService {
         }
 
         let blocked: BlockedError | undefined;
+        let plainWhy = this.isPlainBroken(videoId)
+            ? `they failed for this video in the last few minutes: ${this.plainBroken.get(videoId)!.why}`
+            : '';
 
-        if (!this.isPlainBroken(videoId)) {
+        if (!plainWhy) {
             try {
                 return await this.getPlain(videoId);
             } catch (err) {
@@ -146,15 +150,31 @@ export class StreamService {
 
                 log.info('plain clients failed; falling back to SABR', { videoId, error: err });
                 stats.manifests.fallbacks++;
-                blocked = err instanceof BlockedError ? err : undefined;
+                blocked  = err instanceof BlockedError ? err : undefined;
+                plainWhy = (err as Error).message;
             }
         }
 
         try {
             return (await this.renewedSabr(videoId)).set;
         } catch (err) {
+            if (err instanceof StreamError && err.fatal) {
+                throw err;
+            }
+
             // That YouTube is blocking the address says more than why SABR couldn't help.
-            throw blocked && !(err instanceof StreamError && err.fatal) ? blocked : err;
+            if (blocked) {
+                throw blocked;
+            }
+
+            // Both reasons: SABR is only the fallback, so its failure alone hides what went wrong first.
+            const sabrWhy = (err as Error).message;
+            const status  = err instanceof StreamError ? err.status : 502;
+
+            throw new StreamError(
+                `Direct links failed (${plainWhy}), and SABR couldn't help either: ${sabrWhy}`,
+                status,
+            );
         }
     }
 
@@ -232,7 +252,7 @@ export class StreamService {
                 formats:      s.formats.length,
                 expiresInMin: Math.round((s.expiresAt - Date.now()) / 60_000),
             })),
-            plainBroken: [...this.plainBroken.entries()].map(([videoId, until]) => ({
+            plainBroken: [...this.plainBroken.entries()].map(([videoId, { until }]) => ({
                 videoId,
                 forMin: Math.round((until - Date.now()) / 60_000),
             })),
@@ -265,7 +285,7 @@ export class StreamService {
      * @return {boolean}
      */
     private isPlainBroken(videoId: string): boolean {
-        const until = this.plainBroken.get(videoId);
+        const until = this.plainBroken.get(videoId)?.until;
 
         return until !== undefined && until > Date.now();
     }
@@ -539,7 +559,7 @@ export class StreamService {
             const current = set.formats.find((f) => f.key === fmt.key);
 
             if (!url || !current || current.lmt !== fmt.lmt) {
-                this.markPlainBroken(videoId, 'format changed upstream');
+                this.markPlainBroken(videoId, 'the video changed on YouTube while playing');
 
                 throw new StreamError('the format changed upstream; reload the manifest', 409);
             }
@@ -565,7 +585,7 @@ export class StreamService {
                 continue;
             }
 
-            this.markPlainBroken(videoId, `googlevideo HTTP ${res.status}`);
+            this.markPlainBroken(videoId, `YouTube's video server answered HTTP ${res.status}`);
 
             throw new StreamError(`googlevideo answered HTTP ${res.status}; reload to switch to SABR`, 502);
         }
@@ -627,7 +647,7 @@ export class StreamService {
      */
     private markPlainBroken(videoId: string, why: string): void {
         log.warn('plain source marked broken for this video', { videoId, why, minutes: PLAIN_BROKEN_MS / 60_000 });
-        this.plainBroken.set(videoId, Date.now() + PLAIN_BROKEN_MS);
+        this.plainBroken.set(videoId, { until: Date.now() + PLAIN_BROKEN_MS, why });
         this.plainSets.delete(videoId);
     }
 
@@ -653,7 +673,7 @@ export class StreamService {
             }
         }
 
-        for (const [id, until] of this.plainBroken) {
+        for (const [id, { until }] of this.plainBroken) {
             if (until < now) {
                 this.plainBroken.delete(id);
             }

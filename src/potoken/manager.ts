@@ -11,7 +11,13 @@ import { logger }        from '../log.ts';
 import { stats }         from '../stats.ts';
 import { StreamError }   from '../streams/types.ts';
 
-import { MinterGoneError, WorkerBackend, type MinterBackend, type OpenedMinter } from './backends.ts';
+import {
+    MinterGoneError,
+    ServiceUnreachableError,
+    WorkerBackend,
+    type MinterBackend,
+    type OpenedMinter,
+} from './backends.ts';
 
 import type { WorkerRequest, WorkerResponse } from './worker.ts';
 
@@ -22,6 +28,8 @@ const RENEW_BEFORE_EXPIRY_MS   = 15 * 60_000;
 const MAX_CREATIONS_PER_WINDOW = 6; // hard ceiling, whatever the verdicts
 const CREATION_WINDOW_MS       = 10 * 60_000;
 const BAD_STREAK_LIMIT         = 3;
+/** How long a browser service that wasn't there isn't asked again: requests meanwhile get its error at once. */
+const UNREACHABLE_PAUSE_MS     = 30_000;
 // After consecutive rejections: one immediate retry, then pause SABR for longer and longer.
 // Many rejections in a row usually mean YouTube distrusts attestations from this address for
 // a while, and more attempts only make that worse.
@@ -115,6 +123,9 @@ export class MinterManager {
     private creations: number[] = [];
     private consecutiveRejections = 0;
     private cooldownUntil = 0;
+    /** While the browser service isn't asked again after it couldn't be reached, and why it couldn't. */
+    private unreachableUntil = 0;
+    private unreachableWhy = '';
     private stopped = false;
 
     /**
@@ -367,6 +378,10 @@ export class MinterManager {
             return old.ready;
         }
 
+        if (Date.now() < this.unreachableUntil) {
+            return Promise.reject(new StreamError(`could not create a PO token minter: ${this.unreachableWhy}`, 503));
+        }
+
         if (Date.now() < this.cooldownUntil) {
             const minutes = Math.ceil((this.cooldownUntil - Date.now()) / 60_000);
 
@@ -382,13 +397,15 @@ export class MinterManager {
         if (this.recentCreations() >= MAX_CREATIONS_PER_WINDOW) {
             return Promise.reject(
                 new StreamError(
-                    'PO token generation is rate-limited after repeated rejections; try again in a few minutes',
+                    'too many PO token minters were started in the last few minutes; try again in a few minutes',
                     503,
                 ),
             );
         }
 
-        this.creations.push(Date.now());
+        const startedAt = Date.now();
+
+        this.creations.push(startedAt);
 
         const generation = ++this.generation;
         const fresh      = old?.state === 'bad'; // rejected: a new visitor identity, if the backend can
@@ -454,6 +471,14 @@ export class MinterManager {
                     (opened) => opened.close(),
                     () => {},
                 );
+
+                // Not there at all: nothing reached YouTube, so it doesn't count towards the limit, but it isn't asked
+                // again for a while, or a burst of requests would each try it.
+                if (err instanceof ServiceUnreachableError) {
+                    this.creations = this.creations.filter((t) => t !== startedAt);
+                    this.unreachableUntil = Date.now() + UNREACHABLE_PAUSE_MS;
+                    this.unreachableWhy   = err.message;
+                }
 
                 if (m.state === 'starting') {
                     m.state = 'failed';

@@ -1,9 +1,16 @@
-import { afterAll, describe, expect, test } from 'bun:test';
+import { afterAll, describe, expect, setSystemTime, test } from 'bun:test';
 
 import os             from 'node:os';
 import { loadConfig } from '../src/config.ts';
 
-import { MinterGoneError, ServiceBackend, type MinterBackend, type OpenedMinter } from '../src/potoken/backends.ts';
+import {
+    MinterGoneError,
+    ServiceBackend,
+    ServiceUnreachableError,
+    unreachable,
+    type MinterBackend,
+    type OpenedMinter,
+} from '../src/potoken/backends.ts';
 
 import { MinterManager }               from '../src/potoken/manager.ts';
 import { StreamService }               from '../src/streams/service.ts';
@@ -59,6 +66,47 @@ function fakeBackend(itLengths: number[] = []): { backend: MinterBackend; opened
 }
 
 describe('MinterManager with a backend', () => {
+    test('an absent browser service is asked again after 30 s, without using up the minter limit', async () => {
+        const { backend, opened } = fakeBackend();
+        const realOpen            = backend.open.bind(backend);
+        let tries                 = 0;
+        let start                 = Date.now();
+
+        backend.open = async (options) => {
+            tries++;
+
+            if (tries <= 8) {
+                throw new ServiceUnreachableError('nothing answered at http://browser:3010 (connection refused)');
+            }
+
+            return realOpen(options);
+        };
+
+        const m = new MinterManager(backend);
+
+        try {
+            for (let i = 1; i <= 8; i++) {
+                setSystemTime(start);
+                await expect(m.acquire()).rejects.toThrow(
+                    'could not create a PO token minter: nothing answered at http://browser:3010',
+                );
+                // Within the pause: the same error at once, and the service isn't asked.
+                setSystemTime(start + 29_000);
+                await expect(m.acquire()).rejects.toThrow(/nothing answered at http:\/\/browser:3010/);
+                expect(tries).toBe(i);
+                start += 31_000;
+            }
+
+            // Eight tries in four minutes, more than the six minters allowed in ten: none of them counted.
+            setSystemTime(start);
+            expect((await m.acquire()).generation).toBe(9);
+            expect(opened).toHaveLength(1);
+        } finally {
+            setSystemTime();
+            m.stop();
+        }
+    });
+
     test('opens one minter, mints with it, and keeps it once YouTube says 1', async () => {
         const { backend, opened } = fakeBackend();
         const m                   = new MinterManager(backend);
@@ -202,7 +250,26 @@ describe('ServiceBackend', () => {
 
     test('a wrong token or no service gives a readable error', async () => {
         await expect(new ServiceBackend(base, 'wrong').list()).rejects.toThrow(/refused the token/);
-        await expect(new ServiceBackend('http://127.0.0.1:1').list()).rejects.toThrow(/did not answer/);
+        await expect(new ServiceBackend('http://127.0.0.1:1').list()).rejects.toThrow(
+            /nothing answered at http:\/\/127\.0\.0\.1:1 \(connection refused\): is the browser service running/,
+        );
+        await expect(new ServiceBackend('http://127.0.0.1:1').list()).rejects.toBeInstanceOf(ServiceUnreachableError);
+    });
+
+    test('an unreachable service is worded for its address, with the compose hint only for compose', () => {
+        const refused = Object.assign(new Error('Unable to connect'), { code: 'ECONNREFUSED' });
+        const unknown = Object.assign(new Error('getaddrinfo ENOTFOUND browser'), { code: 'ENOTFOUND' });
+
+        expect(unreachable('http://10.0.0.5:3000', refused)).toBe(
+            'nothing answered at http://10.0.0.5:3000 (connection refused): is the browser service running, and is ' +
+                'this its address?',
+        );
+        expect(unreachable('https://browser:3010', refused)).toContain('COMPOSE_PROFILES=browser');
+        expect(unreachable('http://browser:3000', unknown)).toMatch(/^the browser service's address .* doesn't resolve \(no such host\)/);
+        expect(unreachable('http://browser:3000', unknown)).toContain('its address is http://browser:3000.');
+        expect(unreachable('http://10.0.0.5:3000', new DOMException('The operation timed out.', 'TimeoutError'))).toBe(
+            'the browser service at http://10.0.0.5:3000 did not answer: The operation timed out.',
+        );
     });
 });
 

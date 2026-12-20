@@ -473,6 +473,49 @@ describe('StreamService direct links refused', () => {
     });
 });
 
+describe('StreamService both sources failing', () => {
+    test('the error gives why the direct links failed as well as why SABR could not help', async () => {
+        const { StreamService }             = await import('../src/streams/service.ts');
+        const { BlockedError, StreamError } = await import('../src/streams/types.ts');
+        const os                            = await import('node:os');
+        const svc = new StreamService({
+            sessions: {} as never,
+            minters:  {} as never,
+            cacheDir: `${os.tmpdir()}/utube-test-${process.pid}`,
+        } as never);
+        let plainError: Error = new StreamError('plain clients refused this video: VISIONOS: HTTP 403', 502);
+
+        (svc as any).plain.resolve = async () => {
+            throw plainError;
+        };
+        (svc as any).renewedSabr = async () => {
+            throw new StreamError('could not create a PO token minter: nothing answered at http://browser:3010', 503);
+        };
+
+        try {
+            await expect(svc.streamSet('J6DHc9VoWig', 'auto')).rejects.toMatchObject({
+                status: 503,
+                message:
+                    'Direct links failed (plain clients refused this video: VISIONOS: HTTP 403), and SABR ' +
+                    "couldn't help either: could not create a PO token minter: nothing answered at http://browser:3010",
+            });
+
+            // Links that broke while playing: SABR goes first, and the reason is the one remembered.
+            (svc as any).markPlainBroken('J6DHc9VoWig', "YouTube's video server answered HTTP 403");
+            await expect(svc.streamSet('J6DHc9VoWig', 'auto')).rejects.toThrow(
+                "Direct links failed (they failed for this video in the last few minutes: YouTube's video server " +
+                    'answered HTTP 403), and SABR',
+            );
+
+            // A blocked address still says only that.
+            plainError = new BlockedError('VISIONOS: not a bot');
+            await expect(svc.streamSet('dQw4w9WgXcQ', 'auto')).rejects.toBeInstanceOf(BlockedError);
+        } finally {
+            svc.close();
+        }
+    });
+});
+
 describe('captions', () => {
     test('auto-generated json3 becomes a rolling two-line WebVTT without overlaps', async () => {
         const { json3ToVtt } = await import('../src/streams/captions.ts');

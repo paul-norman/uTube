@@ -25,6 +25,8 @@ const MIN               = 60_000;
 const REFRESH_MS        = 30 * MIN;
 const TICK_MS           = 15_000;
 const PER_TICK          = 2;
+/** Channels whose lengths have never been read (as after the upgrade that added them) are read this many a tick. */
+const LENGTHS_PER_TICK  = 2;
 const IMPORT_SPACING_MS = 15_000;
 const MAX_BACKOFF_MS    = 6 * 60 * MIN;
 /** Refusals in a row, whatever the channel, before every feed waits; and for how long. */
@@ -80,6 +82,8 @@ interface FeedRow {
     published_at: number;
     views:        number | null;
     short:        number;
+    /** Seconds; NULL until the channel's Videos tab has given it. */
+    duration:     number | null;
     channel_id:   string;
     channel_name: string;
 }
@@ -95,7 +99,7 @@ const SHOWN = `FROM feed_videos v
          WHERE (? OR v.short = 0)
            AND (? OR NOT ${FINISHED} OR v.id IN (SELECT value FROM json_each(?)))`;
 
-const COLUMNS = 'v.id, v.title, v.published_at, v.views, v.short, v.channel_id, c.name AS channel_name';
+const COLUMNS = 'v.id, v.title, v.published_at, v.views, v.short, v.duration, v.channel_id, c.name AS channel_name';
 
 /**
  * The parameters of {@link SHOWN}.
@@ -124,6 +128,7 @@ const toItem = (r: FeedRow): VideoItem => ({
     id:          r.id,
     title:       r.title,
     channel:     { id: r.channel_id, name: r.channel_name || undefined },
+    duration:    r.duration ?? undefined,
     views:       r.views != null ? `${compact.format(r.views)} views` : undefined,
     viewCount:   r.views ?? undefined,
     published:   relativeTime(r.published_at),
@@ -201,6 +206,9 @@ export function relativeTime(ms: number, now = Date.now()): string {
     return 'just now';
 }
 
+/** Fetches the lengths of a channel's latest videos: seconds, by video ID. */
+export type LengthsFetcher = (channelId: string) => Promise<Map<string, number>>;
+
 /**
  * Each account's subscriptions, and a shared feed of their videos built from YouTube's public channel RSS feeds. Each
  * followed channel is fetched once for everyone, about every hour, and less often while it keeps failing.
@@ -217,10 +225,14 @@ export class SubscriptionService {
      * @param {Database}                                    db                           The open, migrated database
      * @param {(channelId: string) => Promise<Feed | null>} [fetchFeed=fetchChannelFeed] Fetches a channel's feed
      *                                                                                   (replaced in tests)
+     * @param {LengthsFetcher}                              [fetchLengths]               Fetches the lengths of
+     *                                                                                   a channel's latest videos;
+     *                                                                                   without it, there are none
      */
     constructor(
         private readonly db: Database,
         private readonly fetchFeed: (channelId: string) => Promise<Feed | null> = fetchChannelFeed,
+        private readonly fetchLengths?: LengthsFetcher,
     ) {}
 
     // ---- the user's list ---------------------------------------------------------------------------
@@ -298,8 +310,8 @@ export class SubscriptionService {
                 feed?.channelName || name || '',
             ]);
 
-            if (feed) {
-                this.store(channelId, feed);
+            if (feed && this.store(channelId, feed)) {
+                await this.fillLengths(channelId);
             }
         }
 
@@ -592,6 +604,8 @@ export class SubscriptionService {
                     break;
                 }
             }
+
+            await this.backfillLengths();
         } finally {
             this.ticking = false;
         }
@@ -632,7 +646,9 @@ export class SubscriptionService {
         }
 
         if (feed) {
-            this.store(channelId, feed);
+            if (this.store(channelId, feed)) {
+                await this.fillLengths(channelId);
+            }
 
             return;
         }
@@ -656,12 +672,12 @@ export class SubscriptionService {
      * @param {string} channelId The channel's ID
      * @param {Feed}   feed      The parsed feed
      *
-     * @return {void}
+     * @return {boolean} Whether the lengths are wanted: a new video (not a Short) turned up, or they've never been read
      */
-    private store(channelId: string, feed: Feed): void {
+    private store(channelId: string, feed: Feed): boolean {
         const now = Date.now();
 
-        this.db.transaction(() => {
+        return this.db.transaction(() => {
             const { changes } = this.db.run(
                 `UPDATE channels
                     SET name = CASE WHEN ? != '' THEN ? ELSE name END, last_ok_at = ?, failures = 0, next_fetch_at = ?
@@ -671,8 +687,14 @@ export class SubscriptionService {
 
             // The last follower left while the feed was being fetched, and the channel went too.
             if (!changes) {
-                return;
+                return false;
             }
+
+            const rows  = this.db.query('SELECT id FROM feed_videos WHERE channel_id = ?').all(channelId);
+            const known = new Set((rows as Array<{ id: string }>).map((r) => r.id));
+            const { lengths_at: lengthsAt } = this.db
+                .query('SELECT lengths_at FROM channels WHERE id = ?')
+                .get(channelId) as { lengths_at: number | null };
 
             for (const v of feed.videos) {
                 this.db.run(
@@ -689,6 +711,71 @@ export class SubscriptionService {
            (SELECT id FROM feed_videos WHERE channel_id = ? ORDER BY published_at DESC LIMIT ?)`,
                 [channelId, channelId, KEEP_PER_CHANNEL],
             );
+
+            return !lengthsAt || feed.videos.some((v) => !v.short && !known.has(v.id));
+        })();
+    }
+
+    /**
+     * Reads the lengths for a few channels that have never had them (after the upgrade that added them, every channel),
+     * rather than wait up to half an hour for their next feed check.
+     *
+     * @return {Promise<void>}
+     */
+    private async backfillLengths(): Promise<void> {
+        if (!this.fetchLengths) {
+            return;
+        }
+
+        const waiting = this.db
+            .query(
+                `SELECT c.id FROM channels c
+           WHERE c.lengths_at IS NULL AND c.last_ok_at IS NOT NULL
+             AND EXISTS (SELECT 1 FROM subscriptions s WHERE s.channel_id = c.id)
+           ORDER BY c.id LIMIT ?`,
+            )
+            .all(LENGTHS_PER_TICK) as Array<{ id: string }>;
+
+        for (const c of waiting) {
+            await this.fillLengths(c.id);
+        }
+    }
+
+    /**
+     * Fills in the lengths of a channel's videos from its Videos tab. If that fails the feed is still up to date, only
+     * without them, and the channel's next feed check tries again.
+     *
+     * @param {string} channelId The channel's ID
+     *
+     * @return {Promise<void>}
+     */
+    private async fillLengths(channelId: string): Promise<void> {
+        if (!this.fetchLengths) {
+            return;
+        }
+
+        let lengths: Map<string, number>;
+
+        try {
+            lengths = await this.fetchLengths(channelId);
+        } catch (error) {
+            log.info("could not read the lengths of a channel's videos", { channelId, error });
+            // Tried: the backfill leaves it, and its next feed check tries again.
+            this.db.run('UPDATE channels SET lengths_at = 0 WHERE id = ?', [channelId]);
+
+            return;
+        }
+
+        this.db.transaction(() => {
+            for (const [id, seconds] of lengths) {
+                this.db.run('UPDATE feed_videos SET duration = ? WHERE id = ? AND channel_id = ?', [
+                    seconds,
+                    id,
+                    channelId,
+                ]);
+            }
+
+            this.db.run('UPDATE channels SET lengths_at = ? WHERE id = ?', [Date.now(), channelId]);
         })();
     }
 

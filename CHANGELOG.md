@@ -3,6 +3,25 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.12.1] - 2026-12-20
+
+### Fixed
+
+- Videos in the Subscriptions feed have their lengths (#11), with "Video lengths" on. Channel RSS feeds don't give
+  them, so they come from the channel's Videos tab, read only when a new video turns up: a channel with nothing new
+  costs nothing more. After upgrading, channels get theirs two at a time every 15 seconds (70 in about 9 minutes).
+  Shorts and past live streams, which YouTube lists on other tabs, still have none.
+- When a video can't be played, the player says why, rather than only "503". When the direct links fail and SABR can't
+  help either, it gives both reasons, as the direct links' one is usually what went wrong.
+- A browser service for PO tokens that can't be reached says so plainly: that nothing answered at its address, or that
+  the address doesn't resolve. With μTube's compose file it also says the container only starts with
+  `COMPOSE_PROFILES=browser` in `.env`, and that its address is `http://browser:3000` (#10).
+- With a browser service set, μTube checks it once, 10 seconds after starting, and logs a warning if it doesn't answer,
+  so the mistake shows before a video needs it.
+- A browser service that isn't there no longer uses up the PO token minters allowed: six failed tries in four seconds
+  used to block SABR for up to ten minutes, with a message wrongly blaming YouTube's rejections. Now it's asked again
+  after 30 seconds, and requests meanwhile get its error at once. The limit's own message no longer mentions rejections.
+
 ## [1.12.0] - 2026-12-20
 
 ### Added
