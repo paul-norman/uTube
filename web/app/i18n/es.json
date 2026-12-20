@@ -58,6 +58,8 @@
     "card.watched":       "Visto",
 
     "channel.nothing":       "Este canal no tiene nada que mostrar aquí.",
+    "channel.search":        "Buscar en este canal",
+    "channel.searchNothing": "Nada en este canal coincide con «{text}».",
     "channel.tab.live":      "En directo",
     "channel.tab.playlists": "Listas",
     "channel.tab.shorts":    "Shorts",

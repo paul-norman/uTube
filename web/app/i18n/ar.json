@@ -58,6 +58,8 @@
     "card.watched":       "تمت المشاهدة",
 
     "channel.nothing":       "ليس لدى هذه القناة ما تعرضه هنا.",
+    "channel.search":        "البحث في هذه القناة",
+    "channel.searchNothing": "لا يوجد في هذه القناة ما يطابق \"{text}\".",
     "channel.tab.live":      "مباشر",
     "channel.tab.playlists": "قوائم التشغيل",
     "channel.tab.shorts":    "Shorts",

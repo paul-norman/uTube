@@ -58,6 +58,8 @@
     "card.watched":       "Просмотрено",
 
     "channel.nothing":       "На этом канале здесь нечего показать.",
+    "channel.search":        "Поиск по каналу",
+    "channel.searchNothing": "На этом канале ничего не найдено по запросу «{text}».",
     "channel.tab.live":      "Трансляции",
     "channel.tab.playlists": "Плейлисты",
     "channel.tab.shorts":    "Shorts",

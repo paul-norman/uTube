@@ -58,6 +58,8 @@
     "card.watched":       "Regardée",
 
     "channel.nothing":       "Cette chaîne n'a rien à afficher ici.",
+    "channel.search":        "Rechercher sur cette chaîne",
+    "channel.searchNothing": "Rien ne correspond à « {text} » sur cette chaîne.",
     "channel.tab.live":      "En direct",
     "channel.tab.playlists": "Playlists",
     "channel.tab.shorts":    "Shorts",

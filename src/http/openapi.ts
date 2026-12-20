@@ -297,6 +297,15 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
     '/channels/{id}': {
         get: { summary: 'A channel (UC… id or @handle)', tag: 'content', auth: 'viewer', response: 'Channel' },
     },
+    '/channels/{id}/search': {
+        get: {
+            summary:  "Search a channel's videos (not with the Kids filter)",
+            tag:      'content',
+            auth:     'viewer',
+            query:    { q: 'what to look for', next: 'continuation token' },
+            response: 'ItemPage',
+        },
+    },
     '/channels/{id}/{tab}': {
         get: {
             summary:  'A channel tab: videos, shorts, live or playlists',

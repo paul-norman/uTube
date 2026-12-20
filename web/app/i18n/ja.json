@@ -58,6 +58,8 @@
     "card.watched":       "視聴済み",
 
     "channel.nothing":       "このチャンネルにはここに表示するものがありません。",
+    "channel.search":        "チャンネル内を検索",
+    "channel.searchNothing": "このチャンネルに「{text}」に一致するものはありません。",
     "channel.tab.live":      "ライブ",
     "channel.tab.playlists": "再生リスト",
     "channel.tab.shorts":    "ショート",

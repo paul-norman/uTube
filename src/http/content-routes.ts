@@ -465,6 +465,23 @@ export function createContentRoutes(
         });
     });
 
+    api.get('/channels/:id/search', async (c) => {
+        const s     = viewerSettings(c, store);
+        const aud   = audienceOf(c, s);
+        const next  = c.req.query('next');
+        const query = (c.req.query('q') ?? '').trim().slice(0, 200);
+
+        if (!next && !query) {
+            throw new StreamError('q is required', 400);
+        }
+
+        const page = next
+            ? await content.more(next, aud)
+            : await content.channelSearch(c.req.param('id'), query, aud);
+
+        return c.json(await list(page, s, aud));
+    });
+
     api.get('/channels/:id/:tab', async (c) => {
         const s   = viewerSettings(c, store);
         const tab = c.req.param('tab') as ChannelTab;

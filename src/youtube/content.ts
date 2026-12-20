@@ -136,6 +136,8 @@ export interface ChannelDetails {
     avatar?:      string;
     subscribers?: string;
     tabs:         ChannelTab[];
+    /** Its videos can be searched. */
+    search?:      boolean;
 }
 
 /** A playlist's header: title, description, owner and size. */
@@ -746,6 +748,7 @@ export class ContentService {
                 // After the handle comes the subscriber count, then the video count, in any language.
                 subscribers: headerTexts.find((t) => !t.startsWith('@') && /\d/.test(t)),
                 tabs:        tabs.length ? tabs : ['videos'],
+                search:      ch.has_search ? true : undefined,
             };
         });
     }
@@ -795,6 +798,37 @@ export class ContentService {
             return this.page(aud, r, (x) =>
                 collectItems(x.current_tab?.content ?? x.contents ?? x.videos ?? x.playlists),
             );
+        });
+    }
+
+    /**
+     * Searches a channel's videos (and playlists), as the magnifying glass on its page does on YouTube.
+     *
+     * @param {string}   idOrHandle The channel's ID (UC…) or handle (@…)
+     * @param {string}   query      What to look for
+     * @param {Audience} aud        The viewer's content filter, language and region
+     *
+     * @return {Promise<Page>}
+     *
+     * @throws {StreamError} With the Kids filter: YouTube Kids can't search a channel
+     */
+    async channelSearch(idOrHandle: string, query: string, aud: Audience): Promise<Page> {
+        if (aud.filter === 'kids') {
+            throw new StreamError('a channel cannot be searched with the YouTube Kids filter', 403);
+        }
+
+        const id = await this.channelId(idOrHandle, aud);
+
+        return this.cached(`channel-search:${audienceKey(aud)}:${id}:${query}`, TTL.search, async () => {
+            const ch: Any = await this.channelObject(id, aud);
+
+            if (!ch.has_search) {
+                return { items: [] };
+            }
+
+            const r: Any = await this.yt(() => ch.search(query));
+
+            return this.page(aud, r, (x) => collectItems(x.current_tab?.content ?? x.contents));
         });
     }
 

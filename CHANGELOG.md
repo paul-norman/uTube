@@ -19,6 +19,7 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
   Settings → What to show (with the History or resuming on).
 - Theatre mode: a button below the video, or `t`, stretches the player across the window, with everything else below it.
   It's remembered, and is a setting too. Not on narrow screens, where the player has the whole width anyway.
+- A channel's videos can be searched, with the box at the end of its tabs (not with the YouTube Kids filter, which can't).
 
 ## [1.10.0] - 2026-12-20
 

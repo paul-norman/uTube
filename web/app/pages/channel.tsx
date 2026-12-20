@@ -20,7 +20,9 @@ import { MyPlaylistPage, myPlaylistId, SavePlaylistButton } from './library.tsx'
  */
 export function Channel(): JSX.Element {
     const { params } = useRoute();
+    const { query }  = useLocation();
     const id         = decodeURIComponent(params.id ?? '');
+    const search     = (query.query ?? '').trim(); // as in YouTube's addresses: /channel/…/search?query=
     const {
         data: ch,
         error,
@@ -57,17 +59,79 @@ export function Channel(): JSX.Element {
             </div>
             <nav class="tabs">
                 {ch.tabs.map((tb) => (
-                    <a key={tb} href={`/channel/${ch.id}/${tb}`} class={tb === tab ? 'on' : ''}>
+                    <a key={tb} href={`/channel/${ch.id}/${tb}`} class={tb === tab && !search ? 'on' : ''}>
                         {t(`channel.tab.${tb}`)}
                     </a>
                 ))}
+                {ch.search && <ChannelSearch key={search} id={ch.id} text={search} />}
             </nav>
-            {tab ? (
+            {search ? (
+                <ChannelResults key={search} id={ch.id} text={search} />
+            ) : tab ? (
                 <ChannelTab key={tab} id={ch.id} tab={tab} />
             ) : (
                 <p class="muted">{t('channel.nothing')}</p>
             )}
         </div>
+    );
+}
+
+/**
+ * The search box at the end of a channel's tabs.
+ *
+ * @param {{ id: string; text: string }} props The channel's ID, and what's been searched for
+ *
+ * @return {JSX.Element}
+ */
+function ChannelSearch({ id, text }: { id: string; text: string }): JSX.Element {
+    const { route } = useLocation();
+    const onSubmit = (e: Event) => {
+        e.preventDefault();
+
+        const value = String(new FormData(e.target as HTMLFormElement).get('query') ?? '').trim();
+
+        route(value ? `/channel/${id}/search?query=${q(value)}` : `/channel/${id}`);
+    };
+
+    return (
+        <form class="channel-search" role="search" onSubmit={onSubmit}>
+            <input
+                type="search"
+                name="query"
+                defaultValue={text}
+                placeholder={t('channel.search')}
+                aria-label={t('channel.search')}
+                enterkeyhint="search"
+            />
+        </form>
+    );
+}
+
+/**
+ * What a search of a channel found.
+ *
+ * @param {{ id: string; text: string }} props The channel's ID, and what to look for
+ *
+ * @return {JSX.Element}
+ */
+function ChannelResults({ id, text }: { id: string; text: string }): JSX.Element {
+    const { data, error, reload } = useAsync(() => api<Page>(`/channels/${id}/search?q=${q(text)}`), [id, text]);
+
+    if (error) {
+        return <ErrorBox error={error} retry={reload} />;
+    }
+
+    if (!data) {
+        return <Spinner />;
+    }
+
+    return (
+        <ItemList
+            first={data}
+            layout="row"
+            more={(n) => `/channels/${id}/search?next=${q(n)}`}
+            empty={t('channel.searchNothing', { text })}
+        />
     );
 }
 

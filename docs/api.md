@@ -95,7 +95,8 @@ Lists come as `{items, next?}`; pass `next` back as `?next=` for more (tokens la
 | GET | `/api/v1/search?q=&type=all\|video\|channel\|playlist` | items: `video`, `channel` or `playlist` |
 | GET | `/api/v1/search/suggestions?q=` | string list; `403` unless `show.searchSuggestions` is on |
 | GET | `/api/v1/videos/:id` | `{id, title, description, channel, duration, views, likes, published, live, upcoming, thumbnail, aspect, chapters, related, playable, reason}` |
-| GET | `/api/v1/channels/:id` | `:id` is a `UC…` id or an `@handle`; `{id, name, handle, description, avatar, subscribers, tabs}` |
+| GET | `/api/v1/channels/:id` | `:id` is a `UC…` id or an `@handle`; `{id, name, handle, description, avatar, subscribers, tabs, search?}`; `search: true` when it can be searched |
+| GET | `/api/v1/channels/:id/search?q=&next=` | search the channel's videos and playlists, `{items, next}`; `403` with the Kids filter |
 | GET | `/api/v1/channels/:id/:tab` | `videos`, `shorts`, `live` or `playlists` |
 | GET | `/api/v1/playlists/:id` | `{id, title, description, channel, videoCount, items, next}` (not with the Kids filter) |
 | GET | `/api/v1/videos/:id/comments?sort=top\|new` | `{count, items, next}`; needs `show.comments` other than `hidden`; not with a content filter |

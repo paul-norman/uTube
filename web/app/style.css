@@ -2271,3 +2271,23 @@ h1,
         display: none;
     }
 }
+
+/* A channel's search box, at the far end of its tabs; on phones below them, across the page. */
+.channel-search {
+    margin-inline-start: auto;
+}
+.channel-search input {
+    width: 220px;
+}
+@media (max-width: 650px) {
+    .tabs {
+        flex-wrap: wrap;
+    }
+    .channel-search,
+    .channel-search input {
+        width: 100%;
+    }
+    .channel-search {
+        margin-bottom: 8px;
+    }
+}

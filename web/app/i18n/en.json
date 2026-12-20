@@ -58,6 +58,8 @@
     "card.watched":       "Watched",
 
     "channel.nothing":       "This channel has nothing to show here.",
+    "channel.search":        "Search this channel",
+    "channel.searchNothing": "Nothing in this channel matches \"{text}\".",
     "channel.tab.live":      "Live",
     "channel.tab.playlists": "Playlists",
     "channel.tab.shorts":    "Shorts",

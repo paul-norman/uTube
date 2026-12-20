@@ -58,6 +58,8 @@
     "card.watched":       "已觀看",
 
     "channel.nothing":       "這個頻道在這裡沒有可顯示的內容。",
+    "channel.search":        "在此頻道中搜尋",
+    "channel.searchNothing": "此頻道中沒有符合「{text}」的內容。",
     "channel.tab.live":      "直播",
     "channel.tab.playlists": "播放清單",
     "channel.tab.shorts":    "Shorts",

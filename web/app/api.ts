@@ -48,6 +48,8 @@ export interface Channel {
     avatar?:      string;
     subscribers?: string;
     tabs:         Array<'videos' | 'shorts' | 'live' | 'playlists'>;
+    /** Its videos can be searched. */
+    search?:      boolean;
 }
 
 /** An account, as the API shows it. */

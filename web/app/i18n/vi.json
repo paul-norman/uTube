@@ -58,6 +58,8 @@
     "card.watched":       "Đã xem",
 
     "channel.nothing":       "Kênh này không có gì để hiển thị ở đây.",
+    "channel.search":        "Tìm trong kênh này",
+    "channel.searchNothing": "Không có gì trong kênh này khớp với \"{text}\".",
     "channel.tab.live":      "Trực tiếp",
     "channel.tab.playlists": "Danh sách phát",
     "channel.tab.shorts":    "Shorts",
