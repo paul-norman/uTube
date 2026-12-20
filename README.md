@@ -266,6 +266,9 @@ if a TV doesn't get on with `/tv`.
 | `,` / `.` (paused) | a frame back / on | `Shift+N` / `Shift+P` | next video / previous in a playlist |
 | `/` | search box | | |
 
+Space plays or pauses whatever was clicked last (except in a text box or on a tick box); Enter presses the button or
+link that has the focus.
+
 ## How playback works
 
 The browser only ever talks to μTube. It gets a DASH manifest and fetches byte ranges from `/api/v0/stream/…`; μTube

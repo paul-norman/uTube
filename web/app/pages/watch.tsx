@@ -1813,6 +1813,46 @@ function useShortcuts(
             clearTimeout(timer);
             timer = setTimeout(() => setFlash(null), 700);
         };
+        const playPause = (v: HTMLVideoElement) => {
+            if (v.paused) {
+                void v.play().catch(() => {});
+            } else {
+                v.pause();
+            }
+        };
+
+        // Space always plays or pauses, whatever was clicked last: it's taken before the focused button, link or slider
+        // gets it (Enter still presses those). Only where it types or ticks something does it keep its meaning.
+        let spaceTaken = false;
+        const onSpace = (e: KeyboardEvent) => {
+            const v = el.current;
+
+            if (e.key !== ' ' || !v || !activeRef.current || e.ctrlKey || e.metaKey || e.altKey) {
+                return;
+            }
+
+            const target = e.target instanceof Element ? e.target : null;
+
+            if (target?.closest('input:not([type="range"]), textarea, select, [contenteditable]')) {
+                return;
+            }
+
+            e.preventDefault();
+            e.stopPropagation();
+            spaceTaken = true;
+
+            if (!e.repeat) {
+                playPause(v);
+            }
+        };
+        // Some browsers press the focused button when the key is let go.
+        const onSpaceUp = (e: KeyboardEvent) => {
+            if (e.key === ' ' && spaceTaken) {
+                spaceTaken = false;
+                e.preventDefault();
+                e.stopPropagation();
+            }
+        };
         const onKey = (e: KeyboardEvent) => {
             const v = el.current;
 
@@ -1826,11 +1866,6 @@ function useShortcuts(
                 return;
             }
 
-            // Space and Enter keep their meaning on buttons and links.
-            if ((e.key === ' ' || e.key === 'Enter') && target?.closest('button, a')) {
-                return;
-            }
-
             const seekBy = (secs: number) => {
                 v.currentTime = Math.max(0, Math.min(v.duration || Infinity, v.currentTime + secs));
                 show(`${secs > 0 ? '+' : '−'}${t('watch.seconds', { n: Math.abs(secs) })}`);
@@ -1838,14 +1873,9 @@ function useShortcuts(
             const shaka = (window as { shakaPlayer?: shaka.Player }).shakaPlayer;
 
             switch (e.key) {
-                case ' ':
                 case 'k':
                 case 'K':
-                    if (v.paused) {
-                        void v.play().catch(() => {});
-                    } else {
-                        v.pause();
-                    }
+                    playPause(v);
 
                     break;
                 case 'j':
@@ -1979,12 +2009,19 @@ function useShortcuts(
             }
 
             e.preventDefault();
+            e.stopPropagation();
         };
 
-        document.addEventListener('keydown', onKey);
+        // Taken before Shaka's own shortcuts: in full screen those act on every key as well, so one press would play
+        // and pause at once.
+        document.addEventListener('keydown', onKey, { capture: true });
+        document.addEventListener('keydown', onSpace, { capture: true });
+        document.addEventListener('keyup', onSpaceUp, { capture: true });
 
         return () => {
-            document.removeEventListener('keydown', onKey);
+            document.removeEventListener('keydown', onKey, { capture: true });
+            document.removeEventListener('keydown', onSpace, { capture: true });
+            document.removeEventListener('keyup', onSpaceUp, { capture: true });
             clearTimeout(timer);
         };
     }, []);
