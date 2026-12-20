@@ -3,6 +3,27 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.10.0] - 2026-12-20
+
+### Added
+
+- The three-dot menu on a video in a list can mark it as watched, or as not watched, without playing it (with the
+  History or resuming on) (#7). Marked as watched, it counts as if it had been played to its end: it's in the History,
+  "Remove watched" takes it out of a playlist, and it leaves Watch later if that's switched on. Marked as not watched,
+  it's forgotten: its place and its entry in the History go.
+- Your own playlists and Watch later have the three-dot menu too, with the cross to remove a video below it, as in the
+  History.
+
+### Changed
+
+- On the watch page the space bar always plays or pauses, also after clicking a button, a link or the seek bar, which it
+  used to press instead (#6). Enter still presses them. Text boxes, menus to choose from and tick boxes keep it.
+
+### Fixed
+
+- In full screen, the keyboard shortcuts acted twice unless one of the player's buttons had the focus: space played and
+  paused at once, so nothing happened, `m` and `f` likewise, and the arrow keys jumped twice as far (#6).
+
 ## [1.9.2] - 2026-12-19
 
 The result of going through all of the code for bugs.
