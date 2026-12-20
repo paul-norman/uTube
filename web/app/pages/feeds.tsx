@@ -136,9 +136,10 @@ export function HistoryPage(): JSX.Element {
         await api('/history?what=history', { method: 'DELETE' });
         setCleared(cleared + 1);
     };
+    const hide = (id: string) => setRemoved((ids) => new Set([...ids, id]));
     const remove = async (id: string) => {
         await api(`/history/${id}`, { method: 'DELETE' });
-        setRemoved((ids) => new Set([...ids, id]));
+        hide(id);
     };
     const first: Page = cleared ? { items: [] } : data;
 
@@ -165,6 +166,8 @@ export function HistoryPage(): JSX.Element {
                 )}
                 remove={(it) => remove(it.id)}
                 removed={removed}
+                // Marked as not watched: it has left the History.
+                onWatched={(it, watched) => !watched && hide(it.id)}
             />
         </div>
     );

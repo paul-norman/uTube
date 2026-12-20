@@ -186,6 +186,14 @@ export interface WatchedMark {
 }
 
 /**
+ * Whether the account keeps what it has watched (a history or resume positions), so that lists can mark it.
+ *
+ * @return {boolean}
+ */
+export const keepsWatched = (): boolean =>
+    isUser.value && !!(setting('privacy.history') || setting('privacy.resume'));
+
+/**
  * Watched markers for the videos in a list (one request per new batch), when the account keeps a history or resume
  * positions. Nothing is asked otherwise.
  *
@@ -194,9 +202,8 @@ export interface WatchedMark {
  * @return {Record<string, WatchedMark>}
  */
 export function useWatched(items: Item[]): Record<string, WatchedMark> {
-    const on                = isUser.value && !!(setting('privacy.history') || setting('privacy.resume'));
     const [marks, setMarks] = useState<Record<string, WatchedMark>>({});
-    const ids               = on ? items.filter((i) => i.type === 'video').map((i) => i.id) : [];
+    const ids               = keepsWatched() ? items.filter((i) => i.type === 'video').map((i) => i.id) : [];
     const key               = ids.join(',');
 
     useEffect(() => {
@@ -236,7 +243,7 @@ interface ThumbProps {
     /** The video, channel or playlist. */
     it: Item;
 
-    /** How much of it has been watched, if not in the item itself. */
+    /** How much of it has been watched, if known. */
     mark?: WatchedMark;
 
     /** Whether to mark it so that it stands out (finished: greyed out), rather than with a thin bar. */
@@ -250,10 +257,8 @@ interface ThumbProps {
  *
  * @return {JSX.Element | null}
  */
-function Thumb({ it, mark: known, obvious }: ThumbProps): JSX.Element | null {
-    const src  = it.type === 'channel' ? it.avatar : it.thumbnail;
-    const own  = it as { progress?: number; again?: boolean; finished?: boolean };
-    const mark = known ?? (own.progress != null ? { ...own, watched: true } : undefined);
+function Thumb({ it, mark, obvious }: ThumbProps): JSX.Element | null {
+    const src = it.type === 'channel' ? it.avatar : it.thumbnail;
 
     if (!src) {
         return null;
@@ -328,6 +333,9 @@ export interface CardProps {
 
     /** Takes it out of the list: shows a cross, below the three-dot menu. */
     remove?: () => void;
+
+    /** Called once a video has been marked as watched, or as not watched, in the three-dot menu. */
+    onWatched?: (watched: boolean) => void;
 }
 
 /**
@@ -337,10 +345,32 @@ export interface CardProps {
  *
  * @return {JSX.Element}
  */
-export function Card({ it, layout = 'grid', extra, list, mark, menu = true, remove }: CardProps): JSX.Element {
+export function Card({
+    it,
+    layout = 'grid',
+    extra,
+    list,
+    mark: known,
+    menu = true,
+    remove,
+    onWatched,
+}: CardProps): JSX.Element {
+    // Marked in the menu since the list was loaded: how it is now (null: not watched).
+    const [marked, setMarked] = useState<WatchedMark | null>();
+
     const channel = it.type !== 'channel' ? it.channel : undefined;
     const meta    = metaOf(it);
     const obvious = setting<string>('appearance.watched') === 'obvious';
+    const own     = it as { progress?: number; again?: boolean; finished?: boolean };
+    const listed  = known ?? (own.progress != null ? { ...own, watched: true } : undefined);
+    const mark    = marked === undefined ? listed : (marked ?? undefined);
+
+    const changeWatched = (watched: boolean) => {
+        const full = it.type === 'video' && it.duration && setting('privacy.resume');
+
+        setMarked(watched ? { progress: full ? 1 : undefined, watched: true, finished: true } : null);
+        onWatched?.(watched);
+    };
 
     return (
         <div class={`card ${layout} ${it.type}`}>
@@ -370,7 +400,9 @@ export function Card({ it, layout = 'grid', extra, list, mark, menu = true, remo
                     {extra}
                 </div>
                 <div class="card-side">
-                    {menu && it.type === 'video' && <CardMenu video={it} />}
+                    {menu && it.type === 'video' && (
+                        <CardMenu video={it} finished={!!mark?.finished} onWatched={changeWatched} />
+                    )}
                     {remove && (
                         <button
                             class="icon-btn card-remove"
@@ -415,6 +447,9 @@ export interface ItemListProps {
 
     /** The IDs of items taken out since the list was loaded: left out, whichever page they're on. */
     removed?: ReadonlySet<string>;
+
+    /** Called once a video has been marked as watched, or as not watched, in its three-dot menu. */
+    onWatched?: (it: Item, watched: boolean) => void;
 }
 
 /**
@@ -449,6 +484,7 @@ export function ItemList({
     menu,
     remove,
     removed,
+    onWatched,
 }: ItemListProps): JSX.Element {
     const [pages, setPages]     = useState<Page[]>([first]);
     const [loading, setLoading] = useState(false);
@@ -494,6 +530,7 @@ export function ItemList({
                         mark={marks[it.id]}
                         menu={menu}
                         remove={remove && (() => remove(it))}
+                        onWatched={onWatched && ((watched) => onWatched(it, watched))}
                     />
                 ))}
             </div>

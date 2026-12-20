@@ -616,9 +616,20 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
         redraw.current = true;
         reload();
     };
-    const remove = async (videoId: string) => {
+    const hide = (videoId: string) => {
         setItems(items.filter((i) => i.id !== videoId));
         setRemoved((ids) => new Set([...ids, videoId]));
+    };
+    const onWatched = (videoId: string, watched: boolean) => {
+        // The server has taken it out of Watch later, as after watching it.
+        if (watched && data.watchLater && setting('playback.removeWatched')) {
+            hide(videoId);
+        }
+
+        reload(); // the counts
+    };
+    const remove = async (videoId: string) => {
+        hide(videoId);
 
         try {
             await api(`/me/playlists/${data.id}/items/${videoId}`, { method: 'DELETE' });
@@ -726,7 +737,8 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
                 removed={removed}
                 layout="compact"
                 list={list}
-                menu={false}
+                remove={(it) => remove(it.id)}
+                onWatched={(it, watched) => onWatched(it.id, watched)}
                 empty={
                     data.watchLater
                         ? t('library.emptyWatchLater')
@@ -763,14 +775,6 @@ export function MyPlaylistPage({ id }: { id: string }): JSX.Element {
                                 aria-label={t('library.moveDown')}
                             >
                                 <Svg d="orderDown" />
-                            </button>
-                            <button
-                                class="pill icon-pill row-remove"
-                                onClick={() => remove(it.id)}
-                                title={t('common.remove')}
-                                aria-label={t('common.remove')}
-                            >
-                                <Svg d="close" />
                             </button>
                         </div>
                     );

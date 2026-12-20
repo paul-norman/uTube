@@ -133,9 +133,12 @@ const Icon = {
         />
     ),
     // Back to the full page: arrows out to two corners.
-    expand: <path d="M14 3h7v7h-2V6.4l-5.3 5.3-1.4-1.4L17.6 5H14zM3 14h2v3.6l5.3-5.3 1.4 1.4L6.4 19H10v2H3z" />,
-    close:  <path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z" />,
-    play:   <path d="M8 5v14l11-7z" />,
+    expand:    <path d="M14 3h7v7h-2V6.4l-5.3 5.3-1.4-1.4L17.6 5H14zM3 14h2v3.6l5.3-5.3 1.4 1.4L6.4 19H10v2H3z" />,
+    close:     <path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z" />,
+    play:      <path d="M8 5v14l11-7z" />,
+    // Watched (a tick in a circle) and not (an empty one).
+    watched:   <g {...STROKED}><circle cx="12" cy="12" r="9" /><path d="m7.5 12.5 3 3 6-6.5" /></g>,
+    unwatched: <g {...STROKED}><circle cx="12" cy="12" r="9" /></g>,
     // Search filters: three sliders, as on YouTube.
     filter: (
         <g fill="none" stroke="currentColor" stroke-width="1.5">

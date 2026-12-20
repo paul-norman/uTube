@@ -689,7 +689,7 @@ main {
 .card-menu {
     position: relative;
 }
-/* A cross below it, red when pointed at, takes the item out of the list (the History). */
+/* A cross below it, red when pointed at, takes the item out of the list (the History, your own playlists). */
 .card-remove:hover {
     background: #c00;
     color:      #fff;
@@ -1960,27 +1960,12 @@ main:has(> .empty-home) {
     flex:      0 1 420px;
     min-width: 0;
 }
-/* A playlist's videos: up and down together under the title; Remove (a cross, red when pointed at) at the far end,
-   level with the title, which leaves room for it. */
+/* A playlist's videos: up and down together under the title. */
 .row-actions {
     display:     flex;
     gap:         8px;
     align-items: center;
     margin-top:  8px;
-}
-.row-actions .row-remove {
-    position:         absolute;
-    top:              -8px;
-    inset-inline-end: 0;
-    background:       none;
-}
-.row-actions .row-remove:hover {
-    background: #c00;
-    color:      #fff;
-    filter:     none;
-}
-.playlist-page .card:has(.row-remove) .card-text {
-    padding-inline-end: 44px;
 }
 .row-actions button:disabled {
     opacity: 0.3;
