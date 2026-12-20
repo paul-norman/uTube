@@ -139,8 +139,12 @@
     "error.youtubeBlocked":       "現在、YouTube がこのサーバーのインターネットアドレスをブロックしているため（ボットでないことの確認）、動画を再生できません。VPN やホスティング事業者ではよくあることで、多くは自然に解除されます。後でもう一度試すか、サーバーを別の方法で接続してください。",
     "error.youtubeFailed":        "YouTube から正しい応答がありませんでした。しばらくしてからもう一度お試しください。",
 
+    "feed.byDay": "日別",
     "feed.empty": "まだ動画がありません。チャンネルを登録するか、登録チャンネル → 管理 から登録チャンネルをインポートしてください。",
+    "feed.emptyDay": "この日の動画はありません。",
     "feed.hideWatched": "視聴済みを非表示",
+    "feed.newestFirst": "新しい順",
+    "feed.playToday": "▶ 今日の動画を再生",
     "feed.showWatched": "視聴済みを表示",
 
     "history.clearAll":     "すべて削除",
@@ -250,7 +254,7 @@
     "playlist.saved":   "✓ 再生リストに保存しました",
     "playlist.saving":  "保存中…",
 
-    "preset.about":   "下の表示項目の大部分をまとめて設定します。その後、自由に変更できます。",
+    "preset.about":   "表示項目の大部分をまとめて設定します。その後、自由に変更できます。",
     "preset.confirm": "表示項目の現在の設定が置き換えられます。続けますか？",
     "preset.intro":   "μTube の見た目を選んでください。すべて後から設定で変更できます。",
     "preset.minimal": "シンプル",
@@ -348,6 +352,7 @@
     "setting.playback.theatre":              "シアターモード：プレーヤーをウィンドウ幅いっぱいに表示",
     "setting.privacy.history":               "再生履歴を残す",
     "setting.privacy.resume":                "視聴を止めた位置を覚えておく",
+    "setting.show.byDay": "登録チャンネルのページを日別にまとめる",
     "setting.show.channelAvatars":           "チャンネルのアイコン",
     "setting.show.channelName":              "チャンネル名",
     "setting.show.chapters":                 "チャプター",

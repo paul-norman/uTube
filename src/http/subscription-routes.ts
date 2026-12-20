@@ -1,18 +1,28 @@
 // /api/v1 subscriptions and the subscription feed. Accounts only, and only with
 // "show.subscriptions" switched on.
-import { Hono }                                                   from 'hono';
-import { bodyLimit }                                              from 'hono/body-limit';
-import type { AccountStore }                                      from '../accounts/store.ts';
-import type { CommunityService }                                  from '../community/community.ts';
-import { StreamError }                                            from '../streams/types.ts';
-import { exportSubscriptions, parseImport, type ExportFormat }    from '../subscriptions/formats.ts';
-import type { SubscriptionService }                               from '../subscriptions/service.ts';
-import type { Audience, ContentService }                          from '../youtube/content.ts';
-import { requireUser, type AppContext, type AppEnv }              from './auth.ts';
-import { audienceOf, projectItems, viewerSettings, withBranding } from './content-routes.ts';
+import { Hono }                                                from 'hono';
+import { bodyLimit }                                           from 'hono/body-limit';
+import type { AccountStore }                                   from '../accounts/store.ts';
+import type { CommunityService }                               from '../community/community.ts';
+import { StreamError }                                         from '../streams/types.ts';
+import { exportSubscriptions, parseImport, type ExportFormat } from '../subscriptions/formats.ts';
+import type { SubscriptionService }                            from '../subscriptions/service.ts';
+import { isDay, isTimeZone }                                   from '../util/days.ts';
+import type { Audience, ContentService }                       from '../youtube/content.ts';
+import { requireUser, type AppContext, type AppEnv }           from './auth.ts';
+import {
+    audienceOf,
+    projectItems,
+    viewerSettings,
+    withBranding,
+    type Settings,
+} from './content-routes.ts';
 
 /** The largest subscriptions file that can be imported. */
 export const IMPORT_MAX_BYTES = 8 * 1024 * 1024;
+
+/** The most videos a day can be asked to keep although they've been watched. */
+const MAX_KEEP = 500;
 
 /**
  * The /api/v1 routes for subscriptions, the subscriptions feed, and importing and exporting.
@@ -63,6 +73,56 @@ export function createSubscriptionRoutes(
         });
 
         return c.json({ items: projectItems(await withBranding(page.items, s, community), s), next: page.next });
+    });
+
+    /** The viewer's time zone (`?tz=`), and what the feed shows them. */
+    const dayOptions = (c: AppContext, s: Settings) => {
+        const tz = c.req.query('tz') ?? 'UTC';
+
+        if (!isTimeZone(tz)) {
+            throw new StreamError('tz must be a time zone, such as Europe/London or +01:00', 400);
+        }
+
+        return { tz, filter: { shorts: !!s['show.shorts'], unwatched: !s['show.watched'] } };
+    };
+
+    /** A day as the API takes it, checked. */
+    const checkDay = (date: string) => {
+        if (!isDay(date)) {
+            throw new StreamError('a day must be a date, as YYYY-MM-DD', 400);
+        }
+
+        return date;
+    };
+
+    api.get('/feed/days', async (c) => {
+        const { userId, s }  = ctx(c);
+        const { tz, filter } = dayOptions(c, s);
+        const before         = c.req.query('next');
+        const page           = subs.days(userId, tz, {
+            ...filter,
+            before: before === undefined ? undefined : checkDay(before),
+        });
+        const days = await Promise.all(
+            page.days.map(async (d) => ({
+                ...d,
+                items: projectItems(await withBranding(d.items, s, community), s),
+            })),
+        );
+
+        return c.json({ days, next: page.next });
+    });
+
+    api.get('/feed/days/:date', async (c) => {
+        const { userId, s }  = ctx(c);
+        const { tz, filter } = dayOptions(c, s);
+        const day            = subs.day(userId, checkDay(c.req.param('date')), tz, {
+            ...filter,
+            keep:   c.req.query('keep')?.split(',').slice(0, MAX_KEEP),
+            cursor: c.req.query('next'),
+        });
+
+        return c.json({ ...day, items: projectItems(await withBranding(day.items, s, community), s) });
     });
 
     api.get('/subscriptions', (c) => {

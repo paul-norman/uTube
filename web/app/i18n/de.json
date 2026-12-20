@@ -139,8 +139,12 @@
     "error.youtubeBlocked":       "YouTube blockiert derzeit die Internetadresse dieses Servers („Kein Bot“-Prüfung), daher können keine Videos abgespielt werden. Das ist bei VPNs und Hosting-Anbietern häufig und vergeht oft von selbst: Versuche es später noch einmal oder verbinde den Server auf anderem Weg.",
     "error.youtubeFailed":        "YouTube hat nicht richtig geantwortet. Versuche es gleich noch einmal.",
 
+    "feed.byDay": "Nach Tag",
     "feed.empty": "Noch keine Videos. Abonniere Kanäle oder importiere deine Abos unter Abos → Verwalten.",
+    "feed.emptyDay": "Keine Videos von diesem Tag.",
     "feed.hideWatched": "Angesehene ausblenden",
+    "feed.newestFirst": "Neueste zuerst",
+    "feed.playToday": "▶ Heutige abspielen",
     "feed.showWatched": "Angesehene anzeigen",
 
     "history.clearAll":     "Alles löschen",
@@ -250,7 +254,7 @@
     "playlist.saved":   "✓ In deinen Playlists gespeichert",
     "playlist.saving":  "Wird gespeichert…",
 
-    "preset.about":   "Stellt den Großteil von „Was angezeigt wird“ unten auf einmal ein; danach kannst du alles anpassen.",
+    "preset.about":   "Stellt den Großteil von „Was angezeigt wird“ auf einmal ein; danach kannst du alles anpassen.",
     "preset.confirm": "Das ersetzt deine Auswahl, was angezeigt wird. Fortfahren?",
     "preset.intro":   "Wie soll μTube für dich aussehen? Alles lässt sich später in den Einstellungen ändern.",
     "preset.minimal": "Minimal",
@@ -348,6 +352,7 @@
     "setting.playback.theatre":              "Kinomodus: der Player über die ganze Fensterbreite",
     "setting.privacy.history":               "Wiedergabeverlauf führen",
     "setting.privacy.resume":                "Merken, wo ich aufgehört habe",
+    "setting.show.byDay": "Abo-Seite nach Tagen gruppieren",
     "setting.show.channelAvatars":           "Kanalbilder",
     "setting.show.channelName":              "Kanalnamen",
     "setting.show.chapters":                 "Kapitel",

@@ -3,6 +3,26 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.12.0] - 2026-12-20
+
+### Added
+
+- Your subscriptions by day (#9): "By day" on the Subscriptions page groups them under Today, Yesterday and so on, by
+  your own time zone (remembered, and a setting under What to show). Each day has "Play all" and a page of its own, and
+  plays like a playlist, oldest first, so that what comes out during the day is added at its end. It starts at the first
+  video you haven't watched; with "Hide watched", the ones you've watched are left out of it.
+- "Play today" on the Subscriptions page, and on the TV: plays the videos that came out today.
+
+### Changed
+
+- Channels in search results (and other lists) have the Subscribe button, so there's no need to open a channel first.
+- Settings: "Starting point" is at the end of the page, with small buttons in place of the big panels. What each does is
+  said when you press it, before anything changes.
+
+### Fixed
+
+- TV view: lists said "1.2M views views", and the down arrow could pass over a button at the start of a line.
+
 ## [1.11.1] - 2026-12-20
 
 ### Changed

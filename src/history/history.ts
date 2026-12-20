@@ -20,7 +20,7 @@ export type Order = 'up' | 'shuffle';
 
 /** The playlist a video was watched in, and how it was playing. */
 export interface PlaylistPlay {
-    /** The playlist's ID: YouTube's, or `my-…` for one of the viewer's own. */
+    /** The playlist's ID: YouTube's, or `my-…` for one of the viewer's own, or `day-…` for a day of the feed. */
     id:      string;
     repeat?: Repeat;
     order?:  Order;

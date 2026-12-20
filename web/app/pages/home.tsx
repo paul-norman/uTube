@@ -90,19 +90,36 @@ function ContinueWatching({ items }: { items: Item[] }): JSX.Element | null {
     );
 }
 
+/** The heading of the subscriptions feed, and what to do when one of its videos is marked as watched or not. */
+interface SubscriptionFeedProps {
+    /** The heading, or null for none. */
+    title?: string | null;
+
+    /** Called once a video has been marked as watched, or as not watched. */
+    onWatched?: () => void;
+}
+
 /**
  * The newest videos from the viewer's subscriptions.
  *
- * @param {{ title?: string | null }} props The heading, or null for none
+ * @param {SubscriptionFeedProps} props The heading
  *
  * @return {JSX.Element}
  */
-export function SubscriptionFeed({ title = t('nav.subscriptions') }: { title?: string | null }): JSX.Element {
+export function SubscriptionFeed({ title = t('nav.subscriptions'), onWatched }: SubscriptionFeedProps): JSX.Element {
     const watched                          = setting('show.watched');
     const { data, error, loading, reload } = useAsync(() => api<Page>('/feed'), [watched]);
     const [removed, setRemoved]            = useState<ReadonlySet<string>>(new Set());
 
     useEffect(() => setRemoved(new Set()), [data]);
+
+    const marked = (id: string, done: boolean) => {
+        if (done && !watched) {
+            setRemoved((ids) => new Set([...ids, id]));
+        }
+
+        onWatched?.();
+    };
 
     // Drawn afresh, from its first page, once the list with or without the watched videos is there.
     const list = useRef({ data, n: 0 });
@@ -127,7 +144,7 @@ export function SubscriptionFeed({ title = t('nav.subscriptions') }: { title?: s
                 first={data!}
                 more={(n) => `/feed?next=${q(n)}`}
                 removed={removed}
-                onWatched={(it, done) => done && !watched && setRemoved((ids) => new Set([...ids, it.id]))}
+                onWatched={(it, done) => marked(it.id, done)}
                 empty={t('feed.empty')}
             />
         </div>

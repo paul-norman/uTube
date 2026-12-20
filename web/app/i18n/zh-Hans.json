@@ -139,8 +139,12 @@
     "error.youtubeBlocked":       "YouTube 目前屏蔽了此服务器的网络地址（“确认你不是机器人”检查），因此无法播放视频。这在使用 VPN 或托管服务商时很常见，通常会自行恢复：请稍后再试，或让服务器换一种方式联网。",
     "error.youtubeFailed":        "YouTube 没有正常响应。请稍后再试。",
 
+    "feed.byDay": "按天",
     "feed.empty": "还没有视频。请订阅频道，或在“订阅内容 → 管理”中导入你的订阅。",
+    "feed.emptyDay": "这一天没有视频。",
     "feed.hideWatched": "隐藏已观看",
+    "feed.newestFirst": "最新优先",
+    "feed.playToday": "▶ 播放今天的视频",
     "feed.showWatched": "显示已观看",
 
     "history.clearAll":     "全部清除",
@@ -250,7 +254,7 @@
     "playlist.saved":   "✓ 已保存到您的播放列表",
     "playlist.saving":  "正在保存…",
 
-    "preset.about":   "一次设置下方大部分显示内容，然后按喜好更改。",
+    "preset.about":   "一次设置大部分显示内容，然后按喜好更改。",
     "preset.confirm": "这将替换你选择显示的内容。继续吗？",
     "preset.intro":   "你希望 μTube 是什么样子？之后可以在设置中更改每一项。",
     "preset.minimal": "简洁",
@@ -348,6 +352,7 @@
     "setting.playback.theatre":              "影院模式：播放器占满窗口宽度",
     "setting.privacy.history":               "保留观看记录",
     "setting.privacy.resume":                "记住我停止观看的位置",
+    "setting.show.byDay": "订阅内容页面按天分组",
     "setting.show.channelAvatars":           "频道头像",
     "setting.show.channelName":              "频道名称",
     "setting.show.chapters":                 "章节",

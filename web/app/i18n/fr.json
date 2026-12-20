@@ -139,8 +139,12 @@
     "error.youtubeBlocked":       "YouTube bloque pour le moment l'adresse internet de ce serveur (sa vérification anti-robot) : les vidéos ne peuvent pas être lues. C'est courant avec les VPN et les hébergeurs, et cela passe souvent tout seul : réessayez plus tard, ou connectez le serveur autrement.",
     "error.youtubeFailed":        "YouTube n'a pas répondu correctement. Réessayez dans un instant.",
 
+    "feed.byDay": "Par jour",
     "feed.empty": "Aucune vidéo pour l'instant. Abonnez-vous à des chaînes, ou importez vos abonnements dans Abonnements → Gérer.",
+    "feed.emptyDay": "Aucune vidéo de ce jour.",
     "feed.hideWatched": "Masquer les vidéos regardées",
+    "feed.newestFirst": "Plus récentes d'abord",
+    "feed.playToday": "▶ Lire celles du jour",
     "feed.showWatched": "Afficher les vidéos regardées",
 
     "history.clearAll":     "Tout effacer",
@@ -348,6 +352,7 @@
     "setting.playback.theatre":              "Mode cinéma : le lecteur sur toute la largeur",
     "setting.privacy.history":               "Conserver un historique des vidéos regardées",
     "setting.privacy.resume":                "Se souvenir où je me suis arrêté",
+    "setting.show.byDay": "Regrouper la page Abonnements par jour",
     "setting.show.channelAvatars":           "Avatars des chaînes",
     "setting.show.channelName":              "Noms des chaînes",
     "setting.show.chapters":                 "Chapitres",

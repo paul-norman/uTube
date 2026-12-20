@@ -9,6 +9,7 @@ import { CardMenu }        from './card-menu.tsx';
 import { fmtAgo, t }       from './i18n.ts';
 import { Svg }             from './layout.tsx';
 import { isUser, setting } from './state.ts';
+import { SubscribeButton } from './subscribe.tsx';
 
 import { fmtCount, fmtTime, linkParts, watchHref, type PlaylistPlay } from './util.ts';
 
@@ -400,6 +401,9 @@ export function Card({
                     {extra}
                 </div>
                 <div class="card-side">
+                    {it.type === 'channel' && isUser.value && setting('show.subscriptions') && (
+                        <SubscribeButton channelId={it.id} />
+                    )}
                     {menu && it.type === 'video' && (
                         <CardMenu video={it} finished={!!mark?.finished} onWatched={changeWatched} />
                     )}

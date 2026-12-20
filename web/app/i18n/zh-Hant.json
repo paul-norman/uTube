@@ -139,8 +139,12 @@
     "error.youtubeBlocked":       "YouTube 目前封鎖了這部伺服器的網路位址（「確認你不是機器人」檢查），因此無法播放影片。這在使用 VPN 或主機代管服務時很常見，通常會自行恢復：請稍後再試，或讓伺服器改用其他方式連線。",
     "error.youtubeFailed":        "YouTube 沒有正常回應。請稍後再試一次。",
 
+    "feed.byDay": "依日期",
     "feed.empty": "還沒有影片。請訂閱頻道，或在「訂閱內容 → 管理」中匯入你的訂閱。",
+    "feed.emptyDay": "這一天沒有影片。",
     "feed.hideWatched": "隱藏已觀看",
+    "feed.newestFirst": "最新優先",
+    "feed.playToday": "▶ 播放今天的影片",
     "feed.showWatched": "顯示已觀看",
 
     "history.clearAll":     "全部清除",
@@ -250,7 +254,7 @@
     "playlist.saved":   "✓ 已儲存至你的播放清單",
     "playlist.saving":  "正在儲存…",
 
-    "preset.about":   "一次設定下方大部分顯示內容，然後依喜好變更。",
+    "preset.about":   "一次設定大部分顯示內容，然後依喜好變更。",
     "preset.confirm": "這將取代你選擇顯示的內容。要繼續嗎？",
     "preset.intro":   "你希望 μTube 是什麼樣子？之後可以在設定中變更每一項。",
     "preset.minimal": "簡潔",
@@ -348,6 +352,7 @@
     "setting.playback.theatre":              "劇院模式：播放器佔滿視窗寬度",
     "setting.privacy.history":               "保留觀看記錄",
     "setting.privacy.resume":                "記住我停止觀看的位置",
+    "setting.show.byDay": "訂閱內容頁面依日期分組",
     "setting.show.channelAvatars":           "頻道大頭貼",
     "setting.show.channelName":              "頻道名稱",
     "setting.show.chapters":                 "章節",

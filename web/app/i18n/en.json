@@ -139,8 +139,12 @@
     "error.youtubeBlocked":       "YouTube is blocking this server's internet address for now (its \"not a bot\" check), so videos can't be played. This is common with VPNs and hosting providers, and often passes by itself: try again later, or connect the server another way.",
     "error.youtubeFailed":        "YouTube didn't answer properly. Try again in a moment.",
 
+    "feed.byDay": "By day",
     "feed.empty": "No videos yet. Subscribe to channels, or import your subscriptions under Subscriptions → Manage.",
+    "feed.emptyDay": "No videos from this day.",
     "feed.hideWatched": "Hide watched",
+    "feed.newestFirst": "Newest first",
+    "feed.playToday": "▶ Play today",
     "feed.showWatched": "Show watched",
 
     "history.clearAll":     "Clear all",
@@ -250,7 +254,7 @@
     "playlist.saved":   "✓ Saved to your playlists",
     "playlist.saving":  "Saving…",
 
-    "preset.about":   "Set most of \"What to show\" below in one go, then change what you like.",
+    "preset.about":   "Set most of \"What to show\" in one go, then change what you like.",
     "preset.confirm": "This replaces what you chose to show on these pages. Go on?",
     "preset.intro":   "How should μTube look for you? You can change every part of it later in Settings.",
     "preset.minimal": "Minimal",
@@ -348,6 +352,7 @@
     "setting.playback.theatre":              "Theatre mode: the player across the whole window",
     "setting.privacy.history":               "Keep a watch history",
     "setting.privacy.resume":                "Remember where I stopped watching",
+    "setting.show.byDay": "Group the Subscriptions page by day",
     "setting.show.channelAvatars":           "Channel avatars",
     "setting.show.channelName":              "Channel names",
     "setting.show.chapters":                 "Chapters",

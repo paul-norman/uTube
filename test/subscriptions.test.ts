@@ -221,6 +221,92 @@ describe('subscription service', () => {
         expect(new Set([...p1.items, ...p2.items].map((i) => i.id)).size).toBe(46);
     });
 
+    test('by day: the newest day first, each oldest first, in the viewer\'s time zone', async () => {
+        const { db, subs, u1 } = await setup();
+        const history          = new HistoryStore(db);
+        const add = (id: string, at: string) =>
+            db.run('INSERT INTO feed_videos (id, channel_id, title, published_at) VALUES (?, ?, ?, ?)', [
+                id,
+                A,
+                id,
+                Date.parse(at),
+            ]);
+        const ids = (day: { items: Array<{ id: string }> }) => day.items.map((i) => i.id);
+
+        await subs.subscribe(u1.id, A);
+        db.run('DELETE FROM feed_videos');
+        add('late_______', '2026-07-01T23:30:00Z'); // 2 July in London, 1 July in New York
+        add('morning____', '2026-07-02T08:00:00Z');
+        add('evening____', '2026-07-02T20:00:00Z');
+        add('older______', '2026-06-20T12:00:00Z');
+
+        const all    = { shorts: true };
+        const london = subs.days(u1.id, 'Europe/London', all);
+
+        expect(london.next).toBeUndefined();
+        expect(london.days.map((d) => [d.date, d.count, ids(d)])).toEqual([
+            ['2026-07-02', 3, ['late_______', 'morning____', 'evening____']],
+            ['2026-06-20', 1, ['older______']],
+        ]);
+        expect(subs.days(u1.id, 'America/New_York', all).days.map((d) => d.date)).toEqual([
+            '2026-07-02',
+            '2026-07-01',
+            '2026-06-20',
+        ]);
+        expect(subs.days(u1.id, 'Europe/London', { ...all, before: '2026-07-02' }).days.map((d) => d.date)).toEqual([
+            '2026-06-20',
+        ]);
+        expect(subs.day(u1.id, '2026-06-25', 'Europe/London', all)).toMatchObject({
+            count: 0,
+            items: [],
+            older: '2026-06-20',
+            newer: '2026-07-02',
+        });
+
+        // Playing starts at the first not watched; hidden ones go, except those kept.
+        const watched = { position: 600, duration: 600, finished: true };
+        const hidden  = { shorts: true, unwatched: true };
+
+        history.record(u1.id, 'late_______', watched, { history: true, resume: true });
+        expect(subs.day(u1.id, '2026-07-02', 'Europe/London', all)).toMatchObject({
+            count:    3,
+            playFrom: 'morning____',
+        });
+        expect(ids(subs.day(u1.id, '2026-07-02', 'Europe/London', hidden))).toEqual(['morning____', 'evening____']);
+        expect(ids(subs.day(u1.id, '2026-07-02', 'Europe/London', { ...hidden, keep: ['late_______'] }))).toEqual([
+            'late_______',
+            'morning____',
+            'evening____',
+        ]);
+        history.record(u1.id, 'older______', watched, { history: true, resume: true });
+        expect(subs.days(u1.id, 'Europe/London', hidden).days.map((d) => d.date)).toEqual(['2026-07-02']);
+        expect(subs.day(u1.id, '2026-06-20', 'Europe/London', all).playFrom).toBe('older______');
+    });
+
+    test('a long day comes in pages, and the list of days shows its first videos', async () => {
+        const { db, subs, u1 } = await setup();
+
+        await subs.subscribe(u1.id, A);
+        db.run('DELETE FROM feed_videos');
+
+        for (let i = 0; i < 130; i++) {
+            db.run('INSERT INTO feed_videos (id, channel_id, title, published_at) VALUES (?, ?, ?, ?)', [
+                `vid${String(i).padStart(8, '0')}`,
+                A,
+                `v${i}`,
+                Date.parse('2026-07-02T08:00:00Z') + Math.floor(i / 3), // some at the same moment
+            ]);
+        }
+
+        const p1 = subs.day(u1.id, '2026-07-02', 'UTC', { shorts: true });
+        const p2 = subs.day(u1.id, '2026-07-02', 'UTC', { shorts: true, cursor: p1.next });
+
+        expect([p1.items.length, p2.items.length, p2.next]).toEqual([100, 30, undefined]);
+        expect(new Set([...p1.items, ...p2.items].map((i) => i.id)).size).toBe(130);
+        expect(subs.days(u1.id, 'UTC', { shorts: true }).days[0]).toMatchObject({ count: 130 });
+        expect(subs.days(u1.id, 'UTC', { shorts: true }).days[0]!.items.length).toBe(24);
+    });
+
     test('imports queue new channels spaced out; the refresher fetches at most 2 per tick', async () => {
         const { db, subs, u1, fetched } = await setup();
 

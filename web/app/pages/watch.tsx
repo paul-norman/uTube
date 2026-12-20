@@ -20,7 +20,9 @@ import {
     type VideoItem,
 } from '../api.ts';
 
-import { fmtDate, fmtNumber, hasMessage, t }            from '../i18n.ts';
+import { fmtDate, fmtDay, fmtNumber, hasMessage, t }    from '../i18n.ts';
+import { dayOfList, dayPath }                           from '../days.ts';
+import { SubscribeButton }                              from '../subscribe.tsx';
 import { dequeue, Detour, queue }                       from '../queue.ts';
 import { isUser, playerOpen, rememberSetting, setting } from '../state.ts';
 
@@ -3272,7 +3274,7 @@ function Countdown({ next, onGo, onCancel }: CountdownProps): JSX.Element {
 
 /** A playlist being played: its title, videos and whose it is. */
 interface PlaylistData {
-    /** One of your own (kept by μTube): may change while you watch, so it isn't kept here long. */
+    /** One of your own (kept by μTube), or a day of the feed: may change while you watch, so it isn't kept long. */
     mine?:       boolean;
     title:       string;
     channel?:    { id: string; name?: string };
@@ -3327,11 +3329,15 @@ function usePlaylist(pl: PlaylistPlay | undefined, videoId: string): PlaylistSta
     const [error, setError] = useState<Error>();
 
     const shownList = useRef(list);
+    // What's been played of it: a day of the feed keeps these, though they've been watched (the rest of what's been
+    // watched is left out, if the viewer hides it).
+    const played    = useRef(new Set<string>());
 
     useEffect(() => {
         // Another playlist: nothing of the last one's applies.
         if (shownList.current !== list) {
             shownList.current = list;
+            played.current.clear();
             setError(undefined);
             setData(list ? playlists.get(list) : undefined);
         }
@@ -3342,12 +3348,16 @@ function usePlaylist(pl: PlaylistPlay | undefined, videoId: string): PlaylistSta
 
         let stop = false;
 
+        played.current.add(videoId);
+
         (async () => {
             try {
-                const mine = myPlaylistId(list);
+                const day  = dayOfList(list);
+                const mine = !!day || !!myPlaylistId(list);
                 let got    = mine ? undefined : playlists.get(list);
+                const path = mine ? `/me/playlists/${myPlaylistId(list)}` : `/playlists/${q(list)}`;
                 const pageUrl = (next?: string) =>
-                    (mine ? `/me/playlists/${mine}` : `/playlists/${q(list)}`) + (next ? `?next=${q(next)}` : '');
+                    day ? dayPath(day, next, played.current) : path + (next ? `?next=${q(next)}` : '');
 
                 if (!got) {
                     const r = await api<PlaylistData & Page & { name?: string; count?: number; watchLater?: boolean }>(
@@ -3355,12 +3365,12 @@ function usePlaylist(pl: PlaylistPlay | undefined, videoId: string): PlaylistSta
                     );
 
                     got = {
-                        title:      r.watchLater ? t('nav.watchLater') : (r.name ?? r.title),
+                        title:      day ? fmtDay(day) : r.watchLater ? t('nav.watchLater') : (r.name ?? r.title),
                         channel:    r.channel,
                         videoCount: r.count !== undefined ? String(r.count) : r.videoCount,
                         items:      onceEach(r.items),
                         next:       r.next,
-                        mine:       !!mine,
+                        mine,
                     };
 
                     if (!mine) {
@@ -3778,49 +3788,6 @@ function Chapters({ chapters, seek }: { chapters: NonNullable<Video['chapters']>
                 ))}
             </div>
         </section>
-    );
-}
-
-/**
- * Subscribes to or unsubscribes from a channel (signed-in viewers only).
- *
- * @param {{ channelId: string }} props The channel's ID
- *
- * @return {JSX.Element}
- */
-export function SubscribeButton({ channelId }: { channelId: string }): JSX.Element {
-    const [state, setState] = useState<boolean | null>(null);
-    const [busy, setBusy]   = useState(false);
-
-    useEffect(() => {
-        let stop = false;
-
-        setState(null); // the last channel's says nothing about this one
-        api<{ subscribed: boolean }>(`/subscriptions/${channelId}`).then(
-            (r) => !stop && setState(r.subscribed),
-            () => {},
-        );
-
-        return () => {
-            stop = true;
-        };
-    }, [channelId]);
-
-    const toggle = async () => {
-        setBusy(true);
-
-        try {
-            await api(`/subscriptions/${channelId}`, { method: state ? 'DELETE' : 'PUT' });
-            setState(!state);
-        } finally {
-            setBusy(false);
-        }
-    };
-
-    return (
-        <button class={`subscribe ${state ? 'on' : ''}`} disabled={busy || state === null} onClick={toggle}>
-            {state ? t('watch.subscribed') : t('watch.subscribe')}
-        </button>
     );
 }
 

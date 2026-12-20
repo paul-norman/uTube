@@ -246,6 +246,9 @@ export interface SettingsGroupsProps {
 
     /** Add links to each group at the top. */
     nav?: boolean;
+
+    /** What follows the groups, in line with them. */
+    children?: preact.ComponentChildren;
 }
 
 /**
@@ -256,7 +259,7 @@ export interface SettingsGroupsProps {
  *
  * @return {JSX.Element}
  */
-export function SettingsGroups({ schema, render, nav = false }: SettingsGroupsProps): JSX.Element {
+export function SettingsGroups({ schema, render, nav = false, children }: SettingsGroupsProps): JSX.Element {
     const groups = new Map<string, SettingDef[]>();
 
     for (const def of schema) {
@@ -310,7 +313,12 @@ export function SettingsGroups({ schema, render, nav = false }: SettingsGroupsPr
     ));
 
     if (!nav) {
-        return <>{sections}</>;
+        return (
+            <>
+                {sections}
+                {children}
+            </>
+        );
     }
 
     return (
@@ -326,7 +334,10 @@ export function SettingsGroups({ schema, render, nav = false }: SettingsGroupsPr
                     </button>
                 ))}
             </nav>
-            <div class="settings-body">{sections}</div>
+            <div class="settings-body">
+                {sections}
+                {children}
+            </div>
         </div>
     );
 }

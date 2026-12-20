@@ -139,8 +139,12 @@
     "error.youtubeBlocked":       "YouTube hiện đang chặn địa chỉ internet của máy chủ này (bước kiểm tra “không phải robot”), nên không phát được video. Điều này thường gặp với VPN và nhà cung cấp máy chủ, và thường tự hết: hãy thử lại sau, hoặc kết nối máy chủ theo cách khác.",
     "error.youtubeFailed":        "YouTube không phản hồi đúng. Hãy thử lại sau giây lát.",
 
+    "feed.byDay": "Theo ngày",
     "feed.empty": "Chưa có video nào. Hãy đăng ký kênh, hoặc nhập danh sách kênh đăng ký trong Kênh đăng ký → Quản lý.",
+    "feed.emptyDay": "Không có video nào trong ngày này.",
     "feed.hideWatched": "Ẩn video đã xem",
+    "feed.newestFirst": "Mới nhất trước",
+    "feed.playToday": "▶ Phát video hôm nay",
     "feed.showWatched": "Hiện video đã xem",
 
     "history.clearAll":     "Xóa tất cả",
@@ -250,7 +254,7 @@
     "playlist.saved":   "✓ Đã lưu vào danh sách phát của bạn",
     "playlist.saving":  "Đang lưu…",
 
-    "preset.about":   "Đặt một lần phần lớn những gì được hiển thị bên dưới, rồi thay đổi tùy ý.",
+    "preset.about":   "Đặt một lần phần lớn những gì được hiển thị, rồi thay đổi tùy ý.",
     "preset.confirm": "Thao tác này thay thế những gì bạn đã chọn hiển thị. Tiếp tục?",
     "preset.intro":   "Bạn muốn μTube trông như thế nào? Bạn có thể thay đổi mọi thứ sau trong Cài đặt.",
     "preset.minimal": "Tối giản",
@@ -348,6 +352,7 @@
     "setting.playback.theatre":              "Chế độ rạp chiếu phim: trình phát rộng hết cửa sổ",
     "setting.privacy.history":               "Lưu lịch sử xem",
     "setting.privacy.resume":                "Nhớ chỗ tôi đã dừng xem",
+    "setting.show.byDay": "Nhóm trang Kênh đăng ký theo ngày",
     "setting.show.channelAvatars":           "Ảnh đại diện kênh",
     "setting.show.channelName":              "Tên kênh",
     "setting.show.chapters":                 "Chương",

@@ -3,13 +3,17 @@ import { useRoute, useLocation } from 'preact-iso';
 
 import { api, q, type Channel as ChannelT, type Page, type PlaylistItem } from '../api.ts';
 
+import { dayOfList } from '../days.ts';
+
 import { t }               from '../i18n.ts';
 import { isUser, setting } from '../state.ts';
 
 import { Avatar, ErrorBox, ItemList, RichText, Spinner } from '../ui.tsx';
 
 import { useAsync }        from '../util.ts';
-import { SubscribeButton } from './watch.tsx';
+import { SubscribeButton } from '../subscribe.tsx';
+
+import { DayPage } from './days.tsx';
 
 import { MyPlaylistPage, myPlaylistId, SavePlaylistButton } from './library.tsx';
 
@@ -164,6 +168,12 @@ function ChannelTab({ id, tab }: { id: string; tab: string }): JSX.Element {
 export function Playlist(): JSX.Element {
     const { query } = useLocation();
     const mine      = myPlaylistId(query.list);
+
+    const day = dayOfList(query.list);
+
+    if (day) {
+        return <DayPage key={day} date={day} />;
+    }
 
     return mine ? <MyPlaylistPage key={mine} id={mine} /> : <YouTubePlaylist />;
 }

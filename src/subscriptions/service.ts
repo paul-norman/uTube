@@ -13,6 +13,7 @@ import { logger }               from '../log.ts';
 import { ytFetch }              from '../net.ts';
 import { StreamError }          from '../streams/types.ts';
 import { Cooldown }             from '../util/cooldown.ts';
+import { dayRange, localDay }   from '../util/days.ts';
 import type { VideoItem }       from '../youtube/normalize.ts';
 import { videoThumb }           from '../youtube/normalize.ts';
 import type { ImportedChannel } from './formats.ts';
@@ -32,6 +33,12 @@ const REFUSED_PAUSES_MS = [15 * MIN, 30 * MIN, 60 * MIN, 120 * MIN] as const;
 const KEEP_PER_CHANNEL  = 50;
 const MAX_SUBSCRIPTIONS = 5000;
 const FEED_PAGE         = 30;
+/** A day's videos: how many a page has, and how many the list of days shows of each. */
+const DAY_PAGE          = 100;
+const DAY_PREVIEW       = 24;
+/** The list of days: a page ends after this many days, or once it has this many videos. */
+const DAYS_PER_PAGE     = 7;
+const DAYS_PAGE_VIDEOS  = 60;
 
 /** YouTube refused a feed in a way that's about who asks, not about the channel (403, 429 or 503). */
 export class FeedRefused extends Error {}
@@ -43,6 +50,114 @@ export interface SubscribedChannel {
     subscribedAt: number;
     /** When its feed last came in (ms), or null if not yet. */
     updatedAt:    number | null;
+}
+
+/** Which of the feed's videos a viewer is shown. */
+export interface FeedFilter {
+    /** Whether to include Shorts. */
+    shorts:     boolean;
+    /** Leave out what was watched to the end. */
+    unwatched?: boolean;
+    /** Videos kept even so: those just played, so that a list being played doesn't lose its place. */
+    keep?:      string[];
+}
+
+/** One day of the feed, in the viewer's time zone: its videos, oldest first. */
+export interface FeedDay {
+    /** YYYY-MM-DD. */
+    date:      string;
+    /** How many videos it has in all. */
+    count:     number;
+    /** Where playing it starts: its first video not watched to the end, or its first when all were. */
+    playFrom?: string;
+    items:     VideoItem[];
+}
+
+/** A row of the feed. */
+interface FeedRow {
+    id:           string;
+    title:        string;
+    published_at: number;
+    views:        number | null;
+    short:        number;
+    channel_id:   string;
+    channel_name: string;
+}
+
+/** Whether the account watched the video to the end. */
+const FINISHED = `EXISTS (SELECT 1 FROM watch_history h
+             WHERE h.user_id = s.user_id AND h.video_id = v.id AND h.finished = 1)`;
+
+/** The videos a viewer is shown: the parameters are those of {@link shown}. */
+const SHOWN = `FROM feed_videos v
+         JOIN subscriptions s ON s.channel_id = v.channel_id AND s.user_id = ?
+         JOIN channels c ON c.id = v.channel_id
+         WHERE (? OR v.short = 0)
+           AND (? OR NOT ${FINISHED} OR v.id IN (SELECT value FROM json_each(?)))`;
+
+const COLUMNS = 'v.id, v.title, v.published_at, v.views, v.short, v.channel_id, c.name AS channel_name';
+
+/**
+ * The parameters of {@link SHOWN}.
+ *
+ * @param {number}     userId The account's ID
+ * @param {FeedFilter} f      What it's shown
+ *
+ * @return {[number, number, number, string]}
+ */
+const shown = (userId: number, f: FeedFilter): [number, number, number, string] => [
+    userId,
+    f.shorts ? 1 : 0,
+    f.unwatched ? 0 : 1,
+    JSON.stringify(f.keep ?? []),
+];
+
+/**
+ * A row of the feed as a list item.
+ *
+ * @param {FeedRow} r The row
+ *
+ * @return {VideoItem}
+ */
+const toItem = (r: FeedRow): VideoItem => ({
+    type:        'video',
+    id:          r.id,
+    title:       r.title,
+    channel:     { id: r.channel_id, name: r.channel_name || undefined },
+    views:       r.views != null ? `${compact.format(r.views)} views` : undefined,
+    viewCount:   r.views ?? undefined,
+    published:   relativeTime(r.published_at),
+    publishedAt: new Date(r.published_at).toISOString(),
+    thumbnail:   videoThumb(r.id),
+    short:       r.short ? true : undefined,
+});
+
+/**
+ * The cursor that carries on after a row.
+ *
+ * @param {FeedRow} r The row
+ *
+ * @return {string}
+ */
+const cursorAt = (r: FeedRow): string => Buffer.from(`${r.published_at}:${r.id}`).toString('base64url');
+
+/**
+ * Reads a cursor.
+ *
+ * @param {string} cursor The cursor
+ *
+ * @return {[number, string]}
+ *
+ * @throws {StreamError} When it isn't one
+ */
+function readCursor(cursor: string): [number, string] {
+    const [time, id] = Buffer.from(cursor, 'base64url').toString().split(':');
+
+    if (!time || !id || !Number.isFinite(Number(time))) {
+        throw new StreamError('invalid cursor', 400);
+    }
+
+    return [Number(time), id];
 }
 
 /**
@@ -291,78 +406,138 @@ export class SubscriptionService {
     /**
      * Newest first. `cursor` comes from the previous page's `next`.
      *
-     * @param {number}                               userId The account's ID
-     * @param {{ cursor?: string; shorts: boolean }} opts   `cursor`: the `next` value from the previous page; `shorts`:
-     *                                                      whether to include Shorts
+     * @param {number}                           userId The account's ID
+     * @param {FeedFilter & { cursor?: string }} opts   What it's shown, and the `next` value from the previous page
      *
      * @return {{ items: VideoItem[]; next?: string }}
      */
-    feed(
-        userId: number,
-        opts: { cursor?: string; shorts: boolean; unwatched?: boolean },
-    ): { items: VideoItem[]; next?: string } {
-        let before   = Number.MAX_SAFE_INTEGER;
-        let beforeId = '￿';
-
-        if (opts.cursor) {
-            const [t, id] = Buffer.from(opts.cursor, 'base64url').toString().split(':');
-
-            if (!t || !id || !Number.isFinite(Number(t))) {
-                throw new StreamError('invalid cursor', 400);
-            }
-
-            before = Number(t);
-            beforeId = id;
-        }
-
-        const rows = this.db
+    feed(userId: number, opts: FeedFilter & { cursor?: string }): { items: VideoItem[]; next?: string } {
+        const [before, beforeId] = opts.cursor ? readCursor(opts.cursor) : [Number.MAX_SAFE_INTEGER, '￿'];
+        const rows               = this.db
             .query(
-                `SELECT v.id, v.title, v.published_at, v.views, v.short, v.channel_id, c.name AS channel_name
-         FROM feed_videos v
-         JOIN subscriptions s ON s.channel_id = v.channel_id AND s.user_id = ?
-         JOIN channels c ON c.id = v.channel_id
-         WHERE (v.published_at < ? OR (v.published_at = ? AND v.id < ?)) AND (? OR v.short = 0)
-           AND (? OR NOT EXISTS (SELECT 1 FROM watch_history h
-             WHERE h.user_id = s.user_id AND h.video_id = v.id AND h.finished = 1))
+                `SELECT ${COLUMNS} ${SHOWN} AND (v.published_at < ? OR (v.published_at = ? AND v.id < ?))
          ORDER BY v.published_at DESC, v.id DESC LIMIT ?`,
             )
-            .all(
-                userId,
-                before,
-                before,
-                beforeId,
-                opts.shorts ? 1 : 0,
-                opts.unwatched ? 0 : 1,
-                FEED_PAGE + 1,
-            ) as Array<{
-            id:           string;
-            title:        string;
-            published_at: number;
-            views:        number | null;
-            short:        number;
-            channel_id:   string;
-            channel_name: string;
-        }>;
+            .all(...shown(userId, opts), before, before, beforeId, FEED_PAGE + 1) as FeedRow[];
         const page = rows.slice(0, FEED_PAGE);
-        const items: VideoItem[] = page.map((r) => ({
-            type:        'video',
-            id:          r.id,
-            title:       r.title,
-            channel:     { id: r.channel_id, name: r.channel_name || undefined },
-            views:       r.views != null ? `${compact.format(r.views)} views` : undefined,
-            viewCount:   r.views ?? undefined,
-            published:   relativeTime(r.published_at),
-            publishedAt: new Date(r.published_at).toISOString(),
-            thumbnail:   videoThumb(r.id),
-            short:       r.short ? true : undefined,
-        }));
-        const last = page.at(-1);
-        const next =
-            rows.length > FEED_PAGE && last
-                ? Buffer.from(`${last.published_at}:${last.id}`).toString('base64url')
-                : undefined;
 
-        return { items, next };
+        return { items: page.map(toItem), next: rows.length > FEED_PAGE ? cursorAt(page.at(-1)!) : undefined };
+    }
+
+    /**
+     * The feed by day, the newest day first: only days with something to show, each with its first videos.
+     *
+     * @param {number}                           userId The account's ID
+     * @param {string}                           tz     The viewer's time zone
+     * @param {FeedFilter & { before?: string }} opts   What it's shown, and the `next` value from the previous page
+     *                                                  (its last day)
+     *
+     * @return {{ days: FeedDay[]; next?: string }}
+     */
+    days(userId: number, tz: string, opts: FeedFilter & { before?: string }): { days: FeedDay[]; next?: string } {
+        const days: FeedDay[] = [];
+        let until             = opts.before ? dayRange(opts.before, tz)[0] : Number.MAX_SAFE_INTEGER;
+        let date              = this.dayBefore(userId, tz, until, opts);
+        let videos            = 0;
+
+        while (date && days.length < DAYS_PER_PAGE && videos < DAYS_PAGE_VIDEOS) {
+            const range = dayRange(date, tz);
+            const day   = this.dayVideos(userId, range, opts, DAY_PREVIEW);
+
+            days.push({ date, count: day.count, playFrom: day.playFrom, items: day.rows.map(toItem) });
+            videos += day.rows.length;
+            until   = range[0];
+            date    = this.dayBefore(userId, tz, until, opts);
+        }
+
+        return { days, next: date && days.at(-1)?.date };
+    }
+
+    /**
+     * One day of the feed, and the nearest days before and after it that have something to show.
+     *
+     * @param {number}                           userId The account's ID
+     * @param {string}                           date   The day (YYYY-MM-DD)
+     * @param {string}                           tz     The viewer's time zone
+     * @param {FeedFilter & { cursor?: string }} opts   What it's shown, and the `next` value from the previous page
+     *
+     * @return {FeedDay & { next?: string; older?: string; newer?: string }}
+     */
+    day(
+        userId: number,
+        date: string,
+        tz: string,
+        opts: FeedFilter & { cursor?: string },
+    ): FeedDay & { next?: string; older?: string; newer?: string } {
+        const range = dayRange(date, tz);
+        const day   = this.dayVideos(userId, range, opts, DAY_PAGE + 1, opts.cursor);
+        const page  = day.rows.slice(0, DAY_PAGE);
+        const after = this.db
+            .query(`SELECT min(v.published_at) AS at ${SHOWN} AND v.published_at >= ?`)
+            .get(...shown(userId, opts), range[1]) as { at: number | null };
+
+        return {
+            date,
+            count:    day.count,
+            playFrom: day.playFrom,
+            items:    page.map(toItem),
+            next:     day.rows.length > DAY_PAGE ? cursorAt(page.at(-1)!) : undefined,
+            older:    this.dayBefore(userId, tz, range[0], opts),
+            newer:    after.at === null ? undefined : localDay(after.at, tz),
+        };
+    }
+
+    /**
+     * The videos published in a time range, oldest first.
+     *
+     * @param {number}           userId   The account's ID
+     * @param {[number, number]} range    From when, and until when (ms)
+     * @param {FeedFilter}       filter   What it's shown
+     * @param {number}           limit    The most videos to give
+     * @param {string}           [cursor] Where to carry on from
+     *
+     * @return {{ count: number; playFrom?: string; rows: FeedRow[] }}
+     */
+    private dayVideos(
+        userId: number,
+        range: [number, number],
+        filter: FeedFilter,
+        limit: number,
+        cursor?: string,
+    ): { count: number; playFrom?: string; rows: FeedRow[] } {
+        const [after, afterId] = cursor ? readCursor(cursor) : [0, ''];
+        const inDay            = `${SHOWN} AND v.published_at >= ? AND v.published_at < ?`;
+        const params           = [...shown(userId, filter), ...range] as const;
+        const { n }            = this.db.query(`SELECT count(*) AS n ${inDay}`).get(...params) as { n: number };
+        const first = this.db
+            .query(`SELECT v.id ${inDay} ORDER BY ${FINISHED}, v.published_at, v.id LIMIT 1`)
+            .get(...params) as { id: string } | null;
+        const rows = this.db
+            .query(
+                `SELECT ${COLUMNS} ${inDay} AND (v.published_at > ? OR (v.published_at = ? AND v.id > ?))
+         ORDER BY v.published_at, v.id LIMIT ?`,
+            )
+            .all(...params, after, after, afterId, limit) as FeedRow[];
+
+        return { count: n, playFrom: first?.id, rows };
+    }
+
+    /**
+     * The last day with something to show before a moment.
+     *
+     * @param {number}     userId The account's ID
+     * @param {string}     tz     The viewer's time zone
+     * @param {number}     until  The moment (ms)
+     * @param {FeedFilter} filter What it's shown
+     *
+     * @return {string | undefined}
+     */
+    private dayBefore(userId: number, tz: string, until: number, filter: FeedFilter): string | undefined {
+        const { at } = this.db
+            .query(`SELECT max(v.published_at) AS at ${SHOWN} AND v.published_at < ?`)
+            .get(...shown(userId, filter), until) as { at: number | null };
+
+        return at === null ? undefined : localDay(at, tz);
     }
 
     // ---- refreshing ------------------------------------------------------------------------------------

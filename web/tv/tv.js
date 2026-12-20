@@ -378,14 +378,20 @@
             var dx    = r.left + r.width / 2 - fx;
             var dy    = r.top + r.height / 2 - fy;
             var ahead = keyCode === KEY.left ? -dx : keyCode === KEY.right ? dx : keyCode === KEY.up ? -dy : dy;
-            var aside = keyCode === KEY.left || keyCode === KEY.right ? Math.abs(dy) : Math.abs(dx);
+            var aside = Math.abs(dy) * 3;
+
+            // Up and down, what's above or below any part of it is straight ahead, if not as much as what's centred: a
+            // button at the start of a line of its own isn't passed over.
+            if (keyCode === KEY.up || keyCode === KEY.down) {
+                aside = Math.max(0, r.left - from.right, from.left - r.right) * 3 + Math.abs(dx) / 2;
+            }
 
             if (ahead <= 1) {
                 continue;
             }
 
             // Straight ahead beats nearer but off to the side.
-            var cost = ahead + aside * 3;
+            var cost = ahead + aside;
 
             if (cost < bestCost) {
                 best     = items[i];
@@ -615,7 +621,7 @@
         } else if (r[0] === 'history') {
             listScreen('history', t('nav.history'), '/history', t('history.empty'));
         } else if (setting('show.subscriptions') && me.kind === 'user') {
-            listScreen('home', t('nav.subscriptions'), '/feed', t('feed.empty'));
+            feedScreen();
         } else {
             searchScreen('');
         }
@@ -830,7 +836,9 @@
 
         // The feed words these in English (see docs/api.md): shown in English only.
         if (item.views && (!item.publishedAt || messages._lang === 'en')) {
-            meta.push(t('card.views', { views: item.views }));
+            // Most say "views" already; some are just a number and a unit ("2,3 Tr"), as in the web app's lists.
+            meta.push(/^[\d.,]+[\s\u00a0]?[^\s\d]{0,3}$/.test(item.views) ? t('card.views', { views: item.views }) :
+                item.views);
         }
 
         if (item.published && (!item.publishedAt || messages._lang === 'en')) {
@@ -1024,6 +1032,82 @@
 
         node.appendChild(grid(path, empty));
         place(node, node.querySelector('.tab.on'));
+    }
+
+    /**
+     * The subscriptions: Play today, if anything came out, and the newest videos.
+     *
+     * @return {void}
+     */
+    function feedScreen() {
+        var node = page('home', t('nav.subscriptions'));
+        var list = grid('/feed', t('feed.empty'));
+
+        node.appendChild(list);
+        place(node, node.querySelector('.tab.on'));
+
+        api('GET', todayPath(), null, function (err, day) {
+            if (!err && day && day.playFrom) {
+                node.insertBefore(button('button play-all', t('feed.playToday'), playToday), list);
+            }
+        });
+    }
+
+    /**
+     * The API path of today's videos, by the TV's own clock. Old browsers may not name their time zone, but its
+     * distance from UTC does for today.
+     *
+     * @return {string}
+     */
+    function todayPath() {
+        var two  = function (n) {
+            return (n < 10 ? '0' : '') + n;
+        };
+        var now  = new Date();
+        var east = -now.getTimezoneOffset();
+        var away = Math.abs(east);
+        var zone = (east < 0 ? '-' : '+') + two(Math.floor(away / 60)) + ':' + two(away % 60);
+
+        return '/feed/days/' + now.getFullYear() + '-' + two(now.getMonth() + 1) + '-' + two(now.getDate()) +
+            '?tz=' + encodeURIComponent(zone);
+    }
+
+    /**
+     * Plays today's videos one after another, from the first not watched yet: as they are now, not when the screen was
+     * drawn.
+     *
+     * @return {void}
+     */
+    function playToday() {
+        var path  = todayPath();
+        var items = [];
+        var from  = null;
+        var load  = function (next) {
+            api('GET', path + (next ? '&next=' + encodeURIComponent(next) : ''), null, function (err, day) {
+                if (err || !day) {
+                    return;
+                }
+
+                items = items.concat(day.items);
+                from  = from || day.playFrom;
+
+                if (day.next) {
+                    load(day.next);
+
+                    return;
+                }
+
+                for (var i = 0; i < items.length; i++) {
+                    if (items[i].id === from) {
+                        playFrom(items, i)();
+
+                        return;
+                    }
+                }
+            });
+        };
+
+        load(null);
     }
 
     /**

@@ -58,16 +58,6 @@ export function Settings(): JSX.Element {
                     {tj('settings.guestNotice', { signIn: <a href="/login">{t('nav.signIn')}</a> })}
                 </p>
             )}
-            {isUser.value && (
-                <section class="settings-group">
-                    <h2>{t('preset.title')}</h2>
-                    <p class="muted">{t('preset.about')}</p>
-                    <Presets
-                        ask={() => confirm(t('preset.confirm'))}
-                        onDone={(failed) => flash(failed ?? t('settings.saved'))}
-                    />
-                </section>
-            )}
             <SettingsGroups
                 nav
                 schema={schema}
@@ -102,8 +92,20 @@ export function Settings(): JSX.Element {
                         />
                     );
                 }}
-            />
-            {MOBILE && <PlayLog flash={flash} />}
+            >
+                {MOBILE && <PlayLog flash={flash} />}
+                {isUser.value && (
+                    <section class="settings-group">
+                        <h2>{t('preset.title')}</h2>
+                        <p class="muted">{t('preset.about')}</p>
+                        <Presets
+                            small
+                            ask={(p) => confirm(`${t(`preset.${p}About`)}\n\n${t('preset.confirm')}`)}
+                            onDone={(failed) => flash(failed ?? t('settings.saved'))}
+                        />
+                    </section>
+                )}
+            </SettingsGroups>
         </div>
     );
 }

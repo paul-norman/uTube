@@ -683,6 +683,10 @@ main {
     margin-block: -8px 0;
     margin-inline: -4px -8px;
 }
+.card.channel .card-side {
+    align-self: center;
+    margin:     0;
+}
 .card-side:empty {
     display: none;
 }
@@ -732,6 +736,16 @@ main {
         width:  80px;
         height: 80px;
     }
+    /* A channel: just its avatar, so that its name, handle and the Subscribe button have the room. */
+    .card.row.channel .card-link {
+        flex-basis: 80px;
+    }
+    .card.channel .card-meta {
+        overflow-wrap: anywhere;
+    }
+    .card.channel .subscribe {
+        padding-inline: 12px;
+    }
 }
 .more {
     display:         flex;
@@ -752,6 +766,17 @@ main {
 }
 .page-head .page-title {
     flex: 1;
+}
+.feed-head {
+    flex-wrap:     wrap;
+    gap:           8px 16px;
+    margin-bottom: 8px;
+}
+.feed-day {
+    margin-bottom: 32px;
+}
+.feed-day h2 {
+    margin: 8px 0;
 }
 /* Room for the scrollbar is kept on short pages too, or they would sit a little to the side of long ones. */
 html {
@@ -2160,7 +2185,7 @@ h1,
     unicode-bidi: plaintext;
 }
 
-/* How μTube starts out: a card to press for each preset (a new account's first page, and the settings). */
+/* How μTube starts out: a card to press for each preset (a new account's first page). */
 .presets {
     display:               grid;
     grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));

@@ -139,8 +139,12 @@
     "error.youtubeBlocked":       "현재 YouTube가 이 서버의 인터넷 주소를 차단하고 있어(봇 확인) 동영상을 재생할 수 없습니다. VPN이나 호스팅 업체에서 흔한 일이며 대개 저절로 풀립니다. 나중에 다시 시도하거나 서버를 다른 방식으로 연결하세요.",
     "error.youtubeFailed":        "YouTube가 제대로 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
 
+    "feed.byDay": "날짜별",
     "feed.empty": "아직 동영상이 없습니다. 채널을 구독하거나 구독 → 관리에서 구독 목록을 가져오세요.",
+    "feed.emptyDay": "이 날의 동영상이 없습니다.",
     "feed.hideWatched": "시청한 동영상 숨기기",
+    "feed.newestFirst": "최신순",
+    "feed.playToday": "▶ 오늘 동영상 재생",
     "feed.showWatched": "시청한 동영상 표시",
 
     "history.clearAll":     "모두 지우기",
@@ -250,7 +254,7 @@
     "playlist.saved":   "✓ 내 재생목록에 저장됨",
     "playlist.saving":  "저장 중…",
 
-    "preset.about":   "아래 표시 항목 대부분을 한 번에 설정한 뒤 원하는 대로 바꿀 수 있습니다.",
+    "preset.about":   "표시 항목 대부분을 한 번에 설정한 뒤 원하는 대로 바꿀 수 있습니다.",
     "preset.confirm": "표시하도록 선택한 항목이 대체됩니다. 계속할까요?",
     "preset.intro":   "μTube를 어떤 모습으로 사용할까요? 모든 항목은 나중에 설정에서 바꿀 수 있습니다.",
     "preset.minimal": "간결하게",
@@ -348,6 +352,7 @@
     "setting.playback.theatre":              "영화관 모드: 플레이어를 창 너비에 맞춤",
     "setting.privacy.history":               "시청 기록 남기기",
     "setting.privacy.resume":                "시청을 멈춘 위치 기억하기",
+    "setting.show.byDay": "구독 페이지를 날짜별로 묶기",
     "setting.show.channelAvatars":           "채널 프로필 사진",
     "setting.show.channelName":              "채널 이름",
     "setting.show.chapters":                 "챕터",

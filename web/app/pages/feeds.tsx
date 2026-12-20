@@ -5,10 +5,11 @@ import { fmtDate, t }                                from '../i18n.ts';
 import { me, rememberSetting, setting }              from '../state.ts';
 import { ErrorBox, ItemList, keepsWatched, Spinner } from '../ui.tsx';
 import { useAsync }                                  from '../util.ts';
+import { DayFeed, PlayToday }                        from './days.tsx';
 import { SubscriptionFeed }                          from './home.tsx';
 
 /**
- * The subscriptions feed: the newest videos from the channels the viewer follows.
+ * The subscriptions feed: the newest videos from the channels the viewer follows, in one list or by day.
  *
  * @return {JSX.Element}
  */
@@ -16,11 +17,23 @@ export function SubscriptionsPage(): JSX.Element {
     const shown    = setting('show.watched');
     const canHide  = keepsWatched() && !me.value?.settings.locked.includes('show.watched');
     const onToggle = () => void rememberSetting('show.watched', !shown).catch(() => {});
+    const byDay    = setting('show.byDay');
+    const onDays   = () => void rememberSetting('show.byDay', !byDay).catch(() => {});
+
+    // Goes up when a video is marked as watched or not: where playing today starts may have changed.
+    const [version, setVersion] = useState(0);
+    const onWatched             = () => setVersion((n) => n + 1);
 
     return (
         <div class="page">
-            <div class="page-head">
+            <div class="page-head feed-head">
                 <h1 class="page-title">{t('nav.subscriptions')}</h1>
+                <PlayToday version={version} />
+                {!me.value?.settings.locked.includes('show.byDay') && (
+                    <button class="pill" onClick={onDays}>
+                        {t(byDay ? 'feed.newestFirst' : 'feed.byDay')}
+                    </button>
+                )}
                 {canHide && (
                     <button class="pill" onClick={onToggle}>
                         {t(shown ? 'feed.hideWatched' : 'feed.showWatched')}
@@ -30,7 +43,11 @@ export function SubscriptionsPage(): JSX.Element {
                     {t('subs.manage')}
                 </a>
             </div>
-            <SubscriptionFeed title={null} />
+            {byDay ? (
+                <DayFeed onWatched={onWatched} />
+            ) : (
+                <SubscriptionFeed title={null} onWatched={onWatched} />
+            )}
         </div>
     );
 }

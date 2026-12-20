@@ -139,8 +139,12 @@
     "error.youtubeBlocked":       "O YouTube está bloqueando por enquanto o endereço de internet deste servidor (a verificação de que não é um robô), então não é possível reproduzir vídeos. Isso é comum com VPNs e provedores de hospedagem e costuma passar sozinho: tente mais tarde ou conecte o servidor de outra forma.",
     "error.youtubeFailed":        "O YouTube não respondeu direito. Tente de novo daqui a pouco.",
 
+    "feed.byDay": "Por dia",
     "feed.empty": "Ainda não há vídeos. Inscreva-se em canais ou importe suas inscrições em Inscrições → Gerenciar.",
+    "feed.emptyDay": "Nenhum vídeo deste dia.",
     "feed.hideWatched": "Ocultar assistidos",
+    "feed.newestFirst": "Mais recentes primeiro",
+    "feed.playToday": "▶ Reproduzir os de hoje",
     "feed.showWatched": "Mostrar assistidos",
 
     "history.clearAll":     "Limpar tudo",
@@ -348,6 +352,7 @@
     "setting.playback.theatre":              "Modo teatro: o player em toda a largura",
     "setting.privacy.history":               "Manter um histórico de exibição",
     "setting.privacy.resume":                "Lembrar onde parei de assistir",
+    "setting.show.byDay": "Agrupar a página Inscrições por dia",
     "setting.show.channelAvatars":           "Fotos dos canais",
     "setting.show.channelName":              "Nomes dos canais",
     "setting.show.chapters":                 "Capítulos",

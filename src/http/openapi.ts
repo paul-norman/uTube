@@ -342,6 +342,26 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
             response: 'ItemPage',
         },
     },
+    '/feed/days': {
+        get: {
+            summary: 'Subscription feed by day, the newest day first, each with its first videos: {days, next}',
+            tag:     'subscriptions',
+            auth:    'user',
+            query:   { tz: 'the time zone days are in: Europe/London, +01:00 (default UTC)', next: 'cursor' },
+        },
+    },
+    '/feed/days/{date}': {
+        get: {
+            summary: 'One day (YYYY-MM-DD) of the subscription feed, oldest first',
+            tag:     'subscriptions',
+            auth:    'user',
+            query: {
+                tz:   'the time zone the day is in: Europe/London, +01:00 (default UTC)',
+                next: 'cursor',
+                keep: 'video IDs (comma-separated) to keep although they are watched and show.watched is off',
+            },
+        },
+    },
     '/subscriptions': { get: { summary: 'Your subscriptions', tag: 'subscriptions', auth: 'user' } },
     '/subscriptions/export': {
         get: {

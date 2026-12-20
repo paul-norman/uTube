@@ -133,6 +133,8 @@ export const SETTINGS: readonly SettingDef[] = [
     bool('show.library', 'Saved videos', false, { accountOnly: true }),
     // Off: videos watched to the end leave the feed (known only with a history or the resume positions on).
     bool('show.watched', 'Watched videos in your subscriptions', true, { accountOnly: true }),
+    // The Subscriptions page: its videos under the day they came out, rather than in one list.
+    bool('show.byDay', 'Group the Subscriptions page by day', false, { accountOnly: true }),
     // With saved videos on: whether Watch later is shown beside the viewer's own playlists (it's kept either way).
     bool('show.watchLater', 'Watch later', true, { accountOnly: true }),
     // On the home page. Needs the resume positions: without privacy.resume there's nothing to continue.

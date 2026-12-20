@@ -198,6 +198,34 @@ export const fmtNumber = (n: number, options?: Intl.NumberFormatOptions): string
 export const fmtDate = (when: number | Date, options?: Intl.DateTimeFormatOptions): string =>
     new Date(when).toLocaleString(tagNow(), options ?? { dateStyle: 'medium', timeStyle: 'short' });
 
+/**
+ * A day's name, written the viewer's way: "Today", "Yesterday", or "Friday 18 December" (with its year, if another).
+ *
+ * @param {string} date           The date (YYYY-MM-DD)
+ * @param {Date}   [now=new Date()] The moment to measure from
+ *
+ * @return {string}
+ */
+export function fmtDay(date: string, now = new Date()): string {
+    const [year, month, day] = date.split('-').map(Number) as [number, number, number];
+    const ago = Math.round(
+        (Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(year, month - 1, day)) / 86_400_000,
+    );
+
+    if (ago === 0 || ago === 1) {
+        const name = new Intl.RelativeTimeFormat(tagNow(), { numeric: 'auto' }).format(-ago, 'day');
+
+        return name.charAt(0).toLocaleUpperCase(tagNow()) + name.slice(1);
+    }
+
+    return fmtDate(new Date(year, month - 1, day, 12), {
+        weekday: 'long',
+        day:     'numeric',
+        month:   'long',
+        year:    year === now.getFullYear() ? undefined : 'numeric',
+    });
+}
+
 /** Units for fmtAgo, largest first, with their length in seconds. */
 const AGO_UNITS: ReadonlyArray<[Intl.RelativeTimeFormatUnit, number]> = [
     ['year', 365 * 86400],

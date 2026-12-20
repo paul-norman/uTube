@@ -15,24 +15,27 @@ interface PresetsProps {
     /** Also keep a history and resume positions. */
     record?: boolean;
 
+    /** As small buttons with only the names (the settings page), rather than cards that say what each is like. */
+    small?: boolean;
+
     /** Asked before changing anything; the preset isn't applied when it returns false. */
-    ask?: () => boolean;
+    ask?: (preset: Preset) => boolean;
 
     /** Called with an error's message, or with none once it's done. */
     onDone: (error?: string) => void;
 }
 
 /**
- * A button for each preset, with what it's like.
+ * A button for each preset.
  *
  * @param {PresetsProps} props What else to switch on, and what to do once one is applied
  *
  * @return {JSX.Element}
  */
-export function Presets({ record = false, ask, onDone }: PresetsProps): JSX.Element {
+export function Presets({ record = false, small = false, ask, onDone }: PresetsProps): JSX.Element {
     const [busy, setBusy] = useState(false);
     const choose = async (preset: Preset) => {
-        if (ask && !ask()) {
+        if (ask && !ask(preset)) {
             return;
         }
 
@@ -48,6 +51,18 @@ export function Presets({ record = false, ask, onDone }: PresetsProps): JSX.Elem
             setBusy(false);
         }
     };
+
+    if (small) {
+        return (
+            <div class="row-actions">
+                {PRESETS.map((p) => (
+                    <button key={p} disabled={busy} onClick={() => choose(p)}>
+                        {t(`preset.${p}`)}
+                    </button>
+                ))}
+            </div>
+        );
+    }
 
     return (
         <div class="presets">
