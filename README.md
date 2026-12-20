@@ -264,7 +264,7 @@ if a TV doesn't get on with `/tv`.
 | `0`–`9` | jump to 0–90 % | `c` | captions on / off |
 | `Home` / `End` | start / end | `<` / `>` | slower / faster (saved, like the menu) |
 | `,` / `.` (paused) | a frame back / on | `Shift+N` / `Shift+P` | next video / previous in a playlist |
-| `/` | search box | | |
+| `t` | theatre mode | `/` | search box |
 
 Space plays or pauses whatever was clicked last (except in a text box or on a tick box); Enter presses the button or
 link that has the focus.

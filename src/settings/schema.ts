@@ -144,6 +144,8 @@ export const SETTINGS: readonly SettingDef[] = [
     choice('playback.next', 'Play the next video automatically', ['never', 'playlists', 'always'], 'playlists'),
     bool('playback.miniPlayer', 'Keep playing in a small player when you leave the video', true),
     bool('playback.fitPlayer', "Shape the player to the video (portrait and 4:3 videos without side bars)", true),
+    // As the button below the video (or "t") last left it. Only on screens wide enough for two columns.
+    bool('playback.theatre', 'Theatre mode: the player across the whole window', false),
     choice(
         'playback.quality',
         'Preferred quality',

@@ -2229,3 +2229,45 @@ h1,
 .continue {
     margin-bottom: 40px;
 }
+
+/* Theatre mode: the player right across the page, as high as still leaves room for the title; the rest in its usual
+   columns below. The column's parts are laid out beside the player, so that it needn't move in the page (which would
+   stop it). The last row takes up the height of the side column where that's longer. */
+@media (min-width: 1001px) {
+    .watch.theatre {
+        display:               grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1328px) 402px minmax(0, 1fr);
+        grid-template-rows:    repeat(20, auto) 1fr;
+        gap:                   0;
+        max-width:             none;
+    }
+    .watch.theatre.solo {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1280px) minmax(0, 1fr);
+    }
+    .watch.theatre > .primary {
+        display: contents;
+    }
+    .watch.theatre > .primary > * {
+        grid-column: 2;
+        min-width:   0;
+    }
+    .watch.theatre > .primary > .player {
+        grid-column:  1 / -1;
+        aspect-ratio: auto;
+        width:        100%;
+        height:       min(100vw / var(--video-aspect, 1.7778), 100dvh - var(--head) - 112px);
+        max-height:   none;
+        margin:       0;
+    }
+    .watch.theatre > .secondary {
+        grid-column:         3;
+        grid-row:            2 / -1;
+        margin-block-start:  16px;
+        margin-inline-start: 24px;
+    }
+}
+@media (max-width: 1000px) {
+    .theatre-button {
+        display: none;
+    }
+}

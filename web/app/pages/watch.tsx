@@ -1780,6 +1780,16 @@ const captionLanguage = (): string => document.documentElement.lang.split('-')[0
 
 const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
 
+/** What the keyboard shortcuts do beyond the player itself. */
+interface ShortcutActions {
+    /** Moves to the next video. */
+    next:    () => void;
+    /** Moves to the previous video. */
+    prev:    () => void;
+    /** Switches theatre mode on or off. */
+    theatre: () => void;
+}
+
 /**
  * YouTube's keyboard shortcuts: k or space play/pause; j/l 10 s back/on; ←/→ 5 s; ↑/↓ volume; m mute; f full screen; c
  * captions; 0-9 jump to 0-90 %; Home/End; , and . a frame while paused; < and > speed; Shift+N next video; Shift+P
@@ -1788,7 +1798,7 @@ const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
  *
  * @param {{ current: HTMLVideoElement | null }}   el     The video element
  * @param {{ current: HTMLDivElement | null }}     box    The player's outer element (for full screen)
- * @param {{ next: () => void; prev: () => void }} nav    Moves to the next or previous video
+ * @param {ShortcutActions}                        nav    What the keys do beyond the player
  * @param {boolean}                                active Whether the watch page is showing
  *
  * @return {{ text: string; n: number } | null} What to flash over the player, and a counter that changes with each key
@@ -1796,7 +1806,7 @@ const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
 function useShortcuts(
     el: { current: HTMLVideoElement | null },
     box: { current: HTMLDivElement | null },
-    nav: { next: () => void; prev: () => void },
+    nav: ShortcutActions,
     active: boolean,
 ): { text: string; n: number } | null {
     const [flash, setFlash] = useState<{ text: string; n: number } | null>(null);
@@ -1919,6 +1929,11 @@ function useShortcuts(
                     } else {
                         void box.current?.requestFullscreen().catch(() => {});
                     }
+
+                    break;
+                case 't':
+                case 'T':
+                    navRef.current.theatre();
 
                     break;
                 case 'c':
@@ -2707,7 +2722,13 @@ function WatchView(props: WatchViewProps): JSX.Element {
             }
         },
     };
-    const flash = useShortcuts(el, box, nav, !mini);
+    // Theatre mode: kept in the account's settings; for a guest, until the page is loaded again.
+    const [theatre, setTheatre] = useState(() => !!setting('playback.theatre'));
+    const toggleTheatre = () => {
+        setTheatre(!theatre);
+        void rememberSetting('playback.theatre', !theatre).catch(() => {});
+    };
+    const flash = useShortcuts(el, box, { ...nav, theatre: toggleTheatre }, !mini);
 
     useTrackButtons(nav, !!(next || relatedNext), !!(list && playlist.prev));
 
@@ -2792,8 +2813,9 @@ function WatchView(props: WatchViewProps): JSX.Element {
     const reason =
         video.reasonCode && hasMessage(reasonKey) ? t(reasonKey) : (video.reason ?? t('watch.cannotPlay'));
 
+    const layout = mini ? 'mini' : theatre ? 'theatre' : '';
     const classes =
-        `watch ${sideBar ? 'with-side' : 'solo'} ${loadingNext ? 'loading-next' : ''} ${mini ? 'mini' : ''}`;
+        `watch ${sideBar ? 'with-side' : 'solo'} ${loadingNext ? 'loading-next' : ''} ${layout}`;
     // The player takes the picture's shape (not with sound only: its thumbnail is always 16:9). "tall" is anything
     // narrower than 16:9, which the styles stop at the window's height.
     const soundOnly = audioOnly && video.playable;
@@ -2868,6 +2890,17 @@ function WatchView(props: WatchViewProps): JSX.Element {
                                 aria-label={t('watch.description')}
                             >
                                 <Svg d="description" />
+                            </button>
+                        )}
+                        {video.playable && (
+                            <button
+                                class={`pill icon-pill theatre-button ${theatre ? 'on' : ''}`}
+                                aria-pressed={theatre}
+                                onClick={toggleTheatre}
+                                title={t('watch.theatre')}
+                                aria-label={t('watch.theatre')}
+                            >
+                                <Svg d="theatre" />
                             </button>
                         )}
                         {video.playable && (
