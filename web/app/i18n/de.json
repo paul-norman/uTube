@@ -144,6 +144,8 @@
     "history.empty":        "Noch nichts.",
     "history.watched":      "Angesehen {when}",
 
+    "home.continue": "Weiterschauen",
+    "home.continueLess": "Weniger anzeigen",
     "home.hint": "Suche oben nach etwas oder füge einen YouTube-Link ein.",
 
     "library.create":              "Erstellen",
@@ -340,6 +342,7 @@
     "setting.show.channelName":              "Kanalnamen",
     "setting.show.chapters":                 "Kapitel",
     "setting.show.comments":                 "Kommentare",
+    "setting.show.continue":                 "„Weiterschauen“ auf der Startseite (dafür muss gemerkt werden, wo du aufgehört hast)",
     "setting.show.description":              "Videobeschreibung",
     "setting.show.dislikeCount":             "Dislikes",
     "setting.show.duration":                 "Videolängen",

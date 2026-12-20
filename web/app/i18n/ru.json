@@ -144,6 +144,8 @@
     "history.empty":        "Пока ничего нет.",
     "history.watched":      "Просмотрено {when}",
 
+    "home.continue": "Продолжить просмотр",
+    "home.continueLess": "Показать меньше",
     "home.hint": "Найдите что-нибудь через поиск вверху или вставьте ссылку на YouTube.",
 
     "library.create":              "Создать",
@@ -340,6 +342,7 @@
     "setting.show.channelName":              "Названия каналов",
     "setting.show.chapters":                 "Эпизоды",
     "setting.show.comments":                 "Комментарии",
+    "setting.show.continue":                 "«Продолжить просмотр» на главной (нужно запоминание места остановки)",
     "setting.show.description":              "Описание видео",
     "setting.show.dislikeCount":             "Число дизлайков",
     "setting.show.duration":                 "Длительность видео",

@@ -144,6 +144,8 @@
     "history.empty":        "Aún no hay nada.",
     "history.watched":      "Visto {when}",
 
+    "home.continue": "Seguir viendo",
+    "home.continueLess": "Mostrar menos",
     "home.hint": "Busca algo arriba o pega un enlace de YouTube.",
 
     "library.create":              "Crear",
@@ -340,6 +342,7 @@
     "setting.show.channelName":              "Nombres de los canales",
     "setting.show.chapters":                 "Capítulos",
     "setting.show.comments":                 "Comentarios",
+    "setting.show.continue":                 "Seguir viendo en la página de inicio (requiere recordar dónde lo dejaste)",
     "setting.show.description":              "Descripción del vídeo",
     "setting.show.dislikeCount":             "Número de «No me gusta»",
     "setting.show.duration":                 "Duración de los vídeos",

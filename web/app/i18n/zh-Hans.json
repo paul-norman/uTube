@@ -144,6 +144,8 @@
     "history.empty":        "还没有内容。",
     "history.watched":      "观看于 {when}",
 
+    "home.continue": "继续观看",
+    "home.continueLess": "收起",
     "home.hint": "在上方搜索内容，或粘贴 YouTube 链接。",
 
     "library.create":              "创建",
@@ -340,6 +342,7 @@
     "setting.show.channelName":              "频道名称",
     "setting.show.chapters":                 "章节",
     "setting.show.comments":                 "评论",
+    "setting.show.continue":                 "主页上的“继续观看”（需要记住停止位置）",
     "setting.show.description":              "视频说明",
     "setting.show.dislikeCount":             "踩数",
     "setting.show.duration":                 "视频时长",

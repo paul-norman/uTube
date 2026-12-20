@@ -1,12 +1,12 @@
-import type { JSX, RefObject }                  from 'preact';
-import { useEffect, useRef, useState }          from 'preact/hooks';
-import { useLocation }                          from 'preact-iso';
-import { api, q, type Page }                    from '../api.ts';
-import { fmtNumber, t, type MessageKey }        from '../i18n.ts';
-import { Svg }                                  from '../layout.tsx';
-import { isUser, setting }                      from '../state.ts';
-import { CatMark, ErrorBox, ItemList, Spinner } from '../ui.tsx';
-import { useAsync }                             from '../util.ts';
+import type { JSX, RefObject }                        from 'preact';
+import { useEffect, useRef, useState }                from 'preact/hooks';
+import { useLocation }                                from 'preact-iso';
+import { api, q, type Item, type Page }               from '../api.ts';
+import { fmtNumber, t, type MessageKey }              from '../i18n.ts';
+import { Svg }                                        from '../layout.tsx';
+import { isUser, narrowScreen, setting }              from '../state.ts';
+import { Card, CatMark, ErrorBox, ItemList, Spinner } from '../ui.tsx';
+import { useAsync }                                   from '../util.ts';
 
 /**
  * Home: the subscription feed when there is one; otherwise just an invitation to search.
@@ -14,19 +14,79 @@ import { useAsync }                             from '../util.ts';
  * @return {JSX.Element}
  */
 export function Home(): JSX.Element {
-    const feed = isUser.value && setting('show.subscriptions');
+    const feed    = isUser.value && setting('show.subscriptions');
+    const carryOn = isUser.value && setting('show.continue') && setting('privacy.resume');
+    const { data } = useAsync(
+        async (): Promise<Page> =>
+            // Not worth an error page: the subscriptions are still there.
+            carryOn ? api<Page>('/history/continue').catch(() => ({ items: [] })) : { items: [] },
+        [carryOn],
+    );
 
-    if (feed) {
-        return <SubscriptionFeed title={null} />;
+    if (!data) {
+        return <Spinner />;
+    }
+
+    const started = data.items.length > 0;
+
+    return (
+        <>
+            {started && <ContinueWatching items={data.items} />}
+            {feed && <SubscriptionFeed title={started ? undefined : null} />}
+            {!feed && !started && (
+                <div class="empty-home">
+                    <h1>
+                        <CatMark />μTube
+                    </h1>
+                    <p class="muted">{t('home.hint')}</p>
+                </div>
+            )}
+        </>
+    );
+}
+
+/** How many videos to continue show at first, on a wide screen and a narrow one. */
+const CONTINUE_WIDE   = 4;
+const CONTINUE_NARROW = 2;
+
+/**
+ * The videos the viewer stopped part way through: the last few, and the rest on request.
+ *
+ * @param {{ items: Item[] }} props The videos
+ *
+ * @return {JSX.Element | null}
+ */
+function ContinueWatching({ items }: { items: Item[] }): JSX.Element | null {
+    const [all, setAll]         = useState(false);
+    const [removed, setRemoved] = useState<ReadonlySet<string>>(new Set());
+    const left                  = items.filter((it) => !removed.has(it.id));
+    const few                   = narrowScreen.value ? CONTINUE_NARROW : CONTINUE_WIDE;
+
+    if (!left.length) {
+        return null;
     }
 
     return (
-        <div class="empty-home">
-            <h1>
-                <CatMark />μTube
-            </h1>
-            <p class="muted">{t('home.hint')}</p>
-        </div>
+        <section class="page continue">
+            <div class="page-head">
+                <h1 class="page-title">{t('home.continue')}</h1>
+                {left.length > few && (
+                    <button class="pill" onClick={() => setAll(!all)}>
+                        {t(all ? 'home.continueLess' : 'common.showMore')}
+                    </button>
+                )}
+            </div>
+            <div class="items grid">
+                {left.slice(0, all ? undefined : few).map((it) => (
+                    <Card
+                        key={it.id}
+                        it={it}
+                        // Marked as watched or not: either way there's nothing to continue.
+                        onWatched={() => setRemoved((ids) => new Set([...ids, it.id]))}
+                    />
+                ))}
+            </div>
+        </section>
     );
 }
 

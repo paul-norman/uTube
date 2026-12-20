@@ -2224,3 +2224,8 @@ h1,
     padding-inline-start: 60px;
     unicode-bidi:         plaintext;
 }
+
+/* The videos to continue, above the subscriptions on the home page. */
+.continue {
+    margin-bottom: 40px;
+}

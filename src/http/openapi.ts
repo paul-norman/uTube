@@ -429,6 +429,14 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
             query:   { ids: 'comma-separated video IDs (up to 100)' },
         },
     },
+    '/history/continue': {
+        get: {
+            summary:  'Videos stopped part way through, the last watched first (needs privacy.resume)',
+            tag:      'history',
+            auth:     'user',
+            response: 'ItemPage',
+        },
+    },
     '/history/{videoId}': {
         get: { summary: 'Where to resume a video (needs privacy.resume)', tag: 'history', auth: 'viewer' },
         post: {

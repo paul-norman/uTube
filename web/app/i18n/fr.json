@@ -144,6 +144,8 @@
     "history.empty":        "Rien pour l'instant.",
     "history.watched":      "Regardée {when}",
 
+    "home.continue": "Reprendre la lecture",
+    "home.continueLess": "Afficher moins",
     "home.hint": "Lancez une recherche ci-dessus, ou collez un lien YouTube.",
 
     "library.create":              "Créer",
@@ -340,6 +342,7 @@
     "setting.show.channelName":              "Noms des chaînes",
     "setting.show.chapters":                 "Chapitres",
     "setting.show.comments":                 "Commentaires",
+    "setting.show.continue":                 "Reprendre la lecture sur la page d’accueil (nécessite de mémoriser où vous vous êtes arrêté)",
     "setting.show.description":              "Description de la vidéo",
     "setting.show.dislikeCount":             "Nombre de « je n'aime pas »",
     "setting.show.duration":                 "Durée des vidéos",

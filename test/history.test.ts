@@ -70,3 +70,20 @@ describe('finished videos', () => {
         expect(history.watched(user, ['J6DHc9VoWig'])).toEqual({});
     });
 });
+
+test('videos to continue are those stopped part way, and finished ones only while watched again', async () => {
+    const { history, user } = await setup();
+    const at = (id: string, position: number, more = {}) =>
+        history.record(user, id, { position, duration: 600, ...more }, { history: false, resume: true });
+
+    at('partway----', 200);
+    at('juststarted', 5);
+    at('nearlyover-', 580);
+    at('finished---', 560, { finished: true });
+    at('watchagain-', 600, { finished: true });
+    at('watchagain-', 100);
+    history.record(user, 'livestream-', { position: 100, live: true }, BOTH);
+
+    expect(history.unfinished(user).map((i) => i.id).sort()).toEqual(['partway----', 'watchagain-']);
+    expect(history.unfinished(user).find((i) => i.id === 'watchagain-')).toMatchObject({ again: true });
+});

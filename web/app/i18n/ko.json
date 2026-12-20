@@ -144,6 +144,8 @@
     "history.empty":        "아직 아무것도 없습니다.",
     "history.watched":      "{when}에 시청",
 
+    "home.continue": "이어서 보기",
+    "home.continueLess": "간략히 보기",
     "home.hint": "위에서 검색하거나 YouTube 링크를 붙여넣으세요.",
 
     "library.create":              "만들기",
@@ -340,6 +342,7 @@
     "setting.show.channelName":              "채널 이름",
     "setting.show.chapters":                 "챕터",
     "setting.show.comments":                 "댓글",
+    "setting.show.continue":                 "홈에 이어서 보기 표시(멈춘 위치 기억 필요)",
     "setting.show.description":              "동영상 설명",
     "setting.show.dislikeCount":             "싫어요 수",
     "setting.show.duration":                 "동영상 길이",

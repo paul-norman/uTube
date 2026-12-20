@@ -6,6 +6,8 @@ import { videoThumb, type VideoItem } from '../youtube/normalize.ts';
 
 const MAX_ENTRIES       = 10_000;
 const PAGE              = 30;
+/** The most videos to continue watching. */
+const CONTINUE_MAX      = 12;
 /** Resume only if they stopped after the first 10 s and before the last 30 s. */
 const RESUME_MIN        = 10;
 const RESUME_END_MARGIN = 30;
@@ -128,6 +130,43 @@ export interface HistoryItem extends VideoItem {
     /** The playlist it was last watched in, if any. */
     playlist?: PlaylistPlay;
 }
+
+/** A row of `watch_history`, as the lists read it. */
+interface HistoryRow {
+    video_id:     string;
+    title:        string;
+    channel_id:   string;
+    channel_name: string;
+    duration:     number | null;
+    position:     number | null;
+    live:         number;
+    playlist:     string | null;
+    finished:     number;
+    finish_at:    number | null;
+    watched_at:   number;
+}
+
+/**
+ * A row as an item for a list.
+ *
+ * @param {HistoryRow} r The row
+ *
+ * @return {HistoryItem}
+ */
+const toItem = (r: HistoryRow): HistoryItem => ({
+    type:      'video',
+    id:        r.video_id,
+    title:     r.title || r.video_id,
+    channel:   r.channel_id ? { id: r.channel_id, name: r.channel_name || undefined } : undefined,
+    duration:  r.duration ?? undefined,
+    thumbnail: videoThumb(r.video_id),
+    streamed:  r.live ? true : undefined,
+    watchedAt: new Date(r.watched_at).toISOString(),
+    progress:  r.duration && r.position != null ? Math.min(1, r.position / r.duration) : undefined,
+    finished:  r.finished ? true : undefined,
+    again:     isAgain(r),
+    playlist:  r.playlist ? playlistPlay(JSON.parse(r.playlist)) : undefined,
+});
 
 /**
  * A string cut to a length, or an empty string for anything that isn't a string.
@@ -288,40 +327,40 @@ export class HistoryStore {
                     FROM watch_history
          WHERE user_id = ? AND in_history = 1 AND watched_at < ? ORDER BY watched_at DESC LIMIT ?`,
             )
-            .all(userId, Number.isFinite(before) ? before : Number.MAX_SAFE_INTEGER, PAGE + 1) as Array<{
-            video_id:     string;
-            title:        string;
-            channel_id:   string;
-            channel_name: string;
-            duration:     number | null;
-            position:     number | null;
-            live:         number;
-            playlist:     string | null;
-            finished:     number;
-            finish_at:    number | null;
-            watched_at:   number;
-        }>;
-        const page = rows.slice(0, PAGE);
-        const items: HistoryItem[] = page.map((r) => ({
-            type:      'video',
-            id:        r.video_id,
-            title:     r.title || r.video_id,
-            channel:   r.channel_id ? { id: r.channel_id, name: r.channel_name || undefined } : undefined,
-            duration:  r.duration ?? undefined,
-            thumbnail: videoThumb(r.video_id),
-            streamed:  r.live ? true : undefined,
-            watchedAt: new Date(r.watched_at).toISOString(),
-            progress:  r.duration && r.position != null ? Math.min(1, r.position / r.duration) : undefined,
-            finished:  r.finished ? true : undefined,
-            again:     isAgain(r),
-            playlist:  r.playlist ? playlistPlay(JSON.parse(r.playlist)) : undefined,
-        }));
-        const last = page.at(-1);
+            .all(userId, Number.isFinite(before) ? before : Number.MAX_SAFE_INTEGER, PAGE + 1) as HistoryRow[];
+        const page  = rows.slice(0, PAGE);
+        const items = page.map(toItem);
+        const last  = page.at(-1);
 
         return {
             items,
             next: rows.length > PAGE && last ? Buffer.from(String(last.watched_at)).toString('base64url') : undefined,
         };
+    }
+
+    /**
+     * The videos an account stopped part way through, the last watched first: those that would resume. One finished
+     * before counts only while it's being watched again.
+     *
+     * @param {number} userId The account's ID
+     *
+     * @return {HistoryItem[]}
+     */
+    unfinished(userId: number): HistoryItem[] {
+        const rows = this.db
+            .query(
+                `SELECT video_id, title, channel_id, channel_name, duration, position, live, playlist, finished,
+                    finish_at, watched_at
+                    FROM watch_history
+         WHERE user_id = ? AND live = 0 AND duration > 0 AND position >= ? AND position <= duration - ?
+         ORDER BY watched_at DESC LIMIT ?`,
+            )
+            .all(userId, RESUME_MIN, RESUME_END_MARGIN, 3 * CONTINUE_MAX) as HistoryRow[];
+
+        return rows
+            .filter((r) => !r.finished || isAgain(r))
+            .slice(0, CONTINUE_MAX)
+            .map(toItem);
     }
 
     /**

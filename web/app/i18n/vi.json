@@ -144,6 +144,8 @@
     "history.empty":        "Chưa có gì.",
     "history.watched":      "Đã xem {when}",
 
+    "home.continue": "Xem tiếp",
+    "home.continueLess": "Ẩn bớt",
     "home.hint": "Hãy tìm kiếm ở ô phía trên, hoặc dán một đường liên kết YouTube.",
 
     "library.create":              "Tạo",
@@ -340,6 +342,7 @@
     "setting.show.channelName":              "Tên kênh",
     "setting.show.chapters":                 "Chương",
     "setting.show.comments":                 "Bình luận",
+    "setting.show.continue":                 "Xem tiếp trên trang chủ (cần bật ghi nhớ vị trí đã dừng)",
     "setting.show.description":              "Mô tả video",
     "setting.show.dislikeCount":             "Số lượt không thích",
     "setting.show.duration":                 "Thời lượng video",

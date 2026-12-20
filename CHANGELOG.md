@@ -13,6 +13,8 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
 - The side menu can list your own playlists, under a chevron beside Playlists (Settings → What to show, off at first; on
   with "Like YouTube"). The subscribed channels fold away under a chevron too, and can be switched off. Both lists follow
   as you subscribe or make playlists.
+- "Continue watching" on the home page: the videos you stopped part way through, above your subscriptions (Settings →
+  What to show, off at first; on with "Like YouTube"). It needs "Remember where I stopped watching".
 
 ## [1.10.0] - 2026-12-20
 

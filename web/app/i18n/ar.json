@@ -144,6 +144,8 @@
     "history.empty":        "لا شيء بعد.",
     "history.watched":      "تمت المشاهدة {when}",
 
+    "home.continue": "متابعة المشاهدة",
+    "home.continueLess": "عرض أقل",
     "home.hint": "ابحث عن شيء في الأعلى، أو الصق رابط YouTube.",
 
     "library.create":              "إنشاء",
@@ -340,6 +342,7 @@
     "setting.show.channelName":              "أسماء القنوات",
     "setting.show.chapters":                 "الفصول",
     "setting.show.comments":                 "التعليقات",
+    "setting.show.continue":                 "متابعة المشاهدة في الصفحة الرئيسية (تتطلب تذكّر موضع التوقف)",
     "setting.show.description":              "وصف الفيديو",
     "setting.show.dislikeCount":             "عدد مرات عدم الإعجاب",
     "setting.show.duration":                 "مدة الفيديوهات",

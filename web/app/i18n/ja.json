@@ -144,6 +144,8 @@
     "history.empty":        "まだ何もありません。",
     "history.watched":      "{when} に視聴",
 
+    "home.continue": "続きを見る",
+    "home.continueLess": "折りたたむ",
     "home.hint": "上の検索ボックスで検索するか、YouTube のリンクを貼り付けてください。",
 
     "library.create":              "作成",
@@ -340,6 +342,7 @@
     "setting.show.channelName":              "チャンネル名",
     "setting.show.chapters":                 "チャプター",
     "setting.show.comments":                 "コメント",
+    "setting.show.continue":                 "ホームに「続きを見る」を表示（停止位置の記憶が必要）",
     "setting.show.description":              "動画の説明",
     "setting.show.dislikeCount":             "低評価数",
     "setting.show.duration":                 "動画の長さ",

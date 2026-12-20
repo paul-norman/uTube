@@ -131,6 +131,8 @@ export const SETTINGS: readonly SettingDef[] = [
     bool('show.library', 'Saved videos', false, { accountOnly: true }),
     // With saved videos on: whether Watch later is shown beside the viewer's own playlists (it's kept either way).
     bool('show.watchLater', 'Watch later', true, { accountOnly: true }),
+    // On the home page. Needs the resume positions: without privacy.resume there's nothing to continue.
+    bool('show.continue', 'Continue watching on the home page', false, { accountOnly: true }),
     // Sections of the side menu; each also folds away, per browser.
     bool('show.menuChannels', 'Subscribed channels in the side menu', true, { accountOnly: true }),
     bool('show.menuPlaylists', 'Your playlists in the side menu', false, { accountOnly: true }),
@@ -218,6 +220,7 @@ export const YOUTUBE_PRESET: Readonly<Record<string, SettingValue>> = {
     'show.searchSuggestions': true,
     'show.subscriptions':     true,
     'show.library':           true,
+    'show.continue':          true,
     'show.menuPlaylists':     true,
     'playback.autoplay':      true,
 };

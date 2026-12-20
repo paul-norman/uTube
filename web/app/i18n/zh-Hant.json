@@ -144,6 +144,8 @@
     "history.empty":        "目前還沒有內容。",
     "history.watched":      "觀看於 {when}",
 
+    "home.continue": "繼續觀看",
+    "home.continueLess": "收合",
     "home.hint": "在上方搜尋內容，或貼上 YouTube 連結。",
 
     "library.create":              "建立",
@@ -340,6 +342,7 @@
     "setting.show.channelName":              "頻道名稱",
     "setting.show.chapters":                 "章節",
     "setting.show.comments":                 "留言",
+    "setting.show.continue":                 "首頁上的「繼續觀看」（需要記住停止位置）",
     "setting.show.description":              "影片說明",
     "setting.show.dislikeCount":             "倒讚數",
     "setting.show.duration":                 "影片長度",

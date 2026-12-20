@@ -3,12 +3,13 @@ import { Hono }              from 'hono';
 import type { AccountStore } from '../accounts/store.ts';
 import { StreamError }       from '../streams/types.ts';
 
-import { playlistPlay, type HistoryStore } from '../history/history.ts';
-import type { LibraryStore }               from '../library/library.ts';
+import { playlistPlay, type HistoryItem, type HistoryStore } from '../history/history.ts';
+
+import type { LibraryStore } from '../library/library.ts';
 
 import { requireUser, requireViewer, type AppContext, type AppEnv } from './auth.ts';
 
-import { projectItems, viewerSettings } from './content-routes.ts';
+import { projectItems, viewerSettings, type Settings } from './content-routes.ts';
 
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
 
@@ -31,6 +32,26 @@ export function enforceRecordingSettings(store: AccountStore, history: HistorySt
     } else if (!s['privacy.resume']) {
         history.clear(userId, 'resume');
     }
+}
+
+/**
+ * Watched videos as a list shows them: with what the viewer's settings hide left out, and what was watched of each.
+ *
+ * @param {HistoryItem[]} items The videos
+ * @param {Settings}      s     The viewer's settings
+ *
+ * @return {unknown[]}
+ */
+function asWatched(items: HistoryItem[], s: Settings): unknown[] {
+    return projectItems(items, { ...s, 'show.shorts': true, 'show.live': true }).map((it, i) => ({
+        ...it,
+        watchedAt: items[i]!.watchedAt,
+        progress:  items[i]!.progress,
+        finished:  items[i]!.finished,
+        again:     items[i]!.again,
+        streamed:  items[i]!.streamed,
+        playlist:  items[i]!.playlist,
+    }));
 }
 
 /**
@@ -78,6 +99,14 @@ export function createHistoryRoutes(
             .slice(0, 100);
 
         return c.json(history.watched(v.user.id, ids));
+    });
+
+    /** Videos stopped part way through, to continue. Empty unless the positions are kept. */
+    api.get('/history/continue', (c) => {
+        const v = requireUser(c);
+        const s = viewerSettings(c, store);
+
+        return c.json({ items: s['privacy.resume'] ? asWatched(history.unfinished(v.user.id), s) : [] });
     });
 
     /** The player reports progress here (every ~15 s, on pause, on leaving). A no-op unless enabled. */
@@ -139,21 +168,9 @@ export function createHistoryRoutes(
             throw new StreamError('watch history is switched off in your settings', 403, false, 'historyOff');
         }
 
-        const page      = history.list(v.user.id, c.req.query('next'));
-        const projected = projectItems(page.items, { ...s, 'show.shorts': true, 'show.live': true });
+        const page = history.list(v.user.id, c.req.query('next'));
 
-        return c.json({
-            items: projected.map((it, i) => ({
-                ...it,
-                watchedAt: page.items[i]!.watchedAt,
-                progress:  page.items[i]!.progress,
-                finished:  page.items[i]!.finished,
-                again:     page.items[i]!.again,
-                streamed:  page.items[i]!.streamed,
-                playlist:  page.items[i]!.playlist,
-            })),
-            next: page.next,
-        });
+        return c.json({ items: asWatched(page.items, s), next: page.next });
     });
 
     api.delete('/history/:videoId', (c) => {

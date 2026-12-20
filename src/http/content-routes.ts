@@ -27,7 +27,7 @@ import type { ChannelRef, Item }      from '../youtube/normalize.ts';
 import { requireViewer, type AppContext, type AppEnv } from './auth.ts';
 
 /** A viewer's settings, by key. */
-type Settings = Record<string, SettingValue>;
+export type Settings = Record<string, SettingValue>;
 
 /** A channel as the viewer may see it: the fields their settings hide are left out. */
 interface ChannelView {

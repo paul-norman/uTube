@@ -144,6 +144,8 @@
     "history.empty":        "Nothing yet.",
     "history.watched":      "Watched {when}",
 
+    "home.continue": "Continue watching",
+    "home.continueLess": "Show less",
     "home.hint": "Search for something above, or paste a YouTube link.",
 
     "library.create":              "Create",
@@ -340,6 +342,7 @@
     "setting.show.channelName":              "Channel names",
     "setting.show.chapters":                 "Chapters",
     "setting.show.comments":                 "Comments",
+    "setting.show.continue":                 "Continue watching on the home page (needs \"Remember where I stopped watching\")",
     "setting.show.description":              "Video description",
     "setting.show.dislikeCount":             "Dislike counts",
     "setting.show.duration":                 "Video lengths",
