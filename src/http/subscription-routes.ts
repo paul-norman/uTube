@@ -56,7 +56,11 @@ export function createSubscriptionRoutes(
 
     api.get('/feed', async (c) => {
         const { userId, s } = ctx(c);
-        const page          = subs.feed(userId, { cursor: c.req.query('next'), shorts: !!s['show.shorts'] });
+        const page = subs.feed(userId, {
+            cursor:    c.req.query('next'),
+            shorts:    !!s['show.shorts'],
+            unwatched: !s['show.watched'],
+        });
 
         return c.json({ items: projectItems(await withBranding(page.items, s, community), s), next: page.next });
     });

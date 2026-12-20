@@ -138,6 +138,8 @@
     "error.youtubeFailed":        "YouTube hat nicht richtig geantwortet. Versuche es gleich noch einmal.",
 
     "feed.empty": "Noch keine Videos. Abonniere Kanäle oder importiere deine Abos unter Abos → Verwalten.",
+    "feed.hideWatched": "Angesehene ausblenden",
+    "feed.showWatched": "Angesehene anzeigen",
 
     "history.clearAll":     "Alles löschen",
     "history.clearConfirm": "Den gesamten Wiedergabeverlauf löschen?",
@@ -359,6 +361,7 @@
     "setting.show.thumbnails":               "Thumbnails",
     "setting.show.uploadDate":               "Uploaddaten",
     "setting.show.viewCount":                "Aufrufzahlen",
+    "setting.show.watched":                  "Angesehene Videos in deinen Abos",
     "setting.show.watchLater":               "Später ansehen",
     "setting.sponsorblock.enabled":          "SponsorBlock",
     "setting.sponsorblock.exclusive_access": "Hinweise für das ganze Video (exklusiver Zugang usw.)",

@@ -138,6 +138,8 @@
     "error.youtubeFailed":        "لم يستجب YouTube بشكل صحيح. أعد المحاولة بعد قليل.",
 
     "feed.empty": "لا توجد فيديوهات بعد. اشترك في قنوات، أو استورد اشتراكاتك من الاشتراكات ← إدارة.",
+    "feed.hideWatched": "إخفاء ما تمت مشاهدته",
+    "feed.showWatched": "إظهار ما تمت مشاهدته",
 
     "history.clearAll":     "محو الكل",
     "history.clearConfirm": "هل تريد محو سجلّ المشاهدة بالكامل؟",
@@ -359,6 +361,7 @@
     "setting.show.thumbnails":               "الصور المصغّرة",
     "setting.show.uploadDate":               "تواريخ التحميل",
     "setting.show.viewCount":                "عدد المشاهدات",
+    "setting.show.watched":                  "الفيديوهات التي تمت مشاهدتها في اشتراكاتك",
     "setting.show.watchLater":               "المشاهدة لاحقًا",
     "setting.sponsorblock.enabled":          "SponsorBlock",
     "setting.sponsorblock.exclusive_access": "تسميات الفيديو بالكامل (وصول حصري، إلخ)",

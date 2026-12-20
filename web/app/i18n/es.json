@@ -138,6 +138,8 @@
     "error.youtubeFailed":        "YouTube no respondió correctamente. Vuelve a intentarlo en un momento.",
 
     "feed.empty": "Aún no hay vídeos. Suscríbete a canales o importa tus suscripciones en Suscripciones → Gestionar.",
+    "feed.hideWatched": "Ocultar vistos",
+    "feed.showWatched": "Mostrar vistos",
 
     "history.clearAll":     "Borrar todo",
     "history.clearConfirm": "¿Borrar todo tu historial de reproducciones?",
@@ -359,6 +361,7 @@
     "setting.show.thumbnails":               "Miniaturas",
     "setting.show.uploadDate":               "Fechas de subida",
     "setting.show.viewCount":                "Número de visualizaciones",
+    "setting.show.watched":                  "Vídeos vistos en tus suscripciones",
     "setting.show.watchLater":               "Ver más tarde",
     "setting.sponsorblock.enabled":          "SponsorBlock",
     "setting.sponsorblock.exclusive_access": "Etiquetas de todo el vídeo (acceso exclusivo, etc.)",

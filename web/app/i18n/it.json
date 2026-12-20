@@ -138,6 +138,8 @@
     "error.youtubeFailed":        "YouTube non ha risposto correttamente. Riprova tra un attimo.",
 
     "feed.empty": "Ancora nessun video. Iscriviti a dei canali, o importa le tue iscrizioni in Iscrizioni → Gestisci.",
+    "feed.hideWatched": "Nascondi già visti",
+    "feed.showWatched": "Mostra già visti",
 
     "history.clearAll":     "Cancella tutto",
     "history.clearConfirm": "Cancellare tutta la cronologia visualizzazioni?",
@@ -359,6 +361,7 @@
     "setting.show.thumbnails":               "Miniature",
     "setting.show.uploadDate":               "Date di caricamento",
     "setting.show.viewCount":                "Numero di visualizzazioni",
+    "setting.show.watched":                  "Video già visti nelle tue iscrizioni",
     "setting.show.watchLater":               "Guarda più tardi",
     "setting.sponsorblock.enabled":          "SponsorBlock",
     "setting.sponsorblock.exclusive_access": "Etichette per tutto il video (accesso esclusivo, ecc.)",

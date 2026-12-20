@@ -138,6 +138,8 @@
     "error.youtubeFailed":        "YouTube không phản hồi đúng. Hãy thử lại sau giây lát.",
 
     "feed.empty": "Chưa có video nào. Hãy đăng ký kênh, hoặc nhập danh sách kênh đăng ký trong Kênh đăng ký → Quản lý.",
+    "feed.hideWatched": "Ẩn video đã xem",
+    "feed.showWatched": "Hiện video đã xem",
 
     "history.clearAll":     "Xóa tất cả",
     "history.clearConfirm": "Xóa toàn bộ lịch sử xem của bạn?",
@@ -359,6 +361,7 @@
     "setting.show.thumbnails":               "Hình thu nhỏ",
     "setting.show.uploadDate":               "Ngày tải lên",
     "setting.show.viewCount":                "Số lượt xem",
+    "setting.show.watched":                  "Video đã xem trong kênh đăng ký của bạn",
     "setting.show.watchLater":               "Xem sau",
     "setting.sponsorblock.enabled":          "SponsorBlock",
     "setting.sponsorblock.exclusive_access": "Nhãn cho cả video (quyền truy cập độc quyền, v.v.)",

@@ -98,7 +98,18 @@ function ContinueWatching({ items }: { items: Item[] }): JSX.Element | null {
  * @return {JSX.Element}
  */
 export function SubscriptionFeed({ title = t('nav.subscriptions') }: { title?: string | null }): JSX.Element {
-    const { data, error, loading, reload } = useAsync(() => api<Page>('/feed'), []);
+    const watched                          = setting('show.watched');
+    const { data, error, loading, reload } = useAsync(() => api<Page>('/feed'), [watched]);
+    const [removed, setRemoved]            = useState<ReadonlySet<string>>(new Set());
+
+    useEffect(() => setRemoved(new Set()), [data]);
+
+    // Drawn afresh, from its first page, once the list with or without the watched videos is there.
+    const list = useRef({ data, n: 0 });
+
+    if (data && list.current.data !== data) {
+        list.current = { data, n: list.current.n + 1 };
+    }
 
     if (error) {
         return <ErrorBox error={error} retry={reload} />;
@@ -112,8 +123,11 @@ export function SubscriptionFeed({ title = t('nav.subscriptions') }: { title?: s
         <div class="page">
             {title && <h1 class="page-title">{title}</h1>}
             <ItemList
+                key={list.current.n}
                 first={data!}
                 more={(n) => `/feed?next=${q(n)}`}
+                removed={removed}
+                onWatched={(it, done) => done && !watched && setRemoved((ids) => new Set([...ids, it.id]))}
                 empty={t('feed.empty')}
             />
         </div>

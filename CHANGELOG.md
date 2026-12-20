@@ -15,6 +15,8 @@ All notable changes to μTube. Versions follow [semantic versioning](https://sem
   as you subscribe or make playlists.
 - "Continue watching" on the home page: the videos you stopped part way through, above your subscriptions (Settings →
   What to show, off at first; on with "Like YouTube"). It needs "Remember where I stopped watching".
+- Videos you've watched to the end can be left out of your subscriptions: "Hide watched" on the Subscriptions page, or
+  Settings → What to show (with the History or resuming on).
 
 ## [1.10.0] - 2026-12-20
 

@@ -129,6 +129,8 @@ export const SETTINGS: readonly SettingDef[] = [
     bool('show.searchSuggestions', 'Search suggestions (each keystroke goes to Google via the server)', false),
     bool('show.subscriptions', 'Subscriptions', false, { accountOnly: true }),
     bool('show.library', 'Saved videos', false, { accountOnly: true }),
+    // Off: videos watched to the end leave the feed (known only with a history or the resume positions on).
+    bool('show.watched', 'Watched videos in your subscriptions', true, { accountOnly: true }),
     // With saved videos on: whether Watch later is shown beside the viewer's own playlists (it's kept either way).
     bool('show.watchLater', 'Watch later', true, { accountOnly: true }),
     // On the home page. Needs the resume positions: without privacy.resume there's nothing to continue.

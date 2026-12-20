@@ -138,6 +138,8 @@
     "error.youtubeFailed":        "YouTube ответил с ошибкой. Повторите попытку чуть позже.",
 
     "feed.empty": "Видео пока нет. Подпишитесь на каналы или импортируйте подписки в разделе Подписки → Управление.",
+    "feed.hideWatched": "Скрыть просмотренные",
+    "feed.showWatched": "Показать просмотренные",
 
     "history.clearAll":     "Очистить всё",
     "history.clearConfirm": "Очистить всю историю просмотра?",
@@ -359,6 +361,7 @@
     "setting.show.thumbnails":               "Значки видео",
     "setting.show.uploadDate":               "Даты загрузки",
     "setting.show.viewCount":                "Число просмотров",
+    "setting.show.watched":                  "Просмотренные видео в подписках",
     "setting.show.watchLater":               "Смотреть позже",
     "setting.sponsorblock.enabled":          "SponsorBlock",
     "setting.sponsorblock.exclusive_access": "Метки на всё видео (эксклюзивный доступ и т. п.)",

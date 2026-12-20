@@ -1,10 +1,11 @@
-import type { JSX }                          from 'preact';
-import { useState }                          from 'preact/hooks';
-import { api, q, type Page, type VideoItem } from '../api.ts';
-import { fmtDate, t }                        from '../i18n.ts';
-import { ErrorBox, ItemList, Spinner }       from '../ui.tsx';
-import { useAsync }                          from '../util.ts';
-import { SubscriptionFeed }                  from './home.tsx';
+import type { JSX }                                  from 'preact';
+import { useState }                                  from 'preact/hooks';
+import { api, q, type Page, type VideoItem }         from '../api.ts';
+import { fmtDate, t }                                from '../i18n.ts';
+import { me, rememberSetting, setting }              from '../state.ts';
+import { ErrorBox, ItemList, keepsWatched, Spinner } from '../ui.tsx';
+import { useAsync }                                  from '../util.ts';
+import { SubscriptionFeed }                          from './home.tsx';
 
 /**
  * The subscriptions feed: the newest videos from the channels the viewer follows.
@@ -12,10 +13,19 @@ import { SubscriptionFeed }                  from './home.tsx';
  * @return {JSX.Element}
  */
 export function SubscriptionsPage(): JSX.Element {
+    const shown    = setting('show.watched');
+    const canHide  = keepsWatched() && !me.value?.settings.locked.includes('show.watched');
+    const onToggle = () => void rememberSetting('show.watched', !shown).catch(() => {});
+
     return (
         <div class="page">
             <div class="page-head">
                 <h1 class="page-title">{t('nav.subscriptions')}</h1>
+                {canHide && (
+                    <button class="pill" onClick={onToggle}>
+                        {t(shown ? 'feed.hideWatched' : 'feed.showWatched')}
+                    </button>
+                )}
                 <a class="pill" href="/feed/channels">
                     {t('subs.manage')}
                 </a>

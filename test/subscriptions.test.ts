@@ -1,6 +1,7 @@
 import { describe, expect, test }                         from 'bun:test';
 import { AccountStore }                                   from '../src/accounts/store.ts';
 import { openDatabase }                                   from '../src/db/db.ts';
+import { HistoryStore }                                   from '../src/history/history.ts';
 import { exportSubscriptions, parseImport }               from '../src/subscriptions/formats.ts';
 import { parseFeed, type Feed }                           from '../src/subscriptions/rss.ts';
 import { FeedRefused, relativeTime, SubscriptionService } from '../src/subscriptions/service.ts';
@@ -179,6 +180,22 @@ describe('subscription service', () => {
         expect(subs.feed(u1.id, { shorts: false }).items.map((i) => i.id)).toEqual(['ebeNeQFUMa0', 'GQu6jygFjB8']);
         expect(subs.feed(u2.id, { shorts: true }).items.map((i) => i.id)).toEqual(['GQu6jygFjB8', 'vrjulDWaIS8']);
         await expect(subs.subscribe(u1.id, 'UC0000000000000000000000')).rejects.toThrow('no such channel');
+    });
+
+    test('the feed can leave out what was watched to the end, for that account only', async () => {
+        const { db, subs, u1, u2 } = await setup();
+        const history              = new HistoryStore(db);
+        const both                 = { history: true, resume: true };
+        const ids = (id: number, unwatched: boolean) =>
+            subs.feed(id, { shorts: true, unwatched }).items.map((i) => i.id);
+
+        await subs.subscribe(u1.id, A);
+        await subs.subscribe(u2.id, A);
+        history.record(u1.id, 'GQu6jygFjB8', { position: 600, duration: 600, finished: true }, both);
+        history.record(u1.id, 'vrjulDWaIS8', { position: 20, duration: 60 }, both);
+        expect(ids(u1.id, true)).toEqual(['vrjulDWaIS8']);
+        expect(ids(u1.id, false)).toEqual(['GQu6jygFjB8', 'vrjulDWaIS8']);
+        expect(ids(u2.id, true)).toEqual(['GQu6jygFjB8', 'vrjulDWaIS8']);
     });
 
     test('paging with a cursor', async () => {

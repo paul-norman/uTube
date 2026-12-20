@@ -138,6 +138,8 @@
     "error.youtubeFailed":        "YouTube 没有正常响应。请稍后再试。",
 
     "feed.empty": "还没有视频。请订阅频道，或在“订阅内容 → 管理”中导入你的订阅。",
+    "feed.hideWatched": "隐藏已观看",
+    "feed.showWatched": "显示已观看",
 
     "history.clearAll":     "全部清除",
     "history.clearConfirm": "要清除全部观看记录吗？",
@@ -359,6 +361,7 @@
     "setting.show.thumbnails":               "缩略图",
     "setting.show.uploadDate":               "上传日期",
     "setting.show.viewCount":                "观看次数",
+    "setting.show.watched":                  "订阅内容中的已观看视频",
     "setting.show.watchLater":               "稍后观看",
     "setting.sponsorblock.enabled":          "SponsorBlock",
     "setting.sponsorblock.exclusive_access": "整个视频的标签（独家访问等）",

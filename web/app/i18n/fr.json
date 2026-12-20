@@ -138,6 +138,8 @@
     "error.youtubeFailed":        "YouTube n'a pas répondu correctement. Réessayez dans un instant.",
 
     "feed.empty": "Aucune vidéo pour l'instant. Abonnez-vous à des chaînes, ou importez vos abonnements dans Abonnements → Gérer.",
+    "feed.hideWatched": "Masquer les vidéos regardées",
+    "feed.showWatched": "Afficher les vidéos regardées",
 
     "history.clearAll":     "Tout effacer",
     "history.clearConfirm": "Effacer tout votre historique des vidéos regardées ?",
@@ -359,6 +361,7 @@
     "setting.show.thumbnails":               "Miniatures",
     "setting.show.uploadDate":               "Dates de mise en ligne",
     "setting.show.viewCount":                "Nombre de vues",
+    "setting.show.watched":                  "Vidéos regardées dans vos abonnements",
     "setting.show.watchLater":               "À regarder plus tard",
     "setting.sponsorblock.enabled":          "SponsorBlock",
     "setting.sponsorblock.exclusive_access": "Étiquettes pour toute la vidéo (accès exclusif, etc.)",

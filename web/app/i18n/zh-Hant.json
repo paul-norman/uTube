@@ -138,6 +138,8 @@
     "error.youtubeFailed":        "YouTube 沒有正常回應。請稍後再試一次。",
 
     "feed.empty": "還沒有影片。請訂閱頻道，或在「訂閱內容 → 管理」中匯入你的訂閱。",
+    "feed.hideWatched": "隱藏已觀看",
+    "feed.showWatched": "顯示已觀看",
 
     "history.clearAll":     "全部清除",
     "history.clearConfirm": "要清除所有觀看記錄嗎？",
@@ -359,6 +361,7 @@
     "setting.show.thumbnails":               "縮圖",
     "setting.show.uploadDate":               "上傳日期",
     "setting.show.viewCount":                "觀看次數",
+    "setting.show.watched":                  "訂閱內容中的已觀看影片",
     "setting.show.watchLater":               "稍後觀看",
     "setting.sponsorblock.enabled":          "SponsorBlock",
     "setting.sponsorblock.exclusive_access": "整部影片的標籤（獨家存取等）",

@@ -138,6 +138,8 @@
     "error.youtubeFailed":        "YouTube가 제대로 응답하지 않았습니다. 잠시 후 다시 시도하세요.",
 
     "feed.empty": "아직 동영상이 없습니다. 채널을 구독하거나 구독 → 관리에서 구독 목록을 가져오세요.",
+    "feed.hideWatched": "시청한 동영상 숨기기",
+    "feed.showWatched": "시청한 동영상 표시",
 
     "history.clearAll":     "모두 지우기",
     "history.clearConfirm": "시청 기록을 모두 지울까요?",
@@ -359,6 +361,7 @@
     "setting.show.thumbnails":               "썸네일",
     "setting.show.uploadDate":               "업로드 날짜",
     "setting.show.viewCount":                "조회수",
+    "setting.show.watched":                  "구독 목록의 시청한 동영상",
     "setting.show.watchLater":               "나중에 볼 동영상",
     "setting.sponsorblock.enabled":          "SponsorBlock",
     "setting.sponsorblock.exclusive_access": "동영상 전체 라벨(독점 액세스 등)",

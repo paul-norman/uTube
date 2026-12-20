@@ -297,7 +297,10 @@ export class SubscriptionService {
      *
      * @return {{ items: VideoItem[]; next?: string }}
      */
-    feed(userId: number, opts: { cursor?: string; shorts: boolean }): { items: VideoItem[]; next?: string } {
+    feed(
+        userId: number,
+        opts: { cursor?: string; shorts: boolean; unwatched?: boolean },
+    ): { items: VideoItem[]; next?: string } {
         let before   = Number.MAX_SAFE_INTEGER;
         let beforeId = '￿';
 
@@ -319,9 +322,19 @@ export class SubscriptionService {
          JOIN subscriptions s ON s.channel_id = v.channel_id AND s.user_id = ?
          JOIN channels c ON c.id = v.channel_id
          WHERE (v.published_at < ? OR (v.published_at = ? AND v.id < ?)) AND (? OR v.short = 0)
+           AND (? OR NOT EXISTS (SELECT 1 FROM watch_history h
+             WHERE h.user_id = s.user_id AND h.video_id = v.id AND h.finished = 1))
          ORDER BY v.published_at DESC, v.id DESC LIMIT ?`,
             )
-            .all(userId, before, before, beforeId, opts.shorts ? 1 : 0, FEED_PAGE + 1) as Array<{
+            .all(
+                userId,
+                before,
+                before,
+                beforeId,
+                opts.shorts ? 1 : 0,
+                opts.unwatched ? 0 : 1,
+                FEED_PAGE + 1,
+            ) as Array<{
             id:           string;
             title:        string;
             published_at: number;

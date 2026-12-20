@@ -138,6 +138,8 @@
     "error.youtubeFailed":        "YouTube から正しい応答がありませんでした。しばらくしてからもう一度お試しください。",
 
     "feed.empty": "まだ動画がありません。チャンネルを登録するか、登録チャンネル → 管理 から登録チャンネルをインポートしてください。",
+    "feed.hideWatched": "視聴済みを非表示",
+    "feed.showWatched": "視聴済みを表示",
 
     "history.clearAll":     "すべて削除",
     "history.clearConfirm": "再生履歴をすべて削除しますか？",
@@ -359,6 +361,7 @@
     "setting.show.thumbnails":               "サムネイル",
     "setting.show.uploadDate":               "アップロード日",
     "setting.show.viewCount":                "視聴回数",
+    "setting.show.watched":                  "登録チャンネルの視聴済み動画",
     "setting.show.watchLater":               "後で見る",
     "setting.sponsorblock.enabled":          "SponsorBlock",
     "setting.sponsorblock.exclusive_access": "動画全体のラベル（独占アクセスなど）",

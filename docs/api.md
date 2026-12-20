@@ -131,7 +131,7 @@ in the background about every 30 minutes and shared between accounts that follow
 
 | Method | Path | |
 |---|---|---|
-| GET | `/api/v1/feed` | newest first, `{items, next}` (30 per page); video items add `publishedAt` (ISO time) and `viewCount`, so an app can word them in the viewer's language (`views` and `published` are English here) |
+| GET | `/api/v1/feed` | newest first (without the videos watched to the end when `show.watched` is off), `{items, next}` (30 per page); video items add `publishedAt` (ISO time) and `viewCount`, so an app can word them in the viewer's language (`views` and `published` are English here) |
 | GET | `/api/v1/subscriptions` | `[{id, name, subscribedAt, updatedAt}]` (`updatedAt` null until its feed first arrives) |
 | GET | `/api/v1/subscriptions/:channel` | `{subscribed}` |
 | PUT / DELETE | `/api/v1/subscriptions/:channel` | subscribe (a `UC…` id or `@handle`) / unsubscribe |
