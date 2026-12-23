@@ -234,6 +234,7 @@
     "option.label":                "Show a label",
     "option.language.auto":        "Match my browser",
     "option.light":                "Light",
+    "option.minutes":              "{n} min",
     "option.mute":                 "Mute",
     "option.never":                "Never",
     "option.obvious":              "Obvious",
@@ -348,6 +349,7 @@
     "setting.playback.next":                 "Play the next video automatically",
     "setting.playback.quality":              "Preferred quality",
     "setting.playback.removeWatched":        "Remove videos from Watch later once watched",
+    "setting.playback.sleep":                "Stop playing when nothing has been touched for",
     "setting.playback.speed":                "Playback speed",
     "setting.playback.theatre":              "Theatre mode: the player across the whole window",
     "setting.privacy.history":               "Keep a watch history",
@@ -421,6 +423,10 @@
 
     "size.gb": "{n} GB",
     "size.mb": "{n} MB",
+
+    "sleep.back":               "Back to {time}, when something was last touched",
+    "sleep.dismiss":            "Dismiss",
+    "sleep.stopped":            "Stopped at {time}, as nothing had been touched for {n} min",
 
     "status.backend.browser":        "browser service (real Chrome)",
     "status.backend.jsdom":          "jsdom (built in; YouTube currently rejects these)",

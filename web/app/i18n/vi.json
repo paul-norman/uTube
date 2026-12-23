@@ -234,6 +234,7 @@
     "option.label":                "Hiện nhãn",
     "option.language.auto":        "Theo trình duyệt",
     "option.light":                "Sáng",
+    "option.minutes":              "{n} phút",
     "option.mute":                 "Tắt tiếng",
     "option.never":                "Không bao giờ",
     "option.obvious":              "Rõ ràng",
@@ -348,6 +349,7 @@
     "setting.playback.next":                 "Tự động phát video tiếp theo",
     "setting.playback.quality":              "Chất lượng ưu tiên",
     "setting.playback.removeWatched":        "Xóa video khỏi Xem sau khi đã xem",
+    "setting.playback.sleep":                "Dừng phát khi không có thao tác nào trong",
     "setting.playback.speed":                "Tốc độ phát",
     "setting.playback.theatre":              "Chế độ rạp chiếu phim: trình phát rộng hết cửa sổ",
     "setting.privacy.history":               "Lưu lịch sử xem",
@@ -421,6 +423,10 @@
 
     "size.gb": "{n} GB",
     "size.mb": "{n} MB",
+
+    "sleep.back":               "Quay lại {time}, lúc thao tác lần cuối",
+    "sleep.dismiss":            "Bỏ qua",
+    "sleep.stopped":            "Đã dừng tại {time} vì không có thao tác nào trong {n} phút",
 
     "status.backend.browser":        "dịch vụ trình duyệt (Chrome thật)",
     "status.backend.jsdom":          "jsdom (có sẵn; YouTube hiện từ chối các mã này)",

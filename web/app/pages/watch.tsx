@@ -30,6 +30,16 @@ import { isUser, playerOpen, rememberSetting, setting } from '../state.ts';
 import { KeepAlive, quietTone }              from '../keep-alive.ts';
 import { logPlay, logRefused, watchPlayers } from '../play-log.ts';
 
+import {
+    isStopping,
+    keepStop,
+    startSleepTimer,
+    stopFor,
+    touched,
+    type SleepTimer,
+    type Stopped,
+} from '../sleep.ts';
+
 import { Avatar, Card, ErrorBox, RichText, SB_COLOURS, Spinner, usePopover, useWatched } from '../ui.tsx';
 
 import {
@@ -63,6 +73,9 @@ interface Player {
     el:     RefObject<HTMLVideoElement | null>;
     error?: string;
     seek:   Seek;
+
+    /** The same, once the video has loaded: it loads again as the app comes back on screen. */
+    jump: (seconds: number) => Promise<void>;
 
     /** Plays the same video again from its start, in whichever player has the sound. */
     replay: () => void;
@@ -658,8 +671,11 @@ function usePlayer(
     // The element whose end moves the page on: the main one, or a bridge's in the background.
     const sounding = useRef<HTMLMediaElement | null>(null);
     const keeping  = useRef<KeepAlive | null>(null);
+    const sleep    = useRef<SleepTimer | null>(null);
     const endedRef = useRef(onEnded);
+    const videoRef = useRef(video);
 
+    videoRef.current = video;
     endedRef.current = onEnded;
 
     const [error, setError]     = useState<string>();
@@ -741,6 +757,36 @@ function usePlayer(
 
         const unwatch = watchPlayers({ main: videoEl, 'sound 1': pair[0]!.el, 'sound 2': pair[1]!.el, tone });
 
+        const sleeping = startSleepTimer(
+            {
+                sounding: () => {
+                    const from = sounding.current;
+
+                    return [videoEl, ...pair.map((b) => b.el)].some((e) => e !== from && !e.paused) ? null : from;
+                },
+                place: () => {
+                    const from = sounding.current;
+                    const v    = videoRef.current;
+
+                    // The main player still has the last video's position until the next has loaded.
+                    if (!from || lastAt.current.id !== v.id || (from === videoEl && !lastAt.current.ready)) {
+                        return undefined;
+                    }
+
+                    return { id: v.id, title: v.title, href: watchHref(v.id, playingIn.current), at: from.currentTime };
+                },
+                stop: () => {
+                    keeping.current?.stop('sleep timer');
+                    pair.filter((b) => b.playing).forEach((b) => b.el.pause());
+                    videoEl.pause();
+                },
+            },
+            [videoEl, ...pair.map((b) => b.el)],
+            () => sounding.current,
+        );
+
+        sleep.current = sleeping.timer;
+
         const named = [['main', player], ['sound 1', pair[0]!.player], ['sound 2', pair[1]!.player]] as const;
 
         for (const [name, p] of named) {
@@ -773,6 +819,11 @@ function usePlayer(
             const from = e.currentTarget as HTMLMediaElement;
 
             if (sounding.current !== from) {
+                return;
+            }
+
+            // Unless a bridge has carried the next one in already: then it stops in that.
+            if (!pair.some((b) => b.playing && b.el !== from) && sleeping.timer.ended(from)) {
                 return;
             }
 
@@ -817,6 +868,8 @@ function usePlayer(
 
         return () => {
             clearTimeout(saveTimer);
+            sleeping.stop();
+            sleep.current = null;
             videoEl.removeEventListener('ended', ended);
             videoEl.removeEventListener('timeupdate', played);
             shakaRef.current = null;
@@ -867,6 +920,10 @@ function usePlayer(
         const soundOnly = audioOnly || background.current;
         const wasMuted  = videoEl.muted;
 
+        if (!switching) {
+            sleep.current?.moved();
+        }
+
         loadedId.current    = video.id;
         loadedSound.current = soundOnly;
         lastAt.current      = { id: video.id, at: lastPlayed, ready: false };
@@ -874,6 +931,13 @@ function usePlayer(
         const autoStart = startNextAutomatically || bridging || !!carryOn?.playing;
 
         const startedByNext = startNextAutomatically;
+
+        // Stopped by the sleep timer: loading again (as the app comes back, or is started again) doesn't set it off.
+        const asleep = stopFor(video.id);
+        const stayQuiet =
+            !!asleep?.resting &&
+            asleep.id === video.id &&
+            (!!carryOn || (navigator as { userActivation?: UserActivation }).userActivation?.hasBeenActive === false);
 
         startNextAutomatically = false;
         setError(undefined);
@@ -1207,7 +1271,7 @@ function usePlayer(
                     cleanups.push(reportLive(videoEl, video));
                 }
 
-                if (autoStart || setting('playback.autoplay')) {
+                if (autoStart || (setting('playback.autoplay') && !stayQuiet)) {
                     await videoEl.play().catch(() => {});
                 }
 
@@ -1263,7 +1327,7 @@ function usePlayer(
 
             cleanups.push(watchEnd(videoEl));
 
-            if (autoStart || setting('playback.autoplay')) {
+            if (autoStart || (setting('playback.autoplay') && !stayQuiet)) {
                 await videoEl.play().catch(logRefused('the video'));
             }
 
@@ -1298,6 +1362,15 @@ function usePlayer(
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
+    const jump = async (secs: number) => {
+        const id    = currentId.current;
+        const ready = await until(() => lastAt.current.ready && sounding.current === el.current, 15_000);
+
+        if (ready && currentId.current === id) {
+            seek(secs);
+        }
+    };
+
     const replay = () => {
         const sound = sounding.current ?? el.current;
 
@@ -1307,7 +1380,7 @@ function usePlayer(
         }
     };
 
-    return { box, el, error, seek, replay };
+    return { box, el, error, seek, jump, replay };
 }
 
 /** How long to wait before asking again for what the network failed to fetch (ms), and how often while on screen. */
@@ -1688,6 +1761,7 @@ function mediaSession(
         try {
             ms.setActionHandler(action, (d) => {
                 logPlay(`${action} from the notification, lock screen or headphones`);
+                touched();
                 handler(d);
             });
         } catch {
@@ -1736,6 +1810,7 @@ function useTrackButtons(nav: { next: () => void; prev: () => void }, hasNext: b
 
         const pressed = (what: 'next' | 'prev') => () => {
             logPlay(`${what} from the notification, lock screen or headphones`);
+            touched();
             navRef.current[what]();
         };
 
@@ -2341,6 +2416,23 @@ function postProgress(
 }
 
 /**
+ * Has the server forget how far into a video we were, so that it starts from the beginning when it's next played.
+ *
+ * @param {{ id: string; title: string; href: string }} v The video, and its address
+ *
+ * @return {void}
+ */
+function forgetPosition(v: { id: string; title: string; href: string }): void {
+    if (reports()) {
+        // With its playlist, or the history would lose that.
+        const playlist = playlistFromQuery(Object.fromEntries(new URL(v.href, location.origin).searchParams));
+
+        void api(`/history/${v.id}`, { method: 'POST', body: { position: 0, title: v.title, playlist } })
+            .catch(() => {});
+    }
+}
+
+/**
  * Tells the server how far we got: every 15 s while playing, on pause, when it counts as finished, and when leaving.
  * The playlist it plays in goes with it, so the History can open it there again.
  *
@@ -2776,6 +2868,10 @@ function WatchView(props: WatchViewProps): JSX.Element {
     const followsOn = () => {
         const n = nextRef.current;
 
+        if (isStopping()) {
+            return undefined; // the sleep timer is ending it here
+        }
+
         const again = playingIn.current?.repeat === 'one' && !n?.queued;
 
         return n && (n.inList || mini || document.hidden) && !again && n.id !== video.id ? n.id : undefined;
@@ -2784,7 +2880,9 @@ function WatchView(props: WatchViewProps): JSX.Element {
 
     upcoming.current = followsOn;
 
-    const { box, el, error, seek, replay } = usePlayer(video, start, setNote, ended, audioOnly, playingIn, upcoming);
+    const player = usePlayer(video, start, setNote, ended, audioOnly, playingIn, upcoming);
+
+    const { box, el, error, seek, jump, replay } = player;
     // Sound only: off (the picture back), always (the account's setting) or once (until the app is left and back).
     const setSound = (mode: SoundMode) => {
         const notes = { off: 'watch.pictureBack', once: 'watch.soundOnlyOnceOn', always: 'watch.soundOnlyOn' } as const;
@@ -2841,6 +2939,33 @@ function WatchView(props: WatchViewProps): JSX.Element {
             id:       u.searchParams.get('v') ?? '',
             playlist: playlistFromQuery(Object.fromEntries(u.searchParams)),
         });
+    };
+    const asleep = mini || loadingNext ? null : stopFor(video.id);
+    // Back to where something was last touched before the sleep timer stopped it, maybe some videos ago.
+    const wakeUp = (s: Stopped) => {
+        const back = s.touched;
+
+        keepStop(null);
+
+        if (!back) {
+            return;
+        }
+
+        if (back.id !== s.id) {
+            // The one it stopped in is to be heard from its start when its turn comes again, not from there.
+            if (video.id === s.id && el.current) {
+                el.current.pause();
+                el.current.currentTime = 0;
+            }
+
+            forgetPosition(s);
+        }
+
+        if (back.id === video.id) {
+            void jump(back.at);
+        } else {
+            go(`${back.href}&t=${Math.max(1, Math.floor(back.at))}`);
+        }
     };
     // The next and previous videos, for the keyboard (Shift+N, Shift+P) and the media notification's buttons.
     const nav = {
@@ -3061,6 +3186,14 @@ function WatchView(props: WatchViewProps): JSX.Element {
                     </div>
                 </div>
                 <ChannelRow video={video} />
+                {asleep && (
+                    <SleepNote
+                        stop={asleep}
+                        videoId={video.id}
+                        onBack={() => wakeUp(asleep)}
+                        onClose={() => keepStop(null)}
+                    />
+                )}
                 <Labels segments={video.segments ?? []} seek={seek} note={note} />
                 <Description video={video} seek={seek} open={descOpen} />
                 {video.chapters && video.chapters.length > 0 && <Chapters chapters={video.chapters} seek={seek} />}
@@ -3084,6 +3217,61 @@ function WatchView(props: WatchViewProps): JSX.Element {
                     ))}
                 </aside>
             )}
+        </div>
+    );
+}
+
+/** Where the sleep timer stopped, the video shown, and what the buttons do. */
+interface SleepNoteProps {
+    /** Where it stopped, and where something was last touched. */
+    stop: Stopped;
+
+    /** The video on this page. */
+    videoId: string;
+
+    /** Goes back to where something was last touched. */
+    onBack: () => void;
+
+    /** Takes the note away. */
+    onClose: () => void;
+}
+
+/**
+ * What the sleep timer did: where it stopped, and a button back to where something was last touched, which is about
+ * where the listener was last awake.
+ *
+ * @param {SleepNoteProps} props Where it stopped, and what the buttons do
+ *
+ * @return {JSX.Element}
+ */
+function SleepNote({ stop, videoId, onBack, onClose }: SleepNoteProps): JSX.Element {
+    const back = stop.touched;
+
+    return (
+        <div class="sleep-note" role="status">
+            <div>
+                <p>{t('sleep.stopped', { time: fmtTime(stop.at), n: stop.minutes })}</p>
+                {stop.id !== videoId && (
+                    <p class="muted small" dir="auto">
+                        {stop.title}
+                    </p>
+                )}
+                {back && (
+                    <>
+                        <button class="primary" onClick={onBack}>
+                            {t('sleep.back', { time: fmtTime(back.at) })}
+                        </button>
+                        {back.id !== videoId && (
+                            <p class="muted small" dir="auto">
+                                {back.title}
+                            </p>
+                        )}
+                    </>
+                )}
+            </div>
+            <button class="icon-btn" onClick={onClose} title={t('sleep.dismiss')} aria-label={t('sleep.dismiss')}>
+                <Svg d="close" />
+            </button>
         </div>
     );
 }

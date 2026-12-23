@@ -234,6 +234,7 @@
     "option.label":                "ラベルを表示",
     "option.language.auto":        "ブラウザに合わせる",
     "option.light":                "ライト",
+    "option.minutes":              "{n} 分",
     "option.mute":                 "ミュート",
     "option.never":                "しない",
     "option.obvious":              "目立つ",
@@ -348,6 +349,7 @@
     "setting.playback.next":                 "次の動画を自動再生",
     "setting.playback.quality":              "優先する画質",
     "setting.playback.removeWatched":        "視聴し終えた動画を「後で見る」から削除する",
+    "setting.playback.sleep":                "操作がないときに再生を停止するまでの時間",
     "setting.playback.speed":                "再生速度",
     "setting.playback.theatre":              "シアターモード：プレーヤーをウィンドウ幅いっぱいに表示",
     "setting.privacy.history":               "再生履歴を残す",
@@ -421,6 +423,10 @@
 
     "size.gb": "{n} GB",
     "size.mb": "{n} MB",
+
+    "sleep.back":               "最後に操作した {time} に戻る",
+    "sleep.dismiss":            "閉じる",
+    "sleep.stopped":            "{n} 分間操作がなかったため、{time} で停止しました",
 
     "status.backend.browser":        "ブラウザ サービス（本物の Chrome）",
     "status.backend.jsdom":          "jsdom（内蔵。現在 YouTube に拒否されています）",

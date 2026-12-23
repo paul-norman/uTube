@@ -234,6 +234,7 @@
     "option.label":                "Afficher une étiquette",
     "option.language.auto":        "Comme mon navigateur",
     "option.light":                "Clair",
+    "option.minutes":              "{n} min",
     "option.mute":                 "Couper le son",
     "option.never":                "Jamais",
     "option.obvious":              "Visible",
@@ -348,6 +349,7 @@
     "setting.playback.next":                 "Lire automatiquement la vidéo suivante",
     "setting.playback.quality":              "Qualité préférée",
     "setting.playback.removeWatched":        "Retirer les vidéos de « À regarder plus tard » une fois regardées",
+    "setting.playback.sleep":                "Arrêter la lecture si rien n'est touché pendant",
     "setting.playback.speed":                "Vitesse de lecture",
     "setting.playback.theatre":              "Mode cinéma : le lecteur sur toute la largeur",
     "setting.privacy.history":               "Conserver un historique des vidéos regardées",
@@ -421,6 +423,10 @@
 
     "size.gb": "{n} Go",
     "size.mb": "{n} Mo",
+
+    "sleep.back":               "Revenir à {time}, au dernier contact",
+    "sleep.dismiss":            "Masquer",
+    "sleep.stopped":            "Arrêté à {time}, car rien n'a été touché pendant {n} min",
 
     "status.backend.browser":        "service navigateur (vrai Chrome)",
     "status.backend.jsdom":          "jsdom (intégré ; YouTube rejette actuellement ces jetons)",

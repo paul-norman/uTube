@@ -234,6 +234,7 @@
     "option.label":                "显示标签",
     "option.language.auto":        "与浏览器一致",
     "option.light":                "浅色",
+    "option.minutes":              "{n} 分钟",
     "option.mute":                 "静音",
     "option.never":                "从不",
     "option.obvious":              "醒目",
@@ -348,6 +349,7 @@
     "setting.playback.next":                 "自动播放下一个视频",
     "setting.playback.quality":              "首选画质",
     "setting.playback.removeWatched":        "看完后将视频从“稍后观看”中移除",
+    "setting.playback.sleep":                "无操作多久后停止播放",
     "setting.playback.speed":                "播放速度",
     "setting.playback.theatre":              "影院模式：播放器占满窗口宽度",
     "setting.privacy.history":               "保留观看记录",
@@ -421,6 +423,10 @@
 
     "size.gb": "{n} GB",
     "size.mb": "{n} MB",
+
+    "sleep.back":               "返回最后一次操作时的 {time}",
+    "sleep.dismiss":            "关闭",
+    "sleep.stopped":            "因 {n} 分钟无操作，已在 {time} 停止",
 
     "status.backend.browser":        "浏览器服务（真实的 Chrome）",
     "status.backend.jsdom":          "jsdom（内置；YouTube 目前会拒绝这些令牌）",

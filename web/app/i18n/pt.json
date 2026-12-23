@@ -234,6 +234,7 @@
     "option.label":                "Mostrar um aviso",
     "option.language.auto":        "Igual ao meu navegador",
     "option.light":                "Claro",
+    "option.minutes":              "{n} min",
     "option.mute":                 "Silenciar",
     "option.never":                "Nunca",
     "option.obvious":              "Evidente",
@@ -348,6 +349,7 @@
     "setting.playback.next":                 "Reproduzir o próximo vídeo automaticamente",
     "setting.playback.quality":              "Qualidade preferida",
     "setting.playback.removeWatched":        "Remover vídeos de Assistir mais tarde depois de assistidos",
+    "setting.playback.sleep":                "Parar a reprodução quando nada for tocado por",
     "setting.playback.speed":                "Velocidade de reprodução",
     "setting.playback.theatre":              "Modo teatro: o player em toda a largura",
     "setting.privacy.history":               "Manter um histórico de exibição",
@@ -421,6 +423,10 @@
 
     "size.gb": "{n} GB",
     "size.mb": "{n} MB",
+
+    "sleep.back":               "Voltar para {time}, quando algo foi tocado pela última vez",
+    "sleep.dismiss":            "Dispensar",
+    "sleep.stopped":            "Parado em {time}, pois nada foi tocado por {n} min",
 
     "status.backend.browser":        "serviço de navegador (Chrome de verdade)",
     "status.backend.jsdom":          "jsdom (integrado; o YouTube rejeita esses tokens no momento)",

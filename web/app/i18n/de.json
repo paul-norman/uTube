@@ -234,6 +234,7 @@
     "option.label":                "Hinweis anzeigen",
     "option.language.auto":        "Wie mein Browser",
     "option.light":                "Hell",
+    "option.minutes":              "{n} Min.",
     "option.mute":                 "Stummschalten",
     "option.never":                "Nie",
     "option.obvious":              "Deutlich",
@@ -348,6 +349,7 @@
     "setting.playback.next":                 "Nächstes Video automatisch abspielen",
     "setting.playback.quality":              "Bevorzugte Qualität",
     "setting.playback.removeWatched":        "Videos nach dem Ansehen aus „Später ansehen“ entfernen",
+    "setting.playback.sleep":                "Wiedergabe stoppen, wenn so lange nichts berührt wurde",
     "setting.playback.speed":                "Wiedergabegeschwindigkeit",
     "setting.playback.theatre":              "Kinomodus: der Player über die ganze Fensterbreite",
     "setting.privacy.history":               "Wiedergabeverlauf führen",
@@ -421,6 +423,10 @@
 
     "size.gb": "{n} GB",
     "size.mb": "{n} MB",
+
+    "sleep.back":               "Zurück zu {time}, zur letzten Berührung",
+    "sleep.dismiss":            "Ausblenden",
+    "sleep.stopped":            "Bei {time} gestoppt, da {n} Min. lang nichts berührt wurde",
 
     "status.backend.browser":        "Browser-Dienst (echtes Chrome)",
     "status.backend.jsdom":          "jsdom (eingebaut; YouTube lehnt diese derzeit ab)",

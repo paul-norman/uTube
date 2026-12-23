@@ -3,6 +3,16 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.13.0] - 2026-12-23
+
+### Added
+
+- A sleep timer (Settings → Playback, off by default): playback fades out and stops once nothing has been touched for
+  10 to 90 minutes. Any tap, key, or button in the media notification, on the lock screen or on headphones starts the
+  time again; the next video in a playlist starting by itself doesn't. Afterwards, the video's page says where it
+  stopped and has a button back to where something was last touched, even if that was some videos earlier. Not on the
+  TV app.
+
 ## [1.12.1] - 2026-12-20
 
 ### Fixed

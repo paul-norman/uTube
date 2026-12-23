@@ -234,6 +234,7 @@
     "option.label":                "إظهار تسمية",
     "option.language.auto":        "مثل متصفحي",
     "option.light":                "فاتح",
+    "option.minutes":              "{n} د",
     "option.mute":                 "كتم الصوت",
     "option.never":                "أبدًا",
     "option.obvious":              "واضح",
@@ -348,6 +349,7 @@
     "setting.playback.next":                 "تشغيل الفيديو التالي تلقائيًا",
     "setting.playback.quality":              "الجودة المفضّلة",
     "setting.playback.removeWatched":        "إزالة الفيديوهات من «المشاهدة لاحقًا» بعد مشاهدتها",
+    "setting.playback.sleep":                "إيقاف التشغيل عند عدم لمس أي شيء لمدة",
     "setting.playback.speed":                "سرعة التشغيل",
     "setting.playback.theatre":              "وضع المسرح: المشغّل بعرض النافذة كاملًا",
     "setting.privacy.history":               "الاحتفاظ بسجلّ المشاهدة",
@@ -421,6 +423,10 @@
 
     "size.gb": "{n} غيغابايت",
     "size.mb": "{n} ميغابايت",
+
+    "sleep.back":               "العودة إلى {time}، عند آخر لمسة",
+    "sleep.dismiss":            "إغلاق",
+    "sleep.stopped":            "توقف عند {time} لعدم لمس أي شيء لمدة {n} د",
 
     "status.backend.browser":        "خدمة المتصفح (Chrome حقيقي)",
     "status.backend.jsdom":          "jsdom (مدمج؛ يرفضها YouTube حاليًا)",

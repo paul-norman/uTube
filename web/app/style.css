@@ -1255,6 +1255,26 @@ main:has(> .empty-home) {
     margin-top:  12px;
     flex-wrap:   wrap;
 }
+.sleep-note {
+    display:         flex;
+    align-items:     flex-start;
+    justify-content: space-between;
+    gap:             8px;
+    margin-top:      12px;
+    padding:         12px;
+    border-radius:   12px;
+    background:      var(--chip);
+}
+.sleep-note p {
+    margin: 0;
+}
+.sleep-note button.primary {
+    margin-top:  10px;
+    height:      auto;
+    min-height:  36px;
+    padding:     8px 16px;
+    white-space: normal;
+}
 .description {
     background:    var(--chip);
     border-radius: 12px;

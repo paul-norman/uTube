@@ -84,6 +84,10 @@ const optionLabel = (key: string, o: string): string => {
         return t('option.quality', { height: o });
     }
 
+    if (key === 'playback.sleep' && o !== 'off') {
+        return t('option.minutes', { n: o });
+    }
+
     if (key === 'appearance.language') {
         return LANGUAGES_BY_CODE.get(o)?.name ?? t('option.language.auto');
     }

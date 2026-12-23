@@ -234,6 +234,7 @@
     "option.label":                "顯示標籤",
     "option.language.auto":        "與瀏覽器相同",
     "option.light":                "淺色",
+    "option.minutes":              "{n} 分鐘",
     "option.mute":                 "靜音",
     "option.never":                "永不",
     "option.obvious":              "醒目",
@@ -348,6 +349,7 @@
     "setting.playback.next":                 "自動播放下一部影片",
     "setting.playback.quality":              "偏好畫質",
     "setting.playback.removeWatched":        "看完後將影片從「稍後觀看」中移除",
+    "setting.playback.sleep":                "無操作多久後停止播放",
     "setting.playback.speed":                "播放速度",
     "setting.playback.theatre":              "劇院模式：播放器佔滿視窗寬度",
     "setting.privacy.history":               "保留觀看記錄",
@@ -421,6 +423,10 @@
 
     "size.gb": "{n} GB",
     "size.mb": "{n} MB",
+
+    "sleep.back":               "返回最後一次操作時的 {time}",
+    "sleep.dismiss":            "關閉",
+    "sleep.stopped":            "因 {n} 分鐘無操作，已在 {time} 停止",
 
     "status.backend.browser":        "瀏覽器服務（真正的 Chrome）",
     "status.backend.jsdom":          "jsdom（內建；YouTube 目前會拒絕這些權杖）",

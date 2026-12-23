@@ -234,6 +234,7 @@
     "option.label":                "Mostra un'etichetta",
     "option.language.auto":        "Come il mio browser",
     "option.light":                "Chiaro",
+    "option.minutes":              "{n} min",
     "option.mute":                 "Disattiva audio",
     "option.never":                "Mai",
     "option.obvious":              "Evidente",
@@ -348,6 +349,7 @@
     "setting.playback.next":                 "Riproduci automaticamente il video successivo",
     "setting.playback.quality":              "Qualità preferita",
     "setting.playback.removeWatched":        "Rimuovi i video da Guarda più tardi una volta guardati",
+    "setting.playback.sleep":                "Interrompi la riproduzione se non si tocca nulla per",
     "setting.playback.speed":                "Velocità di riproduzione",
     "setting.playback.theatre":              "Modalità cinema: il player a tutta larghezza",
     "setting.privacy.history":               "Conserva una cronologia visualizzazioni",
@@ -421,6 +423,10 @@
 
     "size.gb": "{n} GB",
     "size.mb": "{n} MB",
+
+    "sleep.back":               "Torna a {time}, all'ultimo tocco",
+    "sleep.dismiss":            "Ignora",
+    "sleep.stopped":            "Interrotto a {time}, perché non è stato toccato nulla per {n} min",
 
     "status.backend.browser":        "servizio browser (Chrome vero)",
     "status.backend.jsdom":          "jsdom (integrato; al momento YouTube li rifiuta)",

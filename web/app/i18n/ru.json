@@ -234,6 +234,7 @@
     "option.label":                "Показывать метку",
     "option.language.auto":        "Как в браузере",
     "option.light":                "Светлая",
+    "option.minutes":              "{n} мин",
     "option.mute":                 "Выключать звук",
     "option.never":                "Никогда",
     "option.obvious":              "Заметно",
@@ -348,6 +349,7 @@
     "setting.playback.next":                 "Автоматически воспроизводить следующее видео",
     "setting.playback.quality":              "Предпочтительное качество",
     "setting.playback.removeWatched":        "Убирать видео из «Смотреть позже» после просмотра",
+    "setting.playback.sleep":                "Останавливать воспроизведение, если ничего не нажимали",
     "setting.playback.speed":                "Скорость воспроизведения",
     "setting.playback.theatre":              "Широкий экран: плеер во всю ширину окна",
     "setting.privacy.history":               "Вести историю просмотра",
@@ -421,6 +423,10 @@
 
     "size.gb": "{n} ГБ",
     "size.mb": "{n} МБ",
+
+    "sleep.back":               "Вернуться к {time}, к последнему нажатию",
+    "sleep.dismiss":            "Скрыть",
+    "sleep.stopped":            "Остановлено на {time}: ничего не нажимали {n} мин",
 
     "status.backend.browser":        "сервис браузера (настоящий Chrome)",
     "status.backend.jsdom":          "jsdom (встроенный; сейчас YouTube отклоняет такие токены)",

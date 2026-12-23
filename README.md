@@ -29,6 +29,8 @@ Why the chonky cat? Well, it's "mu-Tube" and who doesn't like a chunky kitty?
   thumbnails...) disappears, and its space is given back.
 - **Sound only** (the headphones button, or the `playback.audioOnly` setting) fetches no video at all, and shows the
   title and picture on the lock screen.
+- **Sleep timer:** with `playback.sleep` set, playback stops once nothing has been touched for that long, and the page
+  then offers to go back to where something last was.
 - **Small player:** leave a video that's playing, and it carries on in a corner while you search or change settings
   (the button under the video does the same). Its buttons go back to the video's page or close it.
 - **Installable app** (PWA) when served over HTTPS: "Install app" in Chrome or Edge, "Add to Home Screen" on iOS. On

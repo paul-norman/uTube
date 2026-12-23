@@ -234,6 +234,7 @@
     "option.label":                "라벨 표시",
     "option.language.auto":        "브라우저와 같게",
     "option.light":                "밝게",
+    "option.minutes":              "{n}분",
     "option.mute":                 "음소거",
     "option.never":                "안 함",
     "option.obvious":              "눈에 띄게",
@@ -348,6 +349,7 @@
     "setting.playback.next":                 "다음 동영상 자동 재생",
     "setting.playback.quality":              "선호 화질",
     "setting.playback.removeWatched":        "시청을 마친 동영상을 나중에 볼 동영상에서 삭제",
+    "setting.playback.sleep":                "조작이 없으면 재생을 중지할 때까지의 시간",
     "setting.playback.speed":                "재생 속도",
     "setting.playback.theatre":              "영화관 모드: 플레이어를 창 너비에 맞춤",
     "setting.privacy.history":               "시청 기록 남기기",
@@ -421,6 +423,10 @@
 
     "size.gb": "{n}GB",
     "size.mb": "{n}MB",
+
+    "sleep.back":               "마지막으로 조작한 {time}(으)로 돌아가기",
+    "sleep.dismiss":            "닫기",
+    "sleep.stopped":            "{n}분 동안 조작이 없어 {time}에서 중지됨",
 
     "status.backend.browser":        "브라우저 서비스(실제 Chrome)",
     "status.backend.jsdom":          "jsdom(내장, 현재 YouTube가 거부함)",

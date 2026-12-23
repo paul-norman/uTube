@@ -146,6 +146,13 @@ export const SETTINGS: readonly SettingDef[] = [
     // Playback
     bool('playback.autoplay', 'Start playing when a video opens', false),
     choice('playback.next', 'Play the next video automatically', ['never', 'playlists', 'always'], 'playlists'),
+    // Minutes without a tap, key or media button, for falling asleep to something long. Not on the TV app.
+    choice(
+        'playback.sleep',
+        'Stop playing when nothing has been touched for',
+        ['off', '10', '20', '30', '45', '60', '90'],
+        'off',
+    ),
     bool('playback.miniPlayer', 'Keep playing in a small player when you leave the video', true),
     bool('playback.fitPlayer', "Shape the player to the video (portrait and 4:3 videos without side bars)", true),
     // As the button below the video (or "t") last left it. Only on screens wide enough for two columns.
