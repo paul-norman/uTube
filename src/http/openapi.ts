@@ -261,6 +261,21 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
         },
         delete: { summary: 'Forget a speaker', tag: 'speakers', auth: 'admin', status: 204 },
     },
+    '/admin/speakers/grouped': {
+        get: {
+            summary: 'The speakers that are in a group now, whoever grouped them, and with which others',
+            tag:     'speakers',
+            auth:    'admin',
+        },
+    },
+    '/admin/speakers/{id}/ungroup': {
+        post: {
+            summary: 'Take a speaker out of its group; what the group plays carries on without it',
+            tag:     'speakers',
+            auth:    'admin',
+            status:  204,
+        },
+    },
     '/admin/speakers/{id}/test': {
         post: {
             summary: 'Play a short sound on a speaker: played, unreachable, notFetched or refused',

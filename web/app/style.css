@@ -1768,7 +1768,7 @@ div.speaker-notice {
     flex-wrap:   wrap;
 }
 .user-main > :first-child {
-    flex: 1;
+    flex: 1 1 220px; /* on a phone the buttons go below, rather than squeezing it */
 }
 .user-detail {
     padding: 12px 0 0;
@@ -2164,12 +2164,21 @@ div.speaker-notice {
     font-size:  12px;
     color:      var(--muted);
 }
-.pl-item img {
+.pl-thumb {
+    position: relative;
+    flex:     none;
+}
+.pl-thumb img {
+    display:       block;
     width:         100px;
     aspect-ratio:  16/9;
     object-fit:    cover;
     border-radius: 6px;
-    flex:          none;
+}
+.pl-thumb .badge {
+    inset-inline-end: 4px;
+    bottom:           4px;
+    font-size:        11px;
 }
 .pl-text {
     min-width:      0;

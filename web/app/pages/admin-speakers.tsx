@@ -4,6 +4,8 @@ import { useEffect, useState } from 'preact/hooks';
 
 import type { AdminSpeaker, SpeakerGroup, TestResult } from '../../../src/speakers/service.ts';
 
+import type { Grouped } from '../../../src/speakers/sessions.ts';
+
 import { api, type User }    from '../api.ts';
 import { t }                 from '../i18n.ts';
 import { ErrorBox, Spinner } from '../ui.tsx';
@@ -30,6 +32,9 @@ const HELP = {
     notHeard:    'speakers.heardHelp',
 } as const;
 
+/** How often the speakers are asked how they're grouped, as that may change in the Sonos app (ms). */
+const GROUPED_MS = 10_000;
+
 /** A private IPv4 address: one that speakers could reach this page's μTube at too. */
 const PRIVATE = /^(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)[\d.]+$/;
 
@@ -54,6 +59,10 @@ export function Speakers(): JSX.Element {
         () => Promise.all([api<SpeakersState>('/admin/speakers'), api<User[]>('/admin/users')]),
         [],
     );
+    const { data: grouped, loading: asking, reload: askGrouped } = useAsync(
+        () => api<Grouped[]>('/admin/speakers/grouped'),
+        [],
+    );
     const [url, setUrl]         = useState('');
     const [address, setAddress] = useState('');
     const [busy, setBusy]       = useState(false);
@@ -66,6 +75,16 @@ export function Speakers(): JSX.Element {
             setUrl(state.url || guess(state.suggestions));
         }
     }, [state?.url, state?.suggestions[0]]);
+
+    useEffect(() => {
+        if (asking) {
+            return undefined;
+        }
+
+        const timer = setInterval(() => !document.hidden && askGrouped(), GROUPED_MS);
+
+        return () => clearInterval(timer);
+    }, [asking]);
 
     if (error && !data) {
         return <ErrorBox error={error} retry={reload} />;
@@ -82,6 +101,7 @@ export function Speakers(): JSX.Element {
         try {
             await fn();
             reload();
+            askGrouped();
         } catch (err) {
             setFailure(err as Error);
         } finally {
@@ -164,6 +184,8 @@ export function Speakers(): JSX.Element {
                         <SpeakerRow
                             key={s.id}
                             speaker={s}
+                            grouped={grouped?.find((g) => g.id === s.id)}
+                            askGrouped={askGrouped}
                             url={state.url}
                             users={data[1].filter((u) => u.role !== 'admin')}
                             reload={reload}
@@ -265,26 +287,32 @@ function Groups({ speakers, groups, reload }: GroupsProps): JSX.Element {
 
 /** A speaker's row. */
 interface SpeakerRowProps {
-    speaker: AdminSpeaker;
+    speaker:    AdminSpeaker;
+    /** The group it's in now, if any. */
+    grouped?:   Grouped | undefined;
+    /** Asks the speakers afresh how they're grouped. */
+    askGrouped: () => void;
     /** The address speakers reach μTube at. */
-    url:     string;
+    url:        string;
     /** The accounts that need permission: everyone but the admins. */
-    users:   User[];
+    users:      User[];
     /** Loads the list afresh. */
-    reload:  () => void;
+    reload:     () => void;
 }
 
 /**
- * One speaker: its name, model and address, its test, and (opened) its name in μTube and who may use it.
+ * One speaker: its name, model and address, the group it's in, its test, and (opened) its name in μTube and who may
+ * use it.
  *
  * @param {SpeakerRowProps} props The speaker and the accounts
  *
  * @return {JSX.Element}
  */
-function SpeakerRow({ speaker: s, url, users, reload }: SpeakerRowProps): JSX.Element {
+function SpeakerRow({ speaker: s, grouped, askGrouped, url, users, reload }: SpeakerRowProps): JSX.Element {
     const [open, setOpen]       = useState(false);
     const [test, setTest]       = useState<Test | null>(null);
     const [failure, setFailure] = useState<Error | null>(null);
+    const [parting, setParting] = useState(false);
     const allowed               = users.filter((u) => s.users.includes(u.id)).map((u) => u.displayName);
     const help                  = test && test in HELP ? HELP[test as keyof typeof HELP] : null;
 
@@ -296,6 +324,7 @@ function SpeakerRow({ speaker: s, url, users, reload }: SpeakerRowProps): JSX.El
         } catch (err) {
             setTest(null);
             setFailure(err as Error);
+            askGrouped(); // it may be what's in the way
         }
     };
     const change = (patch: { label?: string; users?: number[] }) =>
@@ -303,6 +332,20 @@ function SpeakerRow({ speaker: s, url, users, reload }: SpeakerRowProps): JSX.El
             await api(`/admin/speakers/${s.id}`, { method: 'PATCH', body: patch });
             reload();
         });
+    const ungroup = async ({ quiet }: Grouped): Promise<void> => {
+        const text = { name: s.name, speakers: quiet.join(', ') };
+
+        if (quiet.length && !confirm(t('speakers.ungroupConfirm', text))) {
+            return;
+        }
+
+        setParting(true);
+        await act(async () => {
+            await api(`/admin/speakers/${s.id}/ungroup`, { method: 'POST' });
+            askGrouped();
+        });
+        setParting(false);
+    };
     const tryOut = () =>
         act(async () => {
             setTest('testing');
@@ -318,12 +361,25 @@ function SpeakerRow({ speaker: s, url, users, reload }: SpeakerRowProps): JSX.El
                         {[s.label && s.ownName, s.model, s.address].filter(Boolean).join(' · ')}
                     </span>
                     <br />
-                    <span class="muted small">{allowed.join(', ') || t('speakers.onlyAdmins')}</span>
+                    <span class="muted small">
+                        {t('speakers.users')}: {allowed.join(', ') || t('speakers.onlyAdmins')}
+                    </span>
+                    {grouped && (
+                        <>
+                            <br />
+                            <span class="small">{t('speakers.grouped', { speakers: grouped.with.join(', ') })}</span>
+                        </>
+                    )}
                 </span>
-                <button disabled={test === 'testing'} onClick={tryOut}>
+                {grouped && (
+                    <button disabled={parting || test === 'testing'} onClick={() => ungroup(grouped)}>
+                        {t('speakers.ungroupOne')}
+                    </button>
+                )}
+                <button disabled={parting || test === 'testing'} onClick={tryOut}>
                     {t(test === 'testing' ? 'speakers.testing' : 'speakers.test')}
                 </button>
-                <button class="link" aria-expanded={open} onClick={() => setOpen(!open)}>
+                <button aria-expanded={open} onClick={() => setOpen(!open)}>
                     {open ? t('admin.close') : t('speakers.manage')}
                 </button>
             </div>

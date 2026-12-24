@@ -8,16 +8,18 @@
 // with the link it has.
 import { randomBytes } from 'node:crypto';
 
-import { AccountError, type User }                      from '../accounts/store.ts';
-import { logger }                                       from '../log.ts';
-import { StreamError }                                  from '../streams/types.ts';
-import { Limiter }                                      from '../util/limiter.ts';
-import type { PlaylistPlay }                            from '../history/history.ts';
-import { cutsFrom, endOf, placeAfter, type Cut }        from './cuts.ts';
-import type { SpeakerLink, SpeakerLinks }               from './links.ts';
-import type { Heard, Listening }                        from './listening.ts';
-import { unreachable, type Place, type SpeakerService } from './service.ts';
-import { SpeakerError }                                 from './types.ts';
+import { AccountError, type User }               from '../accounts/store.ts';
+import { logger }                                from '../log.ts';
+import { StreamError }                           from '../streams/types.ts';
+import { Limiter }                               from '../util/limiter.ts';
+import type { PlaylistPlay }                     from '../history/history.ts';
+import { cutsFrom, endOf, placeAfter, type Cut } from './cuts.ts';
+import type { SpeakerLink, SpeakerLinks }        from './links.ts';
+import type { Heard, Listening }                 from './listening.ts';
+
+import { unreachable, type Place, type SpeakerService, type Together } from './service.ts';
+
+import { SpeakerError } from './types.ts';
 
 const log = logger('speakers');
 
@@ -68,7 +70,7 @@ export interface SessionNotice {
      * - `retrying`: YouTube doesn't give the sound; it's tried again by itself
      * - `asleep`: nothing had been touched for as long as the account's sleep timer allows
      */
-    reason:   'taken' | 'elsewhere' | 'lost' | 'revoked' | 'halted' | 'retrying' | 'asleep';
+    reason:   'taken' | 'ungrouped' | 'elsewhere' | 'lost' | 'revoked' | 'halted' | 'retrying' | 'asleep';
     /** The speakers' names. */
     speakers: string[];
     /** Who took them. */
@@ -177,6 +179,15 @@ interface Session {
     passed:    number;
     /** When its place was last noted for the history (ms). */
     notedAt:   number;
+}
+
+/** A speaker that's in a group now. */
+export interface Grouped {
+    id:    number;
+    /** The names of the others in it. */
+    with:  string[];
+    /** The names of those that go quiet when it's taken out: none if nothing is playing. */
+    quiet: string[];
 }
 
 /** What the sessions need. */
@@ -462,6 +473,110 @@ export class SpeakerSessions {
     }
 
     /**
+     * The speakers that are in a group now, whoever grouped them.
+     *
+     * @return {Promise<Grouped[]>}
+     */
+    async grouped(): Promise<Grouped[]> {
+        return (await this.deps.speakers.together()).flatMap((group) =>
+            group.members.flatMap(({ id, name }) => {
+                if (id === undefined) {
+                    return [];
+                }
+
+                const { session, guests } = this.sessionOf(group, id);
+                const quiet               = guests.map((m) => m.name);
+
+                if (!session || session.speakers.length > 1) {
+                    quiet.unshift(name);
+                }
+
+                return {
+                    id,
+                    with:  group.members.filter((m) => m.id !== id).map((m) => m.name),
+                    quiet: group.playing ? quiet : [],
+                };
+            }),
+        );
+    }
+
+    /**
+     * Takes a speaker out of its group, whoever grouped it. What the group plays carries on without it. If that's a
+     * session of which it's the only speaker, it keeps the session, and the others leave.
+     *
+     * @param {User}   user The admin who wants it
+     * @param {number} id   The speaker's ID
+     *
+     * @return {Promise<void>}
+     *
+     * @throws {AccountError} When there's no such speaker
+     * @throws {StreamError}  When the speaker can't be reached, or stays in its group
+     */
+    ungroup(user: User, id: number): Promise<void> {
+        return this.turn.run(async () => {
+            const { driver, room } = await this.deps.speakers.place(id);
+            const groups           = await this.deps.speakers.together();
+            const group            = groups.find((g) => g.members.some((m) => m.id === id));
+
+            if (!group) {
+                return;
+            }
+
+            const { session: s, guests } = this.sessionOf(group, id);
+
+            try {
+                if (!s) {
+                    await driver.leave(room.address);
+                } else {
+                    for (const guest of guests) {
+                        await driver.leave(guest.room.address);
+                    }
+
+                    if (s.speakers.length > 1) {
+                        const name = s.names.get(id) ?? '';
+
+                        await this.without(s, [id]);
+
+                        if (s.user.id !== user.id) {
+                            s.notice = { reason: 'ungrouped', speakers: [name], by: user.displayName };
+                        }
+                    }
+                }
+
+                const alone = async () =>
+                    (await driver.rooms(room.address)).every((r) => (r.uid === room.uid) === (r.leader === room.uid));
+
+                await this.until(alone, 'the speaker stayed in its group');
+            } catch (err) {
+                throw asStreamError(err);
+            }
+        });
+    }
+
+    /**
+     * What a speaker's group plays for μTube, if anything.
+     *
+     * @param {Together} group The group
+     * @param {number}   id    The speaker's ID
+     *
+     * @return {{ session?: Session | undefined; guests: Together['members'] }} The session that the speaker is part of,
+     *                                                                         and those in the group that aren't
+     */
+    private sessionOf(group: Together, id: number): { session?: Session | undefined; guests: Together['members'] } {
+        const session = [...this.sessions.values()].find(
+            (s) =>
+                s.state !== 'ended' &&
+                s.speakers.includes(id) &&
+                group.members.some((m) => m.room.uid === s.leader?.room.uid),
+        );
+
+        return {
+            session,
+            guests: session ? group.members.filter((m) => m.id === undefined || !session.speakers.includes(m.id)) : [],
+        };
+    }
+
+    /**
      * Stops asking the speakers.
      *
      * @return {void}
@@ -653,11 +768,25 @@ export class SpeakerSessions {
                 .map((p) => driver.join(p.room.address, room)),
         );
 
+        await this.until(formed, 'the speakers did not form a group');
+    }
+
+    /**
+     * Waits for the speakers to be grouped as they were told to.
+     *
+     * @param {() => Promise<boolean>} done Whether they are
+     * @param {string}                 what What to say if they never are, for the log
+     *
+     * @return {Promise<void>}
+     *
+     * @throws {SpeakerError} When they never are
+     */
+    private async until(done: () => Promise<boolean>, what: string): Promise<void> {
         const wait = this.deps.waits?.group ?? GROUP_MS;
 
-        for (let waited = 0; !(await formed()); waited += 250) {
+        for (let waited = 0; !(await done()); waited += 250) {
             if (waited >= wait) {
-                throw new SpeakerError('refused', 'the speakers did not form a group');
+                throw new SpeakerError('refused', what);
             }
 
             await Bun.sleep(250);
@@ -694,24 +823,37 @@ export class SpeakerSessions {
                 continue;
             }
 
-            const playing = other.state !== 'paused';
-
-            await this.leave(taken);
-
-            try {
-                if (playing) {
-                    other.speakers = rest;
-                    await this.start(other, rest, other.position);
-                } else {
-                    await this.regroup(other, rest);
-                }
-            } catch (error) {
-                log.warn('a session could not carry on with the speakers it has left', { error });
-            }
+            await this.without(other, taken);
 
             if (!own) {
                 other.notice = notice;
             }
+        }
+    }
+
+    /**
+     * Takes some of its speakers from a session, which carries on with the rest.
+     *
+     * @param {Session}  s     The session
+     * @param {number[]} taken The speakers' IDs: not all it has
+     *
+     * @return {Promise<void>}
+     */
+    private async without(s: Session, taken: number[]): Promise<void> {
+        const rest    = s.speakers.filter((id) => !taken.includes(id));
+        const playing = s.state !== 'paused';
+
+        await this.leave(taken);
+
+        try {
+            if (playing) {
+                s.speakers = rest;
+                await this.start(s, rest, s.position);
+            } else {
+                await this.regroup(s, rest);
+            }
+        } catch (error) {
+            log.warn('a session could not carry on with the speakers it has left', { error });
         }
     }
 

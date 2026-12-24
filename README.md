@@ -183,6 +183,9 @@ matter, more so in Docker:
 - **Finding speakers by itself** doesn't work from Docker's own networks. Enter one speaker's IP address (the Sonos app
   shows it under the system's details), and μTube learns the rest from it.
 
+Each speaker's **Access and name** button there says which accounts may use it: administrators only, until you choose
+others. The list also shows which speakers are grouped, by μTube or in the Sonos app, and can take one out.
+
 On speakers as in the browser, an account's settings say whether the next video plays by itself, what SponsorBlock skips
 (muted parts are played), whether the place is remembered, and when the sleep timer stops it all.
 

@@ -3,6 +3,18 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.14.1] - 2026-12-24
+
+### Added
+
+- Administration → Speakers shows which speakers are grouped now, by μTube or in the Sonos app, and can take one out.
+  If the group is playing, it first says which speakers will go quiet.
+- Video lengths, if your settings show them, are also on the playlist and the queue beside the player.
+
+### Changed
+
+- Administration → Speakers says more clearly who may use each speaker, and where to change it: "Access and name".
+
 ## [1.14.0] - 2026-12-24
 
 ### Added

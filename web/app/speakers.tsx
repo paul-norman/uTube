@@ -41,6 +41,7 @@ const CHOICE = 'utube-speakers';
 /** What each notice says. */
 const NOTICES: Record<Exclude<SessionNotice['reason'], 'asleep'>, Parameters<typeof t>[0]> = {
     taken:     'speakers.taken',
+    ungrouped: 'speakers.ungrouped',
     elsewhere: 'speakers.elsewhere',
     lost:      'speakers.lost',
     revoked:   'speakers.revoked',

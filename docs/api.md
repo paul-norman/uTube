@@ -100,11 +100,14 @@ guests none. A speaker is known by its own ID, so a new name or address changes 
 | POST | `/api/v1/admin/speakers/find` | `{}` searches the network (about 3 seconds; finds nothing from Docker's own networks); `{address}` asks one speaker, which lists the rest. Answers as GET does, with `found` |
 | PATCH / DELETE | `/api/v1/admin/speakers/:id` | `{label?, users?}`: a name of your own (`""` for the speaker's), and all the accounts that may use it; DELETE forgets it |
 | POST | `/api/v1/admin/speakers/:id/test` | plays a short sound, then puts back what the speaker had: `{result}` is `played`, `unreachable` (μTube can't reach it), `notFetched` (it can't reach μTube) or `refused`. `played` is only the speaker's word: ask someone who's there. 409 when it's playing or leads a group |
+| GET | `/api/v1/admin/speakers/grouped` | asks the speakers how they're grouped now, by μTube or in the Sonos app: `[{id, with, quiet}]`, only those in a group. `with` has the others' names, and `quiet` the names of those that go quiet if this one is ungrouped (none if nothing is playing) |
+| POST | `/api/v1/admin/speakers/:id/ungroup` | takes a speaker out of its group, whoever made it (204). What the group plays carries on without it; if that's a μTube session on this speaker alone, it stays here and the others leave |
 | POST | `/api/v1/admin/speaker-groups` | `{name, speakers}`: saves speakers often used together (two or more). Answers as GET does |
 | DELETE | `/api/v1/admin/speaker-groups/:id` | forgets a group |
 
 A session's `notice` says what happened to it other than by your doing: `{reason, speakers, by?}`, where `reason` is
-`taken` (`by` is now using these speakers; it goes on with any it has left), `elsewhere` (another app plays on them),
+`taken` (`by` is now using these speakers; it goes on with any it has left), `ungrouped` (`by`, an admin, took
+these speakers out; it goes on with the rest), `elsewhere` (another app plays on them),
 `lost` (they stopped answering), `revoked` (you may no longer use them) or `halted` (they stopped before the end; play
 to carry on). `retrying` means that YouTube doesn't give the sound: it's tried again
 six times over eight minutes, and then the list goes on without that video. After the sleep timer it's `asleep`, with `minutes` and `back: {title, position}`: where something was

@@ -17,6 +17,9 @@ const log = logger('speakers');
 /** How long a speaker gets to fetch the test sound before it's taken not to reach μTube (ms). */
 const FETCH_MS = 6000;
 
+/** How long the speakers get to say how they're grouped: one that's switched off takes much longer not to answer. */
+const ASK_MS = 3000;
+
 /** The test sound is played no louder and no softer than this, whatever the speaker is set to. */
 const TEST_VOLUME = { min: 10, max: 25 };
 
@@ -77,6 +80,14 @@ export interface SpeakerGroup {
     name:     string;
     /** The speakers' IDs. */
     speakers: number[];
+}
+
+/** Speakers that play as one now, whoever grouped them: μTube, or someone in the Sonos app. */
+export interface Together {
+    /** With their IDs in μTube, if it knows them. */
+    members: Array<{ id?: number | undefined; name: string; room: Room }>;
+    driver:  SpeakerDriver;
+    playing: boolean;
 }
 
 /** What the service needs. */
@@ -613,6 +624,50 @@ export class SpeakerService {
         }
 
         return { id, name: row.label || row.name, driver, ...found };
+    }
+
+    /**
+     * The groups that the speakers are in now. Those that don't answer are left out.
+     *
+     * @return {Promise<Together[]>}
+     */
+    async together(): Promise<Together[]> {
+        const rows = this.rows();
+        const found = await Promise.all(
+            Object.entries(this.deps.drivers).map(async ([make, driver]) => {
+                const known = new Map(rows.filter((r) => r.make === make).map((r) => [r.uid, r]));
+                const rooms = new Map<string, Room>();
+                const asked = [...known.values()].map(async ({ address }) => {
+                    for (const room of await driver.rooms(address)) {
+                        rooms.set(room.uid, room);
+                    }
+                });
+
+                await Promise.race([Promise.allSettled(asked), Bun.sleep(ASK_MS)]);
+
+                const heard  = [...rooms.values()].filter((r) => isSpeakerAddress(r.address));
+                const groups = Map.groupBy(heard, (r) => r.leader);
+
+                return Promise.all(
+                    [...groups].filter(([, members]) => members.length > 1).map(async ([leader, members]) => {
+                        const { address } = members.find((r) => r.uid === leader) ?? members[0]!;
+                        const state       = await driver.state(address).then((s) => s.state, () => 'stopped');
+
+                        return {
+                            driver,
+                            playing: state === 'playing' || state === 'starting',
+                            members: members.map((room) => {
+                                const row = known.get(room.uid);
+
+                                return { id: row?.id, name: row?.label || room.name, room };
+                            }),
+                        };
+                    }),
+                );
+            }),
+        );
+
+        return found.flat();
     }
 
     /**

@@ -52,6 +52,8 @@ class Household {
     /** What a speaker does with a link to play: by default, fetch it. */
     onPlay: (url: string) => Promise<void> = async () => {};
     refuse: string | null = null;
+    /** An action that it says it did, and didn't. */
+    ignore: string | null = null;
     onVolume: () => void = () => {};
 
     /**
@@ -145,6 +147,10 @@ class Household {
             const what = a.CurrentURI ?? a.DesiredVolume ?? a.DesiredMute ?? a.Target;
 
             this.log.push([me.name, action, what].filter(Boolean).join(' '));
+        }
+
+        if (action === this.ignore) {
+            return ok();
         }
 
         switch (action) {
@@ -550,6 +556,16 @@ describe('the routes', () => {
         expect((await app.request('/api/v1/speakers')).status).toBe(401);
         expect((await call(admin, 'PATCH', '/admin/speakers', { url: URL_ })).json.url).toBe(URL_);
         expect((await call(admin, 'POST', `/admin/speakers/${id}/test`)).json).toEqual({ result: 'played' });
+        expect((await call(anna, 'GET', '/admin/speakers/grouped')).status).toBe(403);
+        expect((await call(anna, 'POST', `/admin/speakers/${id}/ungroup`)).status).toBe(403);
+        home.speakers.get(SITTING)!.leader = 'RINCON_A';
+        expect((await call(admin, 'GET', '/admin/speakers/grouped')).json).toContainEqual({
+            id,
+            with:  ["Someone's Office"],
+            quiet: [],
+        });
+        expect((await call(admin, 'POST', `/admin/speakers/${id}/ungroup`)).status).toBe(204);
+        expect((await call(admin, 'GET', '/admin/speakers/grouped')).json).toEqual([]);
         expect((await call(admin, 'DELETE', `/admin/speakers/${id}`)).status).toBe(204);
         expect((await call(admin, 'DELETE', '/admin/speakers/nonsense')).status).toBe(404);
     });
@@ -725,6 +741,69 @@ describe('playing on speakers', () => {
         expect(linkStart(SITTING)).toBe(200);
         expect([at(OFFICE).leader, at(SITTING).leader]).toEqual(['RINCON_A', 'RINCON_B']);
         expect(linkStart(OFFICE)).toBe(0);
+    });
+
+    test('an admin sees groups made elsewhere, and takes a speaker out of one', async () => {
+        home.add('10.0.0.43', 'RINCON_C', 'Kitchen', { leader: 'RINCON_A' }); // which μTube doesn't know
+        at(SITTING).leader = 'RINCON_A';
+        expect((await sessions.grouped()).find((g) => g.id === office)).toEqual({
+            id:    office,
+            with:  ['Sitting & Dining', 'Kitchen'],
+            quiet: [],
+        });
+        at(OFFICE).state = 'PLAYING';
+        expect((await sessions.grouped()).map((g) => g.quiet)).toEqual([["Someone's Office"], ['Sitting & Dining']]);
+
+        await sessions.ungroup(admin, office); // the one that leads
+        expect([at(OFFICE).leader, at(SITTING).leader]).toEqual(['RINCON_A', 'RINCON_B']);
+        expect(home.speakers.get('10.0.0.43')!.leader).toBe('RINCON_B');
+        expect(at(SITTING).state).toBe('PLAYING');
+
+        await sessions.ungroup(admin, sitting);
+        expect(await sessions.grouped()).toEqual([]);
+
+        home.log.length = 0;
+        await sessions.ungroup(admin, sitting); // already alone
+        expect(home.log).toEqual([]);
+        await expect(sessions.ungroup(admin, 999)).rejects.toMatchObject({ code: 'noSpeaker' });
+    });
+
+    test('ungrouped by an admin, a session carries on with the rest, and says who did it', async () => {
+        [office, sitting].forEach((id) => service.update(id, { users: [anna.id] }));
+        await play(anna, [office, sitting], 200);
+        expect((await sessions.grouped()).find((g) => g.id === office)!.quiet).toEqual(["Someone's Office"]);
+        await sessions.ungroup(admin, office);
+        expect(only(anna)).toMatchObject({
+            state:    'starting',
+            speakers: [{ id: sitting }],
+            notice:   { reason: 'ungrouped', by: 'admin', speakers: ["Someone's Office"] },
+        });
+        expect(linkStart(SITTING)).toBe(200);
+        expect([at(OFFICE).leader, at(OFFICE).state]).toEqual(['RINCON_A', 'STOPPED']);
+        expect(await sessions.grouped()).toEqual([]);
+    });
+
+    test('a session on one speaker keeps it when others that joined it elsewhere are ungrouped', async () => {
+        await play(admin, [office]);
+
+        const link = at(OFFICE).uri;
+
+        Object.assign(at(SITTING), { leader: 'RINCON_A', state: 'PLAYING' });
+        expect((await sessions.grouped()).map((g) => g.quiet)).toEqual([['Sitting & Dining'], ['Sitting & Dining']]);
+        await sessions.ungroup(admin, office);
+        expect(at(OFFICE)).toMatchObject({ uri: link, state: 'PLAYING', leader: 'RINCON_A' });
+        expect(at(SITTING)).toMatchObject({ leader: 'RINCON_B', state: 'STOPPED' });
+        expect(only(admin).state).toBe('starting');
+    });
+
+    test('says so when a speaker stays in its group', async () => {
+        at(SITTING).leader = 'RINCON_A';
+
+        home.ignore = 'BecomeCoordinatorOfStandaloneGroup';
+        await expect(sessions.ungroup(admin, sitting)).rejects.toMatchObject({ code: 'speakerRefused' });
+        at(SITTING).off = at(OFFICE).off = true;
+        await expect(sessions.ungroup(admin, sitting)).rejects.toMatchObject({ code: 'speakerUnreachable' });
+        expect(await sessions.grouped()).toEqual([]);
     });
 
     test('nobody loses a speaker to a session that cannot start', async () => {

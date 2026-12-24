@@ -283,6 +283,19 @@ export function createSpeakerRoutes(deps: SpeakerRouteDeps): Hono<AppEnv> {
         return c.body(null, 204);
     });
 
+    // Apart from the list, as the speakers have to be asked.
+    api.get('/admin/speakers/grouped', async (c) => {
+        requireAdmin(c);
+
+        return c.json(await sessions.grouped());
+    });
+
+    api.post('/admin/speakers/:id/ungroup', async (c) => {
+        await sessions.ungroup(requireAdmin(c).user, idParam(c));
+
+        return c.body(null, 204);
+    });
+
     api.post('/admin/speakers/:id/test', async (c) => {
         requireAdmin(c);
 

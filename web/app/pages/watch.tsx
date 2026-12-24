@@ -3764,6 +3764,22 @@ interface QueuePanelProps {
 }
 
 /**
+ * The picture of a video in the queue or the playlist beside the player, with its length if the settings show lengths.
+ *
+ * @param {{ video: Pick<VideoItem, 'thumbnail' | 'duration' | 'live'> }} props The video
+ *
+ * @return {JSX.Element | null}
+ */
+function PanelThumb({ video: v }: { video: Pick<VideoItem, 'thumbnail' | 'duration' | 'live'> }): JSX.Element | null {
+    return v.thumbnail ? (
+        <span class="pl-thumb">
+            <img src={v.thumbnail} alt="" loading="lazy" />
+            {!v.live && !!v.duration && <span class="badge">{fmtTime(v.duration)}</span>}
+        </span>
+    ) : null;
+}
+
+/**
  * The queue beside the player: open one of its videos at once, take it out, or clear it.
  *
  * @param {QueuePanelProps} props The videos waiting, and what to do when one is picked
@@ -3787,7 +3803,7 @@ function QueuePanel({ videos, onPick }: QueuePanelProps): JSX.Element {
                     <div key={v.id} class="queue-item">
                         <a href={watchHref(v.id)} class="pl-item" onClick={() => onPick(v.id)}>
                             <span class="pl-n">{i + 1}</span>
-                            {v.thumbnail && <img src={v.thumbnail} alt="" loading="lazy" />}
+                            <PanelThumb video={v} />
                             <span class="pl-text">
                                 <span class="pl-item-title">{v.title}</span>
                                 {v.channel?.name && <span class="muted small">{v.channel.name}</span>}
@@ -3906,7 +3922,7 @@ function PlaylistPanel({ pl: play, videoId, state }: PlaylistPanelProps): JSX.El
                             class={`pl-item ${i === state.index ? 'on' : ''}`}
                         >
                             <span class="pl-n">{i === state.index ? '▶' : i + 1}</span>
-                            {it.thumbnail && <img src={it.thumbnail} alt="" loading="lazy" />}
+                            <PanelThumb video={it} />
                             <span class="pl-text">
                                 <span class="pl-item-title">{it.title}</span>
                                 {it.channel?.name && <span class="muted small">{it.channel.name}</span>}
