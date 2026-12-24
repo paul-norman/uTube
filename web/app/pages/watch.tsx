@@ -21,10 +21,25 @@ import {
     type VideoItem,
 } from '../api.ts';
 
-import { fmtDate, fmtDay, fmtNumber, hasMessage, t }    from '../i18n.ts';
-import { dayOfList, dayPath }                           from '../days.ts';
-import { SubscribeButton }                              from '../subscribe.tsx';
-import { dequeue, Detour, queue }                       from '../queue.ts';
+import { fmtDate, fmtDay, fmtNumber, hasMessage, t } from '../i18n.ts';
+
+import { dayOfList, dayPath }     from '../days.ts';
+import { SubscribeButton }        from '../subscribe.tsx';
+import { dequeue, Detour, queue } from '../queue.ts';
+
+import {
+    changeList,
+    heardOnSpeakers,
+    onSpeakers,
+    PlayOnButton,
+    playsHere,
+    speakerKey,
+    SpeakerPanel,
+    startsHere,
+    useFollow,
+    type SpeakerPlaylist,
+} from '../speakers.tsx';
+
 import { isUser, playerOpen, rememberSetting, setting } from '../state.ts';
 
 import { KeepAlive, quietTone }              from '../keep-alive.ts';
@@ -928,7 +943,7 @@ function usePlayer(
         loadedSound.current = soundOnly;
         lastAt.current      = { id: video.id, at: lastPlayed, ready: false };
 
-        const autoStart = startNextAutomatically || bridging || !!carryOn?.playing;
+        const autoStart = startsHere(video.id) || startNextAutomatically || bridging || !!carryOn?.playing;
 
         const startedByNext = startNextAutomatically;
 
@@ -1915,11 +1930,13 @@ const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
 /** What the keyboard shortcuts do beyond the player itself. */
 interface ShortcutActions {
     /** Moves to the next video. */
-    next:    () => void;
+    next:     () => void;
     /** Moves to the previous video. */
-    prev:    () => void;
+    prev:     () => void;
     /** Switches theatre mode on or off. */
-    theatre: () => void;
+    theatre:  () => void;
+    /** While the video plays on speakers: takes the keys that go there. Returns whether it did. */
+    speakers: ((key: string) => boolean) | undefined;
 }
 
 /**
@@ -1983,7 +2000,7 @@ function useShortcuts(
             e.stopPropagation();
             spaceTaken = true;
 
-            if (!e.repeat) {
+            if (!e.repeat && !navRef.current.speakers?.(' ')) {
                 playPause(v);
             }
         };
@@ -2005,6 +2022,12 @@ function useShortcuts(
             const target = e.target instanceof Element ? e.target : null;
 
             if (target?.closest('input, textarea, select, [contenteditable]')) {
+                return;
+            }
+
+            if (navRef.current.speakers?.(e.key)) {
+                e.preventDefault();
+
                 return;
             }
 
@@ -2451,7 +2474,7 @@ function reportProgress(
 ): () => void {
     let finished = finishedId === v.id;
     const send = (left = false) => {
-        if (!videoEl.currentTime) {
+        if (!videoEl.currentTime || heardOnSpeakers(v.id)) {
             return;
         }
 
@@ -2464,9 +2487,11 @@ function reportProgress(
         send();
     });
 
-    const onPause = () => send();
-    const onHide  = () => send(true);
+    const onPlaying = () => playsHere(v.id);
+    const onPause   = () => send();
+    const onHide    = () => send(true);
 
+    videoEl.addEventListener('playing', onPlaying);
     videoEl.addEventListener('pause', onPause);
     window.addEventListener('pagehide', onHide);
 
@@ -2481,6 +2506,7 @@ function reportProgress(
 
         unwatch();
         clearInterval(timer);
+        videoEl.removeEventListener('playing', onPlaying);
         videoEl.removeEventListener('pause', onPause);
         window.removeEventListener('pagehide', onHide);
     };
@@ -2989,7 +3015,61 @@ function WatchView(props: WatchViewProps): JSX.Element {
         window.scrollTo(0, 0);
         void rememberSetting('playback.theatre', !theatre).catch(() => {});
     };
-    const flash     = useShortcuts(el, box, { ...nav, theatre: toggleTheatre }, !mini);
+    // Playing on speakers, this page's player is a remote control for them.
+    const remote   = loadingNext ? undefined : onSpeakers(video.id);
+    const speakers = remote && ((key: string) => speakerKey(remote, key));
+    // What follows on speakers: the queue, then the rest of the playlist (what's before is there to go back to).
+    const inOrder  = useRef('');
+
+    // Where the playlist had got to, for when a queued video is on that isn't in it.
+    if (!loadingNext && (playlist.index >= 0 || !pl)) {
+        inOrder.current = video.id;
+    }
+
+    const forSpeakers = async (): Promise<SpeakerPlaylist | undefined> => {
+        const waiting = queue.value.filter((v) => v.id !== video.id);
+
+        if (!pl && !waiting.length) {
+            return undefined;
+        }
+
+        const queuedIds = new Set(waiting.map((v) => v.id));
+        const all       = pl ? await playlist.all() : [];
+        const at        = all.findIndex((v) => v.id === inOrder.current);
+        const before    = all.slice(0, all[at]?.id === video.id ? at : at + 1);
+        const can = (v: VideoItem) =>
+            !v.live && !v.upcoming && !queuedIds.has(v.id) && v.id !== video.id;
+
+        return {
+            items: [...before.filter(can), video, ...waiting, ...all.slice(at + 1).filter(can)]
+                .map(({ id, title }) => ({ id, title })),
+            playlist: pl,
+        };
+    };
+
+    useFollow(loadingNext ? '' : video.id, go);
+
+    // Repeat, order or the queue changed while it plays there: that goes for the speakers too. Not when a queued video
+    // has come on and so left the queue: they know that already.
+    const how   = JSON.stringify(pl);
+    const after = queue.value.map((v) => v.id).filter((id) => id !== video.id).join();
+    const known = useRef({ id: '', how, after });
+
+    useEffect(() => {
+        const before = known.current;
+
+        if (loadingNext) {
+            return;
+        }
+
+        known.current = { id: video.id, how, after };
+
+        if (remote && before.id === video.id && (before.how !== how || before.after !== after)) {
+            void forSpeakers().then((list) => changeList(remote, list ?? { items: [] })).catch(() => {});
+        }
+    }, [video.id, how, after, loadingNext]);
+
+    const flash     = useShortcuts(el, box, { ...nav, theatre: toggleTheatre, speakers }, !mini);
     // Only with something to see, and not in the small player, which leaves the other pages as they are.
     const inTheatre = theatre && !mini && video.playable;
 
@@ -3125,7 +3205,8 @@ function WatchView(props: WatchViewProps): JSX.Element {
                     {upNext && (
                         <Countdown next={upNext} onGo={() => go(upNext.href)} onCancel={() => setUpNext(null)} />
                     )}
-                    {mini && <MiniControls el={el} onExpand={onExpand} onClose={onClose} />}
+                    {remote && <SpeakerPanel session={remote} video={video} el={el} />}
+                    {mini && !remote && <MiniControls el={el} onExpand={onExpand} onClose={onClose} />}
                 </div>
                 {error && <p class="error">{error}</p>}
                 <div class="title-row">
@@ -3136,6 +3217,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
                         {video.title}
                     </h1>
                     {video.playable && <SoundButton on={audioOnly} onSet={setSound} />}
+                    <PlayOnButton video={video} el={el} start={start} jump={jump} list={forSpeakers} />
                     {/* Narrow screens: the buttons wait behind "⋮", so the title keeps the width. */}
                     <button
                         class={`pill icon-pill more-actions ${actionsOpen ? 'on' : ''}`}
@@ -3506,6 +3588,8 @@ interface PlaylistState {
     next?:  VideoItem;
     prev?:  VideoItem;
     error?: Error;
+    /** Every video in the order it plays in, loading those that aren't yet. */
+    all:    () => Promise<VideoItem[]>;
 }
 
 /** The most pages of a playlist loaded to play it bottom to top or shuffled (YouTube's pages hold 100 videos). */
@@ -3523,6 +3607,59 @@ function onceEach(items: Item[]): VideoItem[] {
     const seen = new Set<string>();
 
     return items.filter((i): i is VideoItem => i.type === 'video' && !seen.has(i.id) && !!seen.add(i.id));
+}
+
+/**
+ * Loads a playlist: YouTube's, one of the viewer's own, or a day of the feed. YouTube's are kept once loaded.
+ *
+ * @param {string}                          list   The playlist's ID
+ * @param {Set<string>}                     played What's been played of it: a day of the feed keeps these
+ * @param {number}                          pages  The most pages to load after the first
+ * @param {(got: PlaylistData) => boolean}  enough Whether what's loaded will do
+ *
+ * @return {Promise<PlaylistData>}
+ */
+async function loadPlaylist(
+    list: string,
+    played: Set<string>,
+    pages: number,
+    enough: (got: PlaylistData) => boolean,
+): Promise<PlaylistData> {
+    const day  = dayOfList(list);
+    const mine = !!day || !!myPlaylistId(list);
+    let got    = mine ? undefined : playlists.get(list);
+    const path = mine ? `/me/playlists/${myPlaylistId(list)}` : `/playlists/${q(list)}`;
+    const pageUrl = (next?: string) =>
+        day ? dayPath(day, next, played) : path + (next ? `?next=${q(next)}` : '');
+
+    if (!got) {
+        const r = await api<PlaylistData & Page & { name?: string; count?: number; watchLater?: boolean }>(pageUrl());
+
+        got = {
+            title:      day ? fmtDay(day) : r.watchLater ? t('nav.watchLater') : (r.name ?? r.title),
+            channel:    r.channel,
+            videoCount: r.count !== undefined ? String(r.count) : r.videoCount,
+            items:      onceEach(r.items),
+            next:       r.next,
+            mine,
+        };
+
+        if (!mine) {
+            playlists.set(list, got);
+        }
+    }
+
+    for (let n = 0; n < pages && got.next && !enough(got); n++) {
+        const more: Page = await api<Page>(pageUrl(got.next));
+
+        got = { ...got, items: onceEach([...got.items, ...more.items]), next: more.next };
+
+        if (!mine) {
+            playlists.set(list, got);
+        }
+    }
+
+    return got;
 }
 
 /**
@@ -3565,53 +3702,13 @@ function usePlaylist(pl: PlaylistPlay | undefined, videoId: string): PlaylistSta
 
         (async () => {
             try {
-                const day  = dayOfList(list);
-                const mine = !!day || !!myPlaylistId(list);
-                let got    = mine ? undefined : playlists.get(list);
-                const path = mine ? `/me/playlists/${myPlaylistId(list)}` : `/playlists/${q(list)}`;
-                const pageUrl = (next?: string) =>
-                    day ? dayPath(day, next, played.current) : path + (next ? `?next=${q(next)}` : '');
-
-                if (!got) {
-                    const r = await api<PlaylistData & Page & { name?: string; count?: number; watchLater?: boolean }>(
-                        pageUrl(),
-                    );
-
-                    got = {
-                        title:      day ? fmtDay(day) : r.watchLater ? t('nav.watchLater') : (r.name ?? r.title),
-                        channel:    r.channel,
-                        videoCount: r.count !== undefined ? String(r.count) : r.videoCount,
-                        items:      onceEach(r.items),
-                        next:       r.next,
-                        mine,
-                    };
-
-                    if (!mine) {
-                        playlists.set(list, got);
-                    }
-                }
-
                 // Load more while the video isn't found, or is among the last few loaded (at most 10 pages), or
                 // all of them for another order.
-                for (let n = 0; n < (loadAll ? MAX_PAGES : 10) && got.next; n++) {
-                    const i = got.items.findIndex((it) => it.id === videoId);
+                const got = await loadPlaylist(list, played.current, loadAll ? MAX_PAGES : 10, ({ items }) => {
+                    const i = items.findIndex((it) => it.id === videoId);
 
-                    if (!loadAll && i >= 0 && i < got.items.length - 3) {
-                        break;
-                    }
-
-                    const more: Page = await api<Page>(pageUrl(got.next));
-
-                    got = {
-                        ...got,
-                        items: onceEach([...got.items, ...more.items]),
-                        next:  more.next,
-                    };
-
-                    if (!mine) {
-                        playlists.set(list, got);
-                    }
-                }
+                    return !loadAll && i >= 0 && i < items.length - 3;
+                });
 
                 if (!stop) {
                     setError(undefined);
@@ -3645,6 +3742,15 @@ function usePlaylist(pl: PlaylistPlay | undefined, videoId: string): PlaylistSta
         next: at >= 0 ? pick(order[at + 1] ?? (round ? order[0] : undefined)) : undefined,
         prev: at >= 0 ? pick(order[at - 1] ?? (round ? order.at(-1) : undefined)) : undefined,
         error,
+        all: async () => {
+            if (!pl) {
+                return [];
+            }
+
+            const { items } = await loadPlaylist(pl.id, played.current, MAX_PAGES, () => false);
+
+            return playOrder(items.map((it) => it.id), pl).map((i) => items[i]!);
+        },
     };
 }
 

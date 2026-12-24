@@ -5,6 +5,7 @@
 //   GET  /api/v0/stream/:videoId/:source/:key       byte ranges of one format (Range header)
 //   GET  /api/v0/live/:videoId/master.m3u8          live HLS (see live.ts); ?audio=1: sound only
 //   GET  /api/v0/status                             diagnostics (admins)
+//   GET  /speaker/:name                             sound for a speaker, which can't sign in: the name is the key
 // Everything under /api needs a signed-in user or an allowed guest, except the sign-in routes.
 import { Hono, type Context }              from 'hono';
 import { bodyLimit }                       from 'hono/body-limit';
@@ -25,6 +26,12 @@ import type { LibraryStore }                               from '../library/libr
 import { createLibraryRoutes }                             from './library-routes.ts';
 import { createDesktopRoutes }                             from './desktop-routes.ts';
 import { createTvRoutes }                                  from './tv-routes.ts';
+import { createSpeakerRoutes }                             from './speaker-routes.ts';
+import type { SpeakerLinks }                               from '../speakers/links.ts';
+import type { SpeakerService }                             from '../speakers/service.ts';
+import type { SpeakerSessions }                            from '../speakers/sessions.ts';
+import { testSound }                                       from '../speakers/test-sound.ts';
+import { openAac }                                         from '../streams/aac.ts';
 import { TvLinks }                                         from '../accounts/tv-links.ts';
 import type { DesktopControl }                             from '../desktop/server-settings.ts';
 import { logFile, logger, recentProblems }                 from '../log.ts';
@@ -40,6 +47,36 @@ import { APP_NAME, VERSION }                               from '../version.ts';
 
 const log      = logger('http');
 const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
+
+/**
+ * A stream, passed on as it is.
+ *
+ * @param {ReadableStream<Uint8Array>} body     The stream
+ * @param {(error: unknown) => void}   onBroken Told when it fails before its end
+ *
+ * @return {ReadableStream<Uint8Array>}
+ */
+function watched(body: ReadableStream<Uint8Array>, onBroken: (error: unknown) => void): ReadableStream<Uint8Array> {
+    const reader = body.getReader();
+
+    return new ReadableStream<Uint8Array>(
+        {
+            async pull(out) {
+                try {
+                    const { done, value } = await reader.read();
+
+                    return done ? out.close() : out.enqueue(value);
+                } catch (error) {
+                    onBroken(error);
+
+                    throw error;
+                }
+            },
+            cancel: (reason) => reader.cancel(reason),
+        },
+        { highWaterMark: 0 },
+    );
+}
 
 /**
  * Reads a Range header for a file of a known size: the whole file when there is none.
@@ -109,6 +146,9 @@ export interface AppDeps {
     subs:      SubscriptionService;
     history:   HistoryStore;
     library:   LibraryStore;
+    speakers:  SpeakerService;
+    sessions:  SpeakerSessions;
+    links:     SpeakerLinks;
     /** Windows desktop mode's Server section, when running in it. */
     desktop?:  DesktopControl;
 }
@@ -131,6 +171,9 @@ export function createApp({
     subs,
     history,
     library,
+    speakers,
+    sessions,
+    links,
     desktop,
 }: AppDeps): Hono<AppEnv> {
     const app     = new Hono<AppEnv>();
@@ -154,10 +197,19 @@ export function createApp({
         onError: (c) => c.json({ error: 'request body too large' }, 413),
     });
 
-    // Imports have their own, larger limit.
-    app.use('/api/v1/*', (c, next) =>
-        c.req.path === '/api/v1/subscriptions/import' ? next() : smallBodies(c, next),
-    );
+    const lists = bodyLimit({
+        maxSize: 2 * 1024 * 1024,
+        onError: (c) => c.json({ error: 'request body too large' }, 413),
+    });
+
+    // Imports have their own, larger limit; what's played on speakers may come with a long playlist.
+    app.use('/api/v1/*', (c, next) => {
+        if (c.req.path === '/api/v1/subscriptions/import') {
+            return next();
+        }
+
+        return c.req.path.startsWith('/api/v1/speakers/sessions') ? lists(c, next) : smallBodies(c, next);
+    });
     app.route(
         '/api/v1',
         createV1(store, setup, { settingsChanged: (userId) => enforceRecordingSettings(store, history, userId) }),
@@ -179,6 +231,15 @@ export function createApp({
     const live      = new LiveService((id, fresh) => service.liveUrl(id, fresh));
     const checkPlayable = (c: Context<AppEnv>, videoId: string) =>
         content.checkAllowed(videoId, filterOf(viewerSettings(c, store)));
+
+    /** A video's title, from the answer the player already has ('' when there's none). */
+    const titleOf = (videoId: string): Promise<string> =>
+        service
+            .playerInfo(videoId)
+            .then((p) => p.info.basic_info.title ?? '')
+            .catch(() => '');
+
+    app.route('/api/v1', createSpeakerRoutes({ speakers, sessions }));
 
     /** A caption track as WebVTT; fetched from YouTube only when a viewer turns captions on. */
     app.get('/api/v0/captions/:videoId/:track{[0-9]+\\.vtt}', async (c) => {
@@ -226,11 +287,8 @@ export function createApp({
     app.get('/api/v0/download/:videoId/:option{[0-9]+(\\+[0-9]+)?}', async (c) => {
         const videoId = await checkDownload(c);
         const d       = await downloads.open(videoId, c.req.param('option')!, c.req.raw.signal);
-        const title = await service
-            .playerInfo(videoId)
-            .then((p) => p.info.basic_info.title ?? '')
-            .catch(() => '');
-        const name = `${fileName(title) || videoId}.${d.ext}`;
+        const title   = await titleOf(videoId);
+        const name    = `${fileName(title) || videoId}.${d.ext}`;
 
         return c.body(d.body, 200, {
             'content-type':   d.mimeType,
@@ -362,6 +420,78 @@ export function createApp({
         return c.body(body, status, headers);
     });
 
+    /**
+     * Sound for a speaker, outside /api as it can't sign in: the link's name is the only key (see links.ts). Whether
+     * the account may play the video is checked before a link is made.
+     */
+    app.on(['GET', 'HEAD'], '/speaker/:name', async (c) => {
+        const link = links.use(c.req.param('name'));
+
+        if (!link) {
+            return c.json({ error: 'not found' }, 404);
+        }
+
+        const headers: Record<string, string> = { 'content-type': link.mime, 'cache-control': 'no-store' };
+
+        if (link.sound.kind === 'test') {
+            const wav   = testSound();
+            const range = parseRange(c.req.header('range'), wav.length);
+
+            if (!range) {
+                return c.body(null, 416, { 'content-range': `bytes */${wav.length}` });
+            }
+
+            headers['accept-ranges']  = 'bytes';
+            headers['content-length'] = String(range.end - range.start + 1);
+
+            if (range.partial) {
+                headers['content-range'] = `bytes ${range.start}-${range.end}/${wav.length}`;
+            }
+
+            const status = range.partial ? 206 : 200;
+
+            return c.req.method === 'HEAD'
+                ? c.body(null, status, headers)
+                : c.body(wav.slice(range.start, range.end + 1), status, headers);
+        }
+
+        headers['accept-ranges'] = 'bytes';
+
+        if (c.req.method === 'HEAD') {
+            return c.body(null, 200, headers);
+        }
+
+        // A speaker reads as it plays, and may hold minutes of sound before it reads again.
+        c.env?.keepOpen?.();
+
+        // After a pause it asks for the rest, from the byte it had got to.
+        const rest       = /^bytes=(\d+)-$/.exec(c.req.header('range') ?? '');
+        const from       = Number(rest?.[1] ?? 0);
+        const { signal } = c.req.raw;
+        const broken = (error: unknown) => {
+            if (!signal.aborted) {
+                log.warn('the sound for a speaker broke off', { error });
+                link.failed = true; // its session starts it again
+            }
+        };
+        const { body, length } = await openAac(service, link.sound, from, signal).catch((error) => {
+            broken(error);
+
+            throw error;
+        });
+
+        Object.assign(link, { failed: false, opened: true });
+        log.info('a speaker fetches its sound', { from, length });
+
+        headers['content-length'] = String(length - from);
+
+        if (rest) {
+            headers['content-range'] = `bytes ${from}-${length - 1}/${length}`;
+        }
+
+        return c.body(watched(body, broken), rest ? 206 : 200, headers);
+    });
+
     /** Raw diagnostics: admins only, and without video IDs (counts, not what anyone watches). */
     app.get('/api/v0/status', (c) => {
         requireAdmin(c);
@@ -446,19 +576,32 @@ export function createApp({
             }
 
             if (err.status >= 500) {
-                log.warn('request failed', { path: c.req.path, status: err.status, error: err.message });
+                log.warn('request failed', { path: logPath(c.req.path), status: err.status, error: err.message });
             }
 
             return c.json(body(err), err.status as 400);
         }
 
-        log.error('unexpected error', { path: c.req.path, error: err, stack: err.stack?.split('\n')[1]?.trim() });
+        log.error('unexpected error', {
+            path:  logPath(c.req.path),
+            error: err,
+            stack: err.stack?.split('\n')[1]?.trim(),
+        });
 
         return c.json({ error: 'internal error' }, 500);
     });
 
     return app;
 }
+
+/**
+ * A request's path as the log may keep it: a speaker's link without its name, which is its key.
+ *
+ * @param {string} path The path
+ *
+ * @return {string}
+ */
+const logPath = (path: string): string => (path.startsWith('/speaker/') ? '/speaker/...' : path);
 
 /**
  * A copy without `videoId` fields, so diagnostics never say what anyone watched.

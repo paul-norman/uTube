@@ -188,6 +188,86 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
             auth:    'admin',
         },
     },
+    '/speakers': {
+        get: {
+            summary: 'The speakers and groups you may use (every one, for an admin), and what you have playing on them',
+            tag:     'speakers',
+            auth:    'user',
+        },
+    },
+    '/speakers/sessions': {
+        get: { summary: 'What you have playing on speakers', tag: 'speakers', auth: 'user' },
+        post: {
+            summary: 'Play a video on speakers, taking them over from whoever uses them',
+            tag:     'speakers',
+            auth:    'user',
+            body:    'SpeakerPlay',
+            status:  201,
+        },
+    },
+    '/speakers/sessions/{id}': {
+        patch: {
+            summary: 'Pause or carry on, jump, go to the next or previous video, change the speakers or the volume',
+            tag:     'speakers',
+            auth:    'user',
+            body:    'SpeakerChange',
+        },
+        delete: {
+            summary: 'Stop, and learn where it stopped',
+            tag:     'speakers',
+            auth:    'user',
+            query:   { ungroup: '1 to take the speakers out of their group too' },
+        },
+    },
+    '/admin/speaker-groups': {
+        post: {
+            summary: 'Save speakers often used together under a name',
+            tag:     'speakers',
+            auth:    'admin',
+            body:    'SpeakerGroup',
+            status:  201,
+        },
+    },
+    '/admin/speaker-groups/{id}': {
+        delete: { summary: 'Forget a group', tag: 'speakers', auth: 'admin', status: 204 },
+    },
+    '/admin/speakers': {
+        get: {
+            summary: 'Every speaker with who may use it, and the address speakers reach μTube at',
+            tag:     'speakers',
+            auth:    'admin',
+        },
+        patch: {
+            summary: 'Set the address speakers reach μTube at ("" for none)',
+            tag:     'speakers',
+            auth:    'admin',
+            body:    'SpeakerUrl',
+        },
+    },
+    '/admin/speakers/find': {
+        post: {
+            summary: 'Search the network for speakers, or ask one at an address, which lists the others',
+            tag:     'speakers',
+            auth:    'admin',
+            body:    'SpeakerFind',
+        },
+    },
+    '/admin/speakers/{id}': {
+        patch: {
+            summary: "Change a speaker's name in μTube, or the accounts that may use it",
+            tag:     'speakers',
+            auth:    'admin',
+            body:    'SpeakerPatch',
+        },
+        delete: { summary: 'Forget a speaker', tag: 'speakers', auth: 'admin', status: 204 },
+    },
+    '/admin/speakers/{id}/test': {
+        post: {
+            summary: 'Play a short sound on a speaker: played, unreachable, notFetched or refused',
+            tag:     'speakers',
+            auth:    'admin',
+        },
+    },
     '/admin/status': {
         get: {
             summary:
@@ -618,6 +698,28 @@ const SCHEMAS = {
     }),
     Import:       S({ data: str }, ['data']),
     PresetChoice: S({ preset: { enum: ['minimal', 'youtube'] }, record: bool }, ['preset']),
+    SpeakerList: S(
+        { items: { type: 'array', items: S({ id: str, title: str }, ['id']) }, playlist: { type: 'object' } },
+        ['items'],
+    ),
+    SpeakerPlay: S(
+        { videoId: str, speakers: { type: 'array', items: num }, position: num, list: ref('SpeakerList') },
+        ['videoId', 'speakers'],
+    ),
+    SpeakerChange: S({
+        playing:  bool,
+        position: num,
+        speakers: { type: 'array', items: num },
+        volume:   num,
+        speaker:  num,
+        step:     { type: 'integer', enum: [1, -1] },
+        back:     bool,
+        list:     ref('SpeakerList'),
+    }),
+    SpeakerGroup: S({ name: str, speakers: { type: 'array', items: num } }, ['name', 'speakers']),
+    SpeakerUrl:   S({ url: str }, ['url']),
+    SpeakerFind:  S({ address: str }),
+    SpeakerPatch: S({ label: str, users: { type: 'array', items: num } }),
     Progress: S(
         {
             position:    num,

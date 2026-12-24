@@ -1130,7 +1130,7 @@ main:has(> .empty-home) {
     z-index:          30;
     /* Shaka pins its player box with top and left: clear them first. */
     inset:            auto;
-    bottom:           16px;
+    bottom:           calc(16px + var(--speaker-bars, 0px));
     inset-inline-end: 16px;
     width:            400px;
     box-shadow:       0 4px 24px rgba(0, 0, 0, 0.45);
@@ -1138,7 +1138,7 @@ main:has(> .empty-home) {
 @media (max-width: 600px) {
     .watch.mini .player {
         inset-inline: 8px;
-        bottom:       8px;
+        bottom:       calc(8px + var(--speaker-bars, 0px));
         width:        auto;
     }
 }
@@ -1319,6 +1319,261 @@ main:has(> .empty-home) {
     width:   max-content;
     z-index: 20;
 }
+/* ---- speakers ---------------------------------------------------------------------------------- */
+.play-on,
+.speaker-volume {
+    position: relative;
+    flex:     none;
+}
+.speaker-menu {
+    width:     300px;
+    max-width: calc(100vw - 100px);
+    z-index:   20;
+}
+.speaker-volume .speaker-menu {
+    max-width: calc(100vw - 24px);
+}
+.speaker-menu .error-box {
+    margin: 8px 16px;
+}
+.speaker-choice {
+    display:     flex;
+    align-items: center;
+    gap:         10px;
+    padding:     8px 16px;
+    cursor:      pointer;
+}
+.speaker-choice:hover {
+    background: var(--hover);
+}
+.speaker-choice input {
+    flex: none;
+}
+.speaker-groups {
+    display:   flex;
+    flex-wrap: wrap;
+    gap:       8px;
+    padding:   4px 16px 8px;
+}
+.speaker-menu .speaker-groups button,
+.speaker-menu .speaker-go button {
+    background:    var(--chip) !important;
+    border-radius: 18px !important;
+    font-weight:   500 !important;
+}
+.speaker-menu .speaker-groups button.on,
+.speaker-menu .speaker-go button.go {
+    background: var(--chip-on) !important;
+    color:      var(--chip-on-fg);
+}
+.speaker-go {
+    display:         flex;
+    justify-content: flex-end;
+    padding:         8px 16px;
+}
+.speaker-level {
+    display:               grid;
+    grid-template-columns: 1fr 28px;
+    align-items:           center;
+    padding:               4px 16px 8px;
+}
+.speaker-level > :first-child {
+    grid-column: 1 / -1;
+}
+/* What's playing on speakers: along the bottom of every page, above the left menu and beneath open menus. */
+.speaker-bars {
+    position:      fixed;
+    z-index:       25;
+    inset-inline:  0;
+    bottom:        0;
+    padding-bottom: env(safe-area-inset-bottom);
+    background:    var(--menu);
+    border-top:    1px solid var(--line);
+    box-shadow:    var(--shadow);
+}
+main {
+    padding-bottom: calc(48px + var(--speaker-bars, 0px));
+}
+.speaker-bar {
+    display:     flex;
+    align-items: center;
+    flex-wrap:   wrap;
+    gap:         4px 12px;
+    padding:     8px 16px;
+}
+.speaker-bar + .speaker-bar {
+    border-top: 1px solid var(--line);
+}
+.speaker-what {
+    flex:           1 1 0;
+    min-width:      0;
+    display:        flex;
+    flex-direction: column;
+}
+.speaker-what > * {
+    overflow:      hidden;
+    text-overflow: ellipsis;
+    white-space:   nowrap;
+}
+.speaker-what a {
+    font-weight: 500;
+}
+.speaker-time {
+    flex:        2 1 0;
+    display:     flex;
+    align-items: center;
+    gap:         8px;
+}
+.speaker-time input {
+    flex:      1;
+    min-width: 60px;
+}
+.speaker-bar input[type='range'],
+.speaker-level input {
+    accent-color: var(--accent);
+}
+.speaker-notice {
+    flex:   1 1 100%;
+    margin: 0;
+}
+div.speaker-notice {
+    display:     flex;
+    flex-wrap:   wrap;
+    align-items: center;
+    gap:         4px 12px;
+}
+.speaker-notice button {
+    height:      auto;
+    min-height:  36px;
+    white-space: normal;
+}
+.speaker-skip:disabled {
+    opacity: 0.35;
+    cursor:  default;
+}
+.speaker-bar.ended .speaker-notice {
+    flex-basis: 0;
+}
+.speaker-bar > .error-box {
+    flex: 1 1 100%;
+}
+/* In place of the picture while the video plays on speakers: its thumbnail, darkened, and the main controls. */
+.speaker-panel {
+    position:        absolute;
+    inset:           0;
+    z-index:         6;
+    display:         flex;
+    flex-direction:  column;
+    align-items:     center;
+    justify-content: center;
+    gap:             12px;
+    padding:         12px;
+    background:      linear-gradient(rgb(0 0 0 / 0.7), rgb(0 0 0 / 0.7)), var(--picture, none) center / cover, #000;
+    color:           #fff;
+    text-align:      center;
+}
+.speaker-panel p {
+    margin:      0;
+    font-size:   18px;
+    font-weight: 500;
+}
+.speaker-panel .icon-btn {
+    width:      72px;
+    height:     72px;
+    background: rgb(255 255 255 / 0.15);
+    color:      #fff;
+}
+.speaker-panel .icon-btn svg {
+    width:  40px;
+    height: 40px;
+}
+.speaker-keys {
+    display:     flex;
+    align-items: center;
+    gap:         16px;
+}
+.speaker-panel .speaker-skip {
+    width:  48px;
+    height: 48px;
+}
+.speaker-panel .speaker-skip svg {
+    width:  28px;
+    height: 28px;
+}
+.speaker-panel .speaker-time {
+    flex:  none;
+    width: min(560px, 100%);
+}
+.speaker-panel .speaker-time input {
+    accent-color: var(--accent);
+}
+.speaker-panel .speaker-here {
+    height:        36px;
+    padding:       0 16px;
+    border:        0;
+    border-radius: 18px;
+    background:    #fff;
+    color:         #0f0f0f;
+    font:          inherit;
+    font-weight:   500;
+    cursor:        pointer;
+}
+@media (max-width: 600px) {
+    .speaker-panel {
+        gap: 4px;
+    }
+    .speaker-panel p {
+        font-size: 15px;
+    }
+    .speaker-panel .icon-btn {
+        width:  56px;
+        height: 56px;
+    }
+    .speaker-panel .speaker-skip {
+        width:  44px;
+        height: 44px;
+    }
+    .speaker-panel .speaker-here {
+        flex: none;
+    }
+}
+/* On other pages the bar does all of that. */
+.watch.mini .player:has(.speaker-panel) {
+    display: none;
+}
+/* Narrow screens: the time goes on a row of its own. */
+@media (max-width: 800px) {
+    .speaker-bar {
+        padding: 8px 12px;
+    }
+    /* The volume's menu opens from the bar's end, so that it stays on screen. */
+    .speaker-bar {
+        position: relative;
+    }
+    .speaker-volume {
+        position: static;
+    }
+    .speaker-what {
+        flex-basis: calc(100% - 210px);
+    }
+    /* Back is a key on the video's page: the title needs the room. */
+    .speaker-bar .speaker-skip.previous {
+        display: none;
+    }
+    .speaker-time {
+        flex:      1 1 50%;
+        min-width: 0;
+        order:     1;
+    }
+    .speaker-here {
+        order: 1;
+    }
+    .speaker-notice,
+    .speaker-bar > .error-box {
+        order: 2;
+    }
+}
+
 /* Narrow screens: the title takes the row, beside a "⋮" that opens the buttons as a row of their own underneath, at
    the end (so the Save menu, which opens towards the start, stays on screen). */
 @media (max-width: 800px) {
@@ -1517,6 +1772,19 @@ main:has(> .empty-home) {
 }
 .user-detail {
     padding: 12px 0 0;
+}
+.speaker-users {
+    border:  0;
+    padding: 0;
+    margin:  16px 0 0;
+}
+.speaker-users legend {
+    padding:     0;
+    font-weight: 500;
+}
+.speaker-users label {
+    display: block;
+    padding: 6px 0;
 }
 
 .toggle {

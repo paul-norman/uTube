@@ -15,6 +15,7 @@ import { WatchHost, WatchRoute }                                       from './p
 import { t }                                                           from './i18n.ts';
 import { ApiError }                                                    from './api.ts';
 import { instance, loadInstance, loadMe, me, meError }                 from './state.ts';
+import { SpeakerBars }                                                 from './speakers.tsx';
 import { ErrorBox }                                                    from './ui.tsx';
 import { fromYouTubeUrl }                                              from './util.ts';
 
@@ -108,6 +109,7 @@ function App(): JSX.Element {
         <Layout>
             <ErrorBoundary>
                 <WatchHost />
+                <SpeakerBars />
                 <Router>
                     <Route path="/" component={Home} />
                     <Route path="/results" component={Results} />

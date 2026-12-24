@@ -129,6 +129,15 @@ const Icon = {
         />
     ),
     admin: <path d="M12 2 4 5v6c0 5 3.4 9.7 8 11 4.6-1.3 8-6 8-11V5z" />,
+    // A loudspeaker: its box, a small cone above a large one.
+    speaker: (
+        <path
+            fill-rule="evenodd"
+            d={`M7 2h10a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm0 2v16h10V4zm5 1.2
+                a1.8 1.8 0 1 1 0 3.6 1.8 1.8 0 0 1 0-3.6zM12 10a4.2 4.2 0 1 1 0 8.4 4.2 4.2 0 0 1 0-8.4zm0 2
+                a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4z`}
+        />
+    ),
     // The small player: a screen with a smaller one in its corner.
     miniPlayer: (
         <path
@@ -187,7 +196,9 @@ const Icon = {
             <path d="M3 7h1.5c5.5 0 8.5 10 14 10H21M3 17h1.5c5.5 0 8.5-10 14-10H21M18 4l3 3-3 3m0 4 3 3-3 3" />
         </g>
     ),
-    pause: <path d="M6 5h4v14H6zm8 0h4v14h-4z" />,
+    pause:    <path d="M6 5h4v14H6zm8 0h4v14h-4z" />,
+    next:     <path d="M6 5v14l9-7zm10 0h2.5v14H16z" />,
+    previous: <path d="M18 5v14l-9-7zM8 5H5.5v14H8z" />,
     // A handle to drag by: six dots.
     drag: (
         <path

@@ -22,6 +22,11 @@ import { setTrustedProxies }               from './http/auth.ts';
 import { CATALOGS }                        from './i18n/catalogs.ts';
 import { installEvaluator, stopEvaluator } from './js/evaluator.ts';
 import { LibraryStore, TitleFiller }       from './library/library.ts';
+import { SpeakerLinks }                    from './speakers/links.ts';
+import { SpeakerService }                  from './speakers/service.ts';
+import { Listening }                       from './speakers/listening.ts';
+import { SpeakerSessions }                 from './speakers/sessions.ts';
+import { Sonos }                           from './speakers/sonos.ts';
 import { setYouTubeProxy }                 from './net.ts';
 import { ServiceBackend, WorkerBackend }   from './potoken/backends.ts';
 import { MinterManager }                   from './potoken/manager.ts';
@@ -44,7 +49,7 @@ import {
     trayMenu,
     windowsLanguage,
 } from './desktop/desktop.ts';
-import { DEFAULT_SERVER, FALLBACK_PORTS, readServerSettings } from './desktop/server-settings.ts';
+import { DEFAULT_SERVER, FALLBACK_PORTS, lanAddresses, readServerSettings } from './desktop/server-settings.ts';
 import {
     keepProblemsIn,
     logger,
@@ -220,6 +225,24 @@ const titleFiller = new TitleFiller(library, async (id) => {
 
 titleFiller.start();
 
+const links = new SpeakerLinks();
+const speakers = new SpeakerService({
+    db,
+    links,
+    drivers: { sonos: new Sonos() },
+    // Inside a container, its own addresses mean nothing to a speaker.
+    addresses: () =>
+        config.host === '127.0.0.1' || fs.existsSync('/.dockerenv')
+            ? []
+            : lanAddresses().map((a) => `http://${a}:${server.port}`),
+});
+
+const speakerSessions = new SpeakerSessions({
+    speakers,
+    links,
+    listening: new Listening({ store, streams: service, content, community, history, library }),
+});
+
 const APP_PATHS = [
     '/',
     '/results',
@@ -283,7 +306,22 @@ const desktop = DESKTOP
         restart:   IS_EXE ? () => void shutdown('restart', true) : undefined,
     })
     : undefined;
-const app = createApp({ service, minters, store, setup, content, images, community, subs, history, library, desktop });
+const app = createApp({
+    service,
+    minters,
+    store,
+    setup,
+    content,
+    images,
+    community,
+    subs,
+    history,
+    library,
+    speakers,
+    sessions: speakerSessions,
+    links,
+    desktop,
+});
 
 /** Development mode (UTUBE_DEV=1): Bun's dev server for the web app, and the streaming test page at /test. */
 const DEV = process.env.UTUBE_DEV === '1';
@@ -334,7 +372,7 @@ function serve(port: number): ReturnType<typeof Bun.serve> {
                     headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-cache' },
                 }),
         },
-        fetch: (req, srv) => app.fetch(req, { ip: srv.requestIP(req)?.address }),
+        fetch: (req, srv) => app.fetch(req, { ip: srv.requestIP(req)?.address, keepOpen: () => srv.timeout(req, 0) }),
     });
 }
 
@@ -441,6 +479,7 @@ async function shutdown(signal: string, again: boolean = false): Promise<void> {
     minters.stop();
     stopEvaluator();
     subs.stop();
+    speakerSessions.close();
     titleFiller.stop();
     await server.stop(true);
     db.close();

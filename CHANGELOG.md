@@ -3,6 +3,27 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.14.0] - 2026-12-24
+
+### Added
+
+- Playing a video's sound on Sonos speakers (S2), on one or on several in time with each other. The server does the
+  playing, so it carries on with the phone off. A button on the video's page starts it; a bar on every page then has
+  play and pause, the place in the video, the volume of each speaker or of all, and the speakers it plays on. The
+  speakers' own buttons and the Sonos app work too.
+- Administration → Speakers: finding the speakers, choosing which accounts may use each one (administrators only, to
+  begin with), testing them, and saving groups. The newest person to press play gets a speaker, and the other is told
+  who has it.
+- Playlists on speakers: the rest of the playlist (or the queue, or a day of the feed) follows by itself, in its order
+  and with its repeat, whether or not a browser is open. The bar and the video's page have next and previous buttons.
+- Speakers remember the place as the browser does: the history and resume positions are kept if your settings say so,
+  and the next video starts where you left it.
+- SponsorBlock on speakers: the parts you skip are left out of the sound.
+- When YouTube refuses the sound or it breaks off, speakers try again from the same place for about eight minutes, and
+  then go on to the next video.
+- The sleep timer on speakers: they fade out and stop once nothing has been touched for as long as you chose, on any
+  page of μTube or on the speaker itself. The bar then has a button back to where something was last touched.
+
 ## [1.13.0] - 2026-12-23
 
 ### Added

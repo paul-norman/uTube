@@ -25,7 +25,7 @@ const MOVIE_TIMESCALE = 1000;
 // ---- bytes -----------------------------------------------------------------------------------
 
 /** Reads exact byte counts from a stream. */
-class Reader {
+export class Reader {
     private readonly it: AsyncIterator<Uint8Array>;
     private buf: Uint8Array = new Uint8Array(0);
     pos = 0;
@@ -110,7 +110,7 @@ class Reader {
  *
  * @return {Uint8Array}
  */
-function concat(parts: Uint8Array[]): Uint8Array {
+export function concat(parts: Uint8Array[]): Uint8Array {
     const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
     let o     = 0;
 
@@ -129,7 +129,7 @@ function concat(parts: Uint8Array[]): Uint8Array {
  *
  * @return {DataView<ArrayBufferLike>}
  */
-const view = (b: Uint8Array): DataView<ArrayBufferLike> => new DataView(b.buffer, b.byteOffset, b.byteLength);
+export const view = (b: Uint8Array): DataView<ArrayBufferLike> => new DataView(b.buffer, b.byteOffset, b.byteLength);
 
 /**
  * The four-character type of the box at an offset.
@@ -142,7 +142,7 @@ const view = (b: Uint8Array): DataView<ArrayBufferLike> => new DataView(b.buffer
 const type = (b: Uint8Array, o: number): string => String.fromCharCode(b[o + 4]!, b[o + 5]!, b[o + 6]!, b[o + 7]!);
 
 /** Where an MP4 box is within some bytes, its type, and its header and total sizes. */
-interface Box {
+export interface Box {
     type:   string;
     /** Offset of the box within its parent's bytes. */
     start:  number;
@@ -160,7 +160,7 @@ interface Box {
  *
  * @return {Box[]}
  */
-function boxes(b: Uint8Array, from = 0, to = b.length): Box[] {
+export function boxes(b: Uint8Array, from = 0, to = b.length): Box[] {
     const out: Box[] = [];
     const dv         = view(b);
 
@@ -195,7 +195,7 @@ function boxes(b: Uint8Array, from = 0, to = b.length): Box[] {
  *
  * @return {Box | undefined}
  */
-const child = (b: Uint8Array, parent: Box, t: string): Box | undefined =>
+export const child = (b: Uint8Array, parent: Box, t: string): Box | undefined =>
     boxes(b, parent.start + parent.header, parent.start + parent.size).find((x) => x.type === t);
 
 /**
@@ -206,7 +206,7 @@ const child = (b: Uint8Array, parent: Box, t: string): Box | undefined =>
  *
  * @return {Uint8Array<ArrayBufferLike>}
  */
-const bytesOf = (b: Uint8Array, x: Box): Uint8Array<ArrayBufferLike> => b.subarray(x.start, x.start + x.size);
+export const bytesOf = (b: Uint8Array, x: Box): Uint8Array<ArrayBufferLike> => b.subarray(x.start, x.start + x.size);
 
 /**
  * Builds a box from its type and payload.
@@ -240,7 +240,7 @@ function box(t: string, ...payload: Uint8Array[]): Uint8Array {
  *
  * @return {number}
  */
-function getVar(dv: DataView, o: number, wide: boolean): number {
+export function getVar(dv: DataView, o: number, wide: boolean): number {
     return wide ? Number(dv.getBigUint64(o)) : dv.getUint32(o);
 }
 

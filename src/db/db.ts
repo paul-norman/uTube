@@ -213,6 +213,36 @@ const MIGRATIONS: string[] = [
   ALTER TABLE feed_videos ADD COLUMN duration INTEGER;
   ALTER TABLE channels ADD COLUMN lengths_at INTEGER;
   `,
+
+    // 15: speakers, known by their own ID (uid), and the accounts that may use each (admins may use them all). label:
+    // the admin's own name for one, '' for none.
+    `
+  CREATE TABLE speakers (
+    id       INTEGER PRIMARY KEY,
+    make     TEXT    NOT NULL,
+    uid      TEXT    NOT NULL,
+    name     TEXT    NOT NULL,
+    label    TEXT    NOT NULL DEFAULT '',
+    model    TEXT    NOT NULL DEFAULT '',
+    address  TEXT    NOT NULL,
+    added_at INTEGER NOT NULL,
+    UNIQUE (make, uid)
+  );
+  CREATE TABLE speaker_users (
+    speaker_id INTEGER NOT NULL REFERENCES speakers(id) ON DELETE CASCADE,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (speaker_id, user_id)
+  );
+  CREATE INDEX speaker_users_user ON speaker_users(user_id);
+
+  -- Speakers often used together, by a name.
+  CREATE TABLE speaker_groups (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
+  CREATE TABLE speaker_group_members (
+    group_id   INTEGER NOT NULL REFERENCES speaker_groups(id) ON DELETE CASCADE,
+    speaker_id INTEGER NOT NULL REFERENCES speakers(id) ON DELETE CASCADE,
+    PRIMARY KEY (group_id, speaker_id)
+  );
+  `,
 ];
 
 /**

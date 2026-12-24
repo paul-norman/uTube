@@ -354,6 +354,20 @@ export class StreamService {
     }
 
     /**
+     * Forgets that a video's direct links failed, and the links themselves: the next request asks YouTube for new
+     * ones. For playing on speakers, where nobody may be there to choose another source.
+     *
+     * @param {string} videoId The video's ID
+     *
+     * @return {void}
+     */
+    tryAfresh(videoId: string): void {
+        if (this.plainBroken.delete(videoId)) {
+            this.plainSets.delete(videoId);
+        }
+    }
+
+    /**
      * A video's direct-link set, cached until shortly before its links expire.
      *
      * @param {string}  videoId       The video's ID

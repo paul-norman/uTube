@@ -41,6 +41,10 @@ test('an upgrade copies the database first; a new database is not copied', () =>
         db.run('ALTER TABLE users DROP COLUMN welcome');
         db.run('ALTER TABLE feed_videos DROP COLUMN duration');
         db.run('ALTER TABLE channels DROP COLUMN lengths_at');
+        db.run('DROP TABLE speaker_group_members');
+        db.run('DROP TABLE speaker_groups');
+        db.run('DROP TABLE speaker_users');
+        db.run('DROP TABLE speakers');
 
         // Ten minutes: finished from 9:00. Two hours: from 1:58:00. Without a position, unknown.
         for (const [id, duration, position] of [
@@ -57,7 +61,7 @@ test('an upgrade copies the database first; a new database is not copied', () =>
             );
         }
 
-        db.run(`PRAGMA user_version = ${latest - 7}`);
+        db.run(`PRAGMA user_version = ${latest - 8}`);
         db.close();
 
         db = openDatabase(file);
@@ -80,11 +84,11 @@ test('an upgrade copies the database first; a new database is not copied', () =>
         const copies = fs.readdirSync(path.join(dir, 'backups'));
 
         expect(copies).toHaveLength(1);
-        expect(copies[0]).toMatch(new RegExp(`^utube-schema${latest - 7}-\\d{8}-\\d{6}\\.db$`));
+        expect(copies[0]).toMatch(new RegExp(`^utube-schema${latest - 8}-\\d{8}-\\d{6}\\.db$`));
 
         const copy = new Database(path.join(dir, 'backups', copies[0]!), { readonly: true });
 
-        expect(version(copy)).toBe(latest - 7);
+        expect(version(copy)).toBe(latest - 8);
         expect(copy.query("SELECT username FROM users WHERE username = 'kept'").get()).toEqual({ username: 'kept' });
         copy.close();
 

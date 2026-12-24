@@ -83,6 +83,42 @@ New **child** accounts start with these locks, which the admin can change: `filt
 (the YouTube Kids catalogue; `"restricted"` uses YouTube Restricted Mode instead), and comments,
 Shorts and live streams off.
 
+## Speakers
+
+Sonos speakers on the local network. An admin may use every speaker; other accounts those an admin gave them, and
+guests none. A speaker is known by its own ID, so a new name or address changes nothing about who may use it.
+
+| Method | Path | |
+|---|---|---|
+| GET | `/api/v1/speakers` | accounts: `{speakers: [{id, make, name, model, usedBy?}], groups: [{id, name, speakers}], sessions}`: the speakers you may use (`usedBy` is the name of whoever plays on it), the saved groups whose every speaker you may use, and what you have playing. `?touched=1` says someone is there, which starts the sleep timer's time again |
+| GET | `/api/v1/speakers/sessions` | what you have playing: `[{id, videoId, title, duration, state, position, speakers: [{id, name, volume}], notice?, index?, count?, next?, previous, playlist?}]`, in seconds. `state` is `starting`, `playing`, `paused` or `ended`. With more than one video to go through: which it's at (from 1), how many there are, the next one's title, and whether there's one before |
+| POST | `/api/v1/speakers/sessions` | `{videoId, speakers, position?, list?}`: plays a video's sound on speakers, grouped if there are several, and answers with the session (201). Whoever was using them gives way. Without `position` it starts where you stopped last time. `list` is what to go through, in order: `{items: [{id, title}], playlist?}`, at most 3000, with `playlist` as in the history |
+| PATCH | `/api/v1/speakers/sessions/:id` | `{step: 1}` or `{step: -1}` goes to the next video or the one before; `{back: true}` to where something was last touched, after the sleep timer. Or any of `{playing?, position?, speakers?, volume?, speaker?, list?}`: `speakers` is the whole new list; `volume` (0 to 100) is for one `speaker`, or without it for all, keeping their differences |
+| DELETE | `/api/v1/speakers/sessions/:id` | stops, or dismisses one that ended: `{position}`. `?ungroup=1` also takes the speakers out of their group |
+| GET | `/api/v1/admin/speakers` | admins: `{url, suggestions, speakers: [{id, make, name, ownName, label, model, address, users}], groups}`; `users` are the IDs of the accounts that may use it, admins left out |
+| PATCH | `/api/v1/admin/speakers` | `{url}`: the address speakers fetch sound from, such as `http://192.168.1.10:8095`; `""` for none |
+| POST | `/api/v1/admin/speakers/find` | `{}` searches the network (about 3 seconds; finds nothing from Docker's own networks); `{address}` asks one speaker, which lists the rest. Answers as GET does, with `found` |
+| PATCH / DELETE | `/api/v1/admin/speakers/:id` | `{label?, users?}`: a name of your own (`""` for the speaker's), and all the accounts that may use it; DELETE forgets it |
+| POST | `/api/v1/admin/speakers/:id/test` | plays a short sound, then puts back what the speaker had: `{result}` is `played`, `unreachable` (μTube can't reach it), `notFetched` (it can't reach μTube) or `refused`. `played` is only the speaker's word: ask someone who's there. 409 when it's playing or leads a group |
+| POST | `/api/v1/admin/speaker-groups` | `{name, speakers}`: saves speakers often used together (two or more). Answers as GET does |
+| DELETE | `/api/v1/admin/speaker-groups/:id` | forgets a group |
+
+A session's `notice` says what happened to it other than by your doing: `{reason, speakers, by?}`, where `reason` is
+`taken` (`by` is now using these speakers; it goes on with any it has left), `elsewhere` (another app plays on them),
+`lost` (they stopped answering), `revoked` (you may no longer use them) or `halted` (they stopped before the end; play
+to carry on). `retrying` means that YouTube doesn't give the sound: it's tried again
+six times over eight minutes, and then the list goes on without that video. After the sleep timer it's `asleep`, with `minutes` and `back: {title, position}`: where something was
+last touched. An ended session with a notice is kept for ten minutes, or until you DELETE it. Sessions don't survive a
+restart of μTube.
+
+Your settings apply as in the browser: the content filter, SponsorBlock (parts to skip are left out of the sound; muted
+ones aren't), the history and resume positions, whether the next video plays by itself (`playback.next`), and the sleep
+timer (`playback.sleep`), for which the speakers' own buttons and volume count as touching something. Videos that can't
+be played are passed over.
+
+Speakers can't sign in, so they fetch sound from `/speaker/<random name>`: made by μTube for one video from one
+moment, and dead 48 hours after its last use or when μTube restarts.
+
 ## Content (users and allowed guests)
 
 Responses carry only what the viewer has switched on: hidden fields are left out, and Shorts and

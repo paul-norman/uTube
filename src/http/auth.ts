@@ -17,8 +17,8 @@ export type Viewer =
 
 /** The Hono environment: the client's address from Bun, and the viewer worked out for each request. */
 export interface AppEnv {
-    /** Set by main.ts from Bun's server.requestIP(). */
-    Bindings:  { ip?: string };
+    /** Set by main.ts: the address from Bun's server.requestIP(), and how to lift its limit on quiet connections. */
+    Bindings:  { ip?: string; keepOpen?: () => void };
     Variables: { viewer: Viewer; clientIp: string };
 }
 

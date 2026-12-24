@@ -232,6 +232,20 @@ export interface Segment {
 }
 
 /**
+ * What a viewer has done with each category.
+ *
+ * @param {Record<string, unknown>} settings The viewer's settings
+ *
+ * @return {Record<string, string>} The action (skip, mute, show or ignore), by category
+ */
+export const actionsOf = (settings: Record<string, unknown>): Record<string, string> =>
+    Object.fromEntries(
+        Object.entries(settings)
+            .filter(([k]) => k.startsWith('sponsorblock.'))
+            .map(([k, v]) => [k.slice('sponsorblock.'.length), String(v)]),
+    );
+
+/**
  * The segments to act on, with what the viewer wants done to each category.
  *
  * @param {RawSegment[]}           raw     The video's segments

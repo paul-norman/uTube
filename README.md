@@ -31,6 +31,9 @@ Why the chonky cat? Well, it's "mu-Tube" and who doesn't like a chunky kitty?
   title and picture on the lock screen.
 - **Sleep timer:** with `playback.sleep` set, playback stops once nothing has been touched for that long, and the page
   then offers to go back to where something last was.
+- **Sonos speakers:** play a video's sound on one speaker or several in time. The server does the playing, so it carries
+  on with the phone off, through a whole playlist, and administrators choose who may use which speaker (see
+  [Sonos speakers](#sonos-speakers)).
 - **Small player:** leave a video that's playing, and it carries on in a corner while you search or change settings
   (the button under the video does the same). Its buttons go back to the video's page or close it.
 - **Installable app** (PWA) when served over HTTPS: "Install app" in Chrome or Edge, "Add to Home Screen" on iOS. On
@@ -168,6 +171,23 @@ good deal more.
 With Docker, [`compose.yaml`](compose.yaml) (see [Run](#run)) already sets up the data volume, the port, the
 health check and (on amd64) the browser service; for a reverse proxy, see
 [A domain of its own](#a-domain-of-its-own-reverse-proxy).
+
+### Sonos speakers
+
+Administration → Speakers finds the Sonos speakers on your network and says which accounts may use them. Two addresses
+matter, more so in Docker:
+
+- **Speakers fetch the sound from μTube**, so it needs an address that they can reach: the NAS's own and the published
+  port, such as `http://192.168.1.10:8095`. A container doesn't know that address, so an administrator enters it. A
+  port published to 127.0.0.1 alone won't do.
+- **Finding speakers by itself** doesn't work from Docker's own networks. Enter one speaker's IP address (the Sonos app
+  shows it under the system's details), and μTube learns the rest from it.
+
+On speakers as in the browser, an account's settings say whether the next video plays by itself, what SponsorBlock skips
+(muted parts are played), whether the place is remembered, and when the sleep timer stops it all.
+
+UPnP has to stay on in the Sonos app's security settings. Music Assistant uses port 8095 as well: give one of the two
+another port if they share a machine.
 
 ### Data and upgrades
 
@@ -321,7 +341,8 @@ src/accounts/store.ts  accounts, sessions, device tokens, layered settings and l
 src/settings/schema.ts every user setting and its default
 src/i18n/              the languages, how a viewer's language and region are chosen, and the translations' catalog
 src/db/db.ts           SQLite, migrations and pre-upgrade backups
-src/streams/           sources (direct, SABR), manifest, sidx index, live relay, captions, downloads
+src/streams/           sources (direct, SABR), manifest, sidx index, live relay, captions, downloads, plain AAC for speakers
+src/speakers/          speakers: who may use which, a driver per make (sonos.ts), and the links they fetch sound from
 src/potoken/           PO token minters (jsdom worker or browser service) and their manager
 src/subscriptions/     subscriptions, RSS feeds and their refresher, import / export formats
 src/history/           opt-in watch history and resume positions

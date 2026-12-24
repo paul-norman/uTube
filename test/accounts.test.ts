@@ -79,6 +79,9 @@ function setupApp(desktop?: DesktopControl, youtube: Partial<ContentService> = {
         subs:      { status: () => ({ channels: 0, failing: 0, videos: 0 }) } as never,
         history:   new HistoryStore(db),
         library:   new LibraryStore(db),
+        speakers:  {} as never,
+        sessions:  {} as never,
+        links:     {} as never,
         desktop,
     });
 

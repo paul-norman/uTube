@@ -8,11 +8,13 @@ import { SettingField, SettingsGroups }                       from '../settings-
 import { isAdmin, loadMe, me }                                from '../state.ts';
 import { ErrorBox, Spinner, Toggle }                          from '../ui.tsx';
 import { useAsync }                                           from '../util.ts';
+import { Speakers }                                           from './admin-speakers.tsx';
 
 const SECTIONS = [
     'users',
     'defaults',
     'guests',
+    'speakers',
     'status',
 ] as const;
 
@@ -61,6 +63,8 @@ export function Admin(): JSX.Element {
                 <Status />
             ) : section === 'server' ? (
                 <Server />
+            ) : section === 'speakers' ? (
+                <Speakers />
             ) : !schema.data ? (
                 <Spinner />
             ) : section === 'defaults' ? (

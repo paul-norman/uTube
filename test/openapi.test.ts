@@ -20,6 +20,9 @@ test('every /api/v1 route is in the OpenAPI description, and nothing else is', (
         subs:      stub,
         history:   new HistoryStore(db),
         library:   new LibraryStore(db),
+        speakers:  stub,
+        sessions:  stub,
+        links:     stub,
         // As in Windows desktop mode, so its routes are there too.
         desktop:   stub,
     });

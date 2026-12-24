@@ -6,7 +6,7 @@ import type { AccountStore } from '../accounts/store.ts';
 import type { SettingValue } from '../settings/schema.ts';
 import { StreamError }       from '../streams/types.ts';
 
-import { contentEnd, finishPoint, segmentsFor, type CommunityService } from '../community/community.ts';
+import { actionsOf, contentEnd, finishPoint, segmentsFor, type CommunityService } from '../community/community.ts';
 
 import { viewerLocale } from '../i18n/languages.ts';
 import {
@@ -380,11 +380,7 @@ export function createContentRoutes(
         ]);
         const out: Record<string, unknown> = projectVideo({ ...d, related }, s);
 
-        const actions = Object.fromEntries(
-            Object.entries(s)
-                .filter(([k]) => k.startsWith('sponsorblock.'))
-                .map(([k, v]) => [k.slice('sponsorblock.'.length), String(v)]),
-        );
+        const actions = actionsOf(s);
 
         if (segments) {
             out.segments = segmentsFor(segments, actions);
