@@ -159,7 +159,7 @@ export default {
                         }
 
                         const node   = call.parent;
-                        const list   = statements(node.parent);
+                        const list   = [statements(node.parent)].flat();
                         const before = list[list.indexOf(node) - 1];
 
                         if (!before) {
@@ -225,7 +225,7 @@ export default {
                         align(
                             context,
                             group.map((n) => {
-                                const sep = source.getTokenBefore(n.declarations[0].init);
+                                const sep = source.getTokenBefore(n.declarations[0].init, (t) => t.value === '=');
 
                                 return { node: n, sep, left: source.getTokenBefore(sep) };
                             }),
@@ -252,7 +252,7 @@ export default {
                     if (m.type === 'Property' && !m.shorthand && !m.method && m.kind === 'init') {
                         const colon = source.getTokenBefore(m.value, (t) => t.value === ':');
 
-                        return [colon, source.getFirstToken(m.value)];
+                        return [colon, source.getTokenAfter(colon)];
                     }
 
                     if (m.type === 'TSPropertySignature' && m.typeAnnotation) {
