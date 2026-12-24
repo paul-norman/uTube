@@ -58,7 +58,7 @@ export class StreamService {
     private readonly plainSets = new Map<string, PlainSet>();
     private readonly sabrVideos = new Map<string, SabrVideo>();
     /** Videos whose direct links failed: until when SABR is used for them, and what failed. */
-    private readonly plainBroken = new Map<string, { until: number; why: string }>();
+    private readonly plainBroken = new Map<string, { until: number; why: string; switched?: boolean }>();
     private readonly plainFlight = new SingleFlight<string, PlainSet>();
     private readonly sabrFlight = new SingleFlight<string, SabrVideo>();
     /** While YouTube walls SABR's player requests too. */
@@ -156,7 +156,16 @@ export class StreamService {
         }
 
         try {
-            return (await this.renewedSabr(videoId)).set;
+            const { set } = await this.renewedSabr(videoId);
+            const broken  = this.plainBroken.get(videoId);
+
+            // Once for each time the links break, however often the page is loaded meanwhile.
+            if (broken && !broken.switched) {
+                broken.switched = true;
+                stats.manifests.fallbacks++;
+            }
+
+            return set;
         } catch (err) {
             if (err instanceof StreamError && err.fatal) {
                 throw err;
@@ -221,6 +230,7 @@ export class StreamService {
      * @param {number}       start    The first byte
      * @param {number}       end      The last byte (inclusive)
      * @param {AbortSignal}  [signal] Aborts when the client goes away
+     * @param {(ms: number) => void} [waited] Told how much of the wait was YouTube holding back a new SABR stream
      *
      * @return {Promise<ReadableStream<Uint8Array>>}
      */
@@ -231,9 +241,10 @@ export class StreamService {
         start: number,
         end: number,
         signal?: AbortSignal,
+        waited?: (ms: number) => void,
     ): Promise<ReadableStream<Uint8Array>> {
         if (source === 'sabr') {
-            return (await this.getSabr(videoId)).serve(fmt.key, start, end, signal);
+            return (await this.getSabr(videoId)).serve(fmt.key, start, end, signal, waited);
         }
 
         return this.openPlain(videoId, fmt, start, end, signal);
@@ -564,7 +575,7 @@ export class StreamService {
         signal?: AbortSignal,
     ): Promise<Response> {
         if (this.isPlainBroken(videoId)) {
-            throw new StreamError('the direct links failed for this video; reload to switch to SABR', 502);
+            throw new StreamError('the direct links failed for this video; reload to switch to SABR', 409);
         }
 
         for (let attempt = 1; attempt <= 2; attempt++) {
@@ -601,7 +612,7 @@ export class StreamService {
 
             this.markPlainBroken(videoId, `YouTube's video server answered HTTP ${res.status}`);
 
-            throw new StreamError(`googlevideo answered HTTP ${res.status}; reload to switch to SABR`, 502);
+            throw new StreamError(`googlevideo answered HTTP ${res.status}; reload to switch to SABR`, 409);
         }
 
         throw new StreamError('unreachable', 500);

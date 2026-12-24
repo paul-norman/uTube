@@ -366,8 +366,8 @@
     Track.prototype.refused = function (err) {
         this.failures++;
 
-        // YouTube refused the source: a new manifest lets the server switch to another.
-        if (err.status === 502) {
+        // YouTube refused the source (409: for good): a new manifest lets the server switch to another.
+        if (err.status === 409 || err.status === 502) {
             this.player.restart(err);
 
             return false;

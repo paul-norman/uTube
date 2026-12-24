@@ -415,7 +415,11 @@ export function createApp({
             return c.body(null, status, headers);
         }
 
-        const body = await service.open(videoId, source, fmt, range.start, range.end, c.req.raw.signal);
+        // So that the player doesn't take YouTube's wait before a new stream for a slow connection.
+        const waited = (ms: number) => {
+            headers['x-utube-waited'] = String(ms);
+        };
+        const body = await service.open(videoId, source, fmt, range.start, range.end, c.req.raw.signal, waited);
 
         return c.body(body, status, headers);
     });

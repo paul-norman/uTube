@@ -44,6 +44,7 @@ import { isUser, playerOpen, rememberSetting, setting } from '../state.ts';
 
 import { KeepAlive, quietTone }              from '../keep-alive.ts';
 import { logPlay, logRefused, watchPlayers } from '../play-log.ts';
+import { installStreamFetch, onStale }       from '../stream-fetch.ts';
 
 import {
     isStopping,
@@ -78,6 +79,7 @@ import { SaveButton, myPlaylistId } from './library.tsx';
 import { Svg } from '../layout.tsx';
 
 shaka.polyfill.installAll();
+installStreamFetch();
 
 /** Jumps the player to a time (seconds) and plays. */
 type Seek = (seconds: number) => void;
@@ -1640,6 +1642,8 @@ function selfHeal(
             reconnect(String(err.data?.[1] ?? err.code), RECONNECT_WAIT);
         }
     };
+    // Its links are dead, whatever is still loaded: every moment until the other source is asked is lost.
+    const offStale     = onStale((id) => src.startsWith(`/api/v0/manifest/${id}`) && void heal('stream refused'));
     const onMediaError = () => void heal(videoEl.error?.message || `media error ${videoEl.error?.code ?? '?'}`);
     const onPlay       = () => {
         wanted = true;
@@ -1692,6 +1696,7 @@ function selfHeal(
         stopped = true;
         clearTimeout(stuckTimer);
         clearTimeout(reconnectTimer);
+        offStale();
         player.removeEventListener('error', onPlayerError);
         videoEl.removeEventListener('error', onMediaError);
         videoEl.removeEventListener('play', onPlay);

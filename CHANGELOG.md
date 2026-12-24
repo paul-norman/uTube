@@ -3,6 +3,17 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.14.2] - 2026-12-24
+
+### Fixed
+
+- When YouTube refuses a video's direct links part way through, the player changes to SABR at once, instead of first
+  trying the dead links in every quality for several seconds. Those tries no longer fill the Status page either.
+- The quality no longer drops for a while after a change to SABR, or when a video starts on it: the dead links were
+  taken for a fault of each quality in turn, and YouTube's wait of about five seconds before a new SABR stream for a
+  slow connection.
+- The Status page's fallbacks count videos that changed to the other source while playing, not only at the start.
+
 ## [1.14.1] - 2026-12-24
 
 ### Added

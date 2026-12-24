@@ -456,14 +456,14 @@ describe('StreamService direct links refused', () => {
         try {
             const chunk = () => (svc as any).fetchPlainChunk('J6DHc9VoWig', fmt, 0, 99);
 
-            await expect(chunk()).rejects.toMatchObject({ status: 502 });
+            await expect(chunk()).rejects.toMatchObject({ status: 409 });
             // The first request: the cached set, then one refresh, both refused.
             expect(resolves).toBe(2);
             expect(ranges).toBe(2);
 
             // The player's retries: refused here, YouTube isn't asked.
-            await expect(chunk()).rejects.toMatchObject({ status: 502 });
-            await expect(chunk()).rejects.toMatchObject({ status: 502 });
+            await expect(chunk()).rejects.toMatchObject({ status: 409 });
+            await expect(chunk()).rejects.toMatchObject({ status: 409 });
             expect(resolves).toBe(2);
             expect(ranges).toBe(2);
         } finally {
@@ -507,12 +507,34 @@ describe('StreamService both sources failing', () => {
                     'answered HTTP 403), and SABR',
             );
 
+            // Switched to SABR, it counts once for the status page, however often it's loaded.
+            const { stats } = await import('../src/stats.ts');
+            const refuses   = (svc as any).renewedSabr;
+            const before    = stats.manifests.fallbacks;
+
+            (svc as any).renewedSabr = async () => ({ set: { source: 'sabr' } });
+            await svc.streamSet('J6DHc9VoWig', 'auto');
+            await svc.streamSet('J6DHc9VoWig', 'auto');
+            expect(stats.manifests.fallbacks).toBe(before + 1);
+            (svc as any).renewedSabr = refuses;
+
             // A blocked address still says only that.
             plainError = new BlockedError('VISIONOS: not a bot');
             await expect(svc.streamSet('dQw4w9WgXcQ', 'auto')).rejects.toBeInstanceOf(BlockedError);
         } finally {
             svc.close();
         }
+    });
+});
+
+describe("YouTube's wait before a new SABR stream", () => {
+    test('is told apart from bytes taking their time', async () => {
+        const { heldBack } = await import('../src/streams/sabr.ts');
+
+        expect(heldBack(1000, 6100, { startedAt: 1100, mediaAt: 6000 })).toBe(4900);
+        expect(heldBack(3000, 7000, { startedAt: 1000, mediaAt: 6000 })).toBe(3000); // it had begun before
+        expect(heldBack(8000, 9000, { startedAt: 1000, mediaAt: 6000 })).toBe(0); // a slow connection, later on
+        expect(heldBack(1000, 1200, { startedAt: 1100 })).toBe(100); // only the index so far
     });
 });
 

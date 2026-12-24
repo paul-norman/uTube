@@ -196,6 +196,8 @@ interface Fetcher {
     lastDemand:         number;
     generation:         number;
     startedAt:          number;
+    /** When its first sound or picture came: until then, YouTube is holding it back. */
+    mediaAt?:           number;
     restarts:           number;
     stopped:            boolean;
     done:               boolean;
@@ -206,6 +208,19 @@ interface Fetcher {
 }
 
 let nextFetcherId = 0;
+
+/**
+ * How much of a wait for bytes was YouTube holding back a new stream (about five seconds each time), rather than the
+ * bytes taking their time.
+ *
+ * @param {number}                                  from    When they were asked for (ms)
+ * @param {number}                                  to      When they had come (ms)
+ * @param {Pick<Fetcher, 'startedAt' | 'mediaAt'>} fetcher When the stream was started, and when it first gave something
+ *
+ * @return {number} Milliseconds
+ */
+export const heldBack = (from: number, to: number, fetcher: Pick<Fetcher, 'startedAt' | 'mediaAt'>): number =>
+    Math.max(0, Math.min(to, fetcher.mediaAt ?? to) - Math.max(from, fetcher.startedAt));
 
 /**
  * Pair each segment the stream emits with its MediaHeader. SabrStream enqueues every complete segment as one chunk but
@@ -499,12 +514,19 @@ export class SabrVideo {
      * @param {number}      start    The first byte
      * @param {number}      end      The last byte (inclusive)
      * @param {AbortSignal} [signal] Aborts the wait when the client goes away
+     * @param {(ms: number) => void} [waited] Told how much of the wait was YouTube holding back a new stream
      *
      * @return {Promise<ReadableStream<Uint8Array>>}
      *
      * @throws {StreamError} When the format is unknown or the bytes don't arrive in time
      */
-    async serve(key: string, start: number, end: number, signal?: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    async serve(
+        key: string,
+        start: number,
+        end: number,
+        signal?: AbortSignal,
+        waited?: (ms: number) => void,
+    ): Promise<ReadableStream<Uint8Array>> {
         const fmt = this.set.formats.find((f) => f.key === key);
 
         if (!fmt) {
@@ -514,7 +536,15 @@ export class SabrVideo {
         const file     = this.file(fmt);
         const firstEnd = Math.min(end, start + RESPONSE_SLICE - 1);
 
+        const askedAt = Date.now();
+
         await this.waitFor(fmt, file, start, firstEnd, signal);
+
+        const f = this.fetchers[fmt.kind];
+
+        if (waited && f?.key === key) {
+            waited(heldBack(askedAt, Date.now(), f));
+        }
 
         let pos = start;
 
@@ -1090,6 +1120,11 @@ export class SabrVideo {
         }
 
         file.write(offset, chunk);
+
+        if (offset > fmt.indexRange.end) {
+            f.mediaAt ??= Date.now();
+        }
+
         stats.sabr.segments++;
 
         // The init segment counts too: from byte 0 it is what the first media segment follows, and

@@ -234,7 +234,7 @@ With a content filter, the manifest and stream routes refuse (`403`) videos the 
 | Method | Path | |
 |---|---|---|
 | GET | `/api/v0/manifest/:videoId?source=auto\|plain\|sabr` | DASH manifest; `X-Utube-Source` / `X-Utube-Client` say what was used. `&audio=1`: sound only (no video sets, so no video is fetched from YouTube) |
-| GET, HEAD | `/api/v0/stream/:videoId/:source/:key` | byte ranges of one format |
+| GET, HEAD | `/api/v0/stream/:videoId/:source/:key` | byte ranges of one format. 409: this source is over for the video (YouTube refused its links, say); ask for the manifest again, which gives the other. `x-utube-waited`: how long YouTube held back a new SABR stream (ms), to leave out when measuring the connection |
 | GET | `/api/v0/captions/:videoId/:track.vtt` | a caption track as WebVTT (listed in the manifest as `text/vtt` sets, `Role` `caption` for auto-generated, `subtitle` for written); fetched from YouTube only when asked for, then kept an hour |
 | GET | `/api/v0/download/:videoId` | download choices: `[{id, kind, label, detail, ext, size, recommended?}]` (setting `playback.download`, on by default; off and locked for children) |
 | GET | `/api/v0/download/:videoId/:id` | the file, as an attachment named after the title: `137+140` joins H.264/AV1 video and AAC audio into one MP4 (in μTube, no ffmpeg); `140` is AAC audio as M4A; `251` Opus audio as WebM, as YouTube serves it. At most 3 at once per server (`429` beyond) |
