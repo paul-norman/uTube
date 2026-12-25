@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 
-import { SleepTimer, type Sound, type Stopped } from '../web/app/sleep.ts';
+import { SleepTimer, stoppedText, type Sound, type Stopped } from '../web/app/sleep.ts';
 
 const MINUTE = 60_000;
 
@@ -136,5 +136,16 @@ describe('sleep timer', () => {
         timer.paused(el);
         timer.played();
         expect(timer.isStopping()).toBe(true);
+    });
+
+    test('stops after hours too, and says so in hours', () => {
+        minutes = 120;
+        timer.touched();
+        setSystemTime((now += 119 * MINUTE));
+        expect(timer.isStopping()).toBe(false);
+        setSystemTime((now += MINUTE));
+        expect(timer.isStopping()).toBe(true);
+        expect(stoppedText('1:23', 90)).toContain('90 min');
+        expect(stoppedText('1:23', 360)).toContain('6 hours');
     });
 });

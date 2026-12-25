@@ -4,6 +4,7 @@
 // Where playback was at the last touch is kept (in this browser only, and only once it has stopped), as that's about
 // where the listener was last awake: the page then offers to go back there.
 import { signal }              from '@preact/signals';
+import { t }                   from './i18n.ts';
 import { logPlay }             from './play-log.ts';
 import { isUser, me, setting } from './state.ts';
 
@@ -132,6 +133,17 @@ export function stopFor(id: string): Stopped | null {
 
     return s && isRecent(s, Date.now()) && s.who === listener() && (s.id === id || s.touched?.id === id) ? s : null;
 }
+
+/**
+ * What the timer did, in words.
+ *
+ * @param {string} time    Where it stopped, as shown
+ * @param {number} minutes After how many minutes: from two hours on, it's said in hours
+ *
+ * @return {string}
+ */
+export const stoppedText = (time: string, minutes: number): string =>
+    minutes < 120 ? t('sleep.stopped', { time, n: minutes }) : t('sleep.stoppedHours', { time, n: minutes / 60 });
 
 /** What the timer needs from the player. */
 export interface Playing {

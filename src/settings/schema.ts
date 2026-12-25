@@ -150,7 +150,7 @@ export const SETTINGS: readonly SettingDef[] = [
     choice(
         'playback.sleep',
         'Stop playing when nothing has been touched for',
-        ['off', '10', '20', '30', '45', '60', '90'],
+        ['off', '10', '20', '30', '45', '60', '90', '120', '180', '240', '360'],
         'off',
     ),
     bool('playback.miniPlayer', 'Keep playing in a small player when you leave the video', true),

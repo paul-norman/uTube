@@ -9,6 +9,7 @@ import type { PlayList, SessionNotice, SessionView }    from '../../src/speakers
 import { api, type Video }                              from './api.ts';
 import { t }                                            from './i18n.ts';
 import { Svg }                                          from './layout.tsx';
+import { stoppedText }                                  from './sleep.ts';
 import { isUser, me }                                   from './state.ts';
 import { ErrorBox, usePopover }                         from './ui.tsx';
 import { fmtTime, watchHref, type PlaylistPlay }        from './util.ts';
@@ -793,7 +794,7 @@ function SpeakerNotice({ session: s, notice }: { session: SessionView; notice: S
 
     return (
         <div class="speaker-notice" role="status">
-            {t('sleep.stopped', { time: fmtTime(s.position), n: minutes ?? 0 })}
+            {stoppedText(fmtTime(s.position), minutes ?? 0)}
             {back && (
                 <button onClick={() => run(s.id, () => command(s.id, { back: true }))}>
                     {t('sleep.back', { time: fmtTime(back.position) })}

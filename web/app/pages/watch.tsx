@@ -51,6 +51,7 @@ import {
     keepStop,
     startSleepTimer,
     stopFor,
+    stoppedText,
     touched,
     type SleepTimer,
     type Stopped,
@@ -110,6 +111,9 @@ let startNextAutomatically = false;
  * app has been left and is back on screen, when the picture returns. `left` is set once the app has been left.
  */
 const soundOnce = { on: false, left: false };
+
+/** How long after the app is back on screen a picture asked for once goes (ms). */
+const PICTURE_ENDS = 500;
 
 /**
  * Whether the app is hidden on a phone or tablet, with no picture-in-picture showing: only sound can play.
@@ -669,6 +673,7 @@ async function fetchVideo(id: string): Promise<Video> {
  * @param {boolean}             audioOnly Play the sound only (no video is fetched)
  * @param {RefObject<PlaylistPlay | undefined>} playingIn The playlist it plays in, if any (kept in the History)
  * @param {RefObject<() => string | undefined>} upcoming  The video that follows straight on at the end, if one does
+ * @param {RefObject<boolean>}  nextSound Whether the video after this one will play the sound only
  *
  * @return {Player}
  */
@@ -680,6 +685,7 @@ function usePlayer(
     audioOnly: boolean,
     playingIn: RefObject<PlaylistPlay | undefined>,
     upcoming: RefObject<() => string | undefined>,
+    nextSound: RefObject<boolean>,
 ): Player {
     const box      = useRef<HTMLDivElement>(null);
     const el       = useRef<HTMLVideoElement>(null);
@@ -992,7 +998,7 @@ function usePlayer(
                     return;
                 }
 
-                readyNext(next, soundAlone(videoEl) ? null : player, audioOnly || background.current, free);
+                readyNext(next, soundAlone(videoEl) ? null : player, nextSound.current || background.current, free);
 
                 if (left < 1 && !from.paused && free.isReady(next)) {
                     const wait = Math.max(0, (left - BRIDGE_EARLY) / (from.playbackRate || 1));
@@ -2877,7 +2883,14 @@ function WatchView(props: WatchViewProps): JSX.Element {
 
     nextRef.current = next;
 
-    const [audioOnly, setAudioOnly] = useState(() => soundOnce.on || !!setting('playback.audioOnly'));
+    // Sound only, except for one video whose picture was asked for "once" (its ID, or '').
+    const [wantsSound, setWantsSound] = useState(() => soundOnce.on || !!setting('playback.audioOnly'));
+    const [pictureFor, setPictureFor] = useState('');
+    const audioOnly                   = wantsSound && pictureFor !== video.id;
+    const nextSound                   = useRef(wantsSound);
+
+    nextSound.current = wantsSound;
+
     // At the end: the same video again (repeat one, or a playlist of one on repeat), or on to the next. A playlist
     // runs straight on, as on YouTube (the bridge carries the sound across). A related video comes after a countdown,
     // except in the small player, whose corner has no room for it, and on a hidden page: no one sees it, and the
@@ -2911,16 +2924,26 @@ function WatchView(props: WatchViewProps): JSX.Element {
 
     upcoming.current = followsOn;
 
-    const player = usePlayer(video, start, setNote, ended, audioOnly, playingIn, upcoming);
+    const player = usePlayer(video, start, setNote, ended, audioOnly, playingIn, upcoming, nextSound);
 
     const { box, el, error, seek, jump, replay } = player;
-    // Sound only: off (the picture back), always (the account's setting) or once (until the app is left and back).
+    // Sound only: off (the picture back), always (the account's setting) or once (until the app is left and back); or
+    // the picture back once, for this video.
     const setSound = (mode: SoundMode) => {
+        if (mode === 'picture') {
+            setPictureFor(video.id);
+            setNote(t('watch.pictureOnceOn'));
+
+            return;
+        }
+
+        setPictureFor('');
+
         const notes = { off: 'watch.pictureBack', once: 'watch.soundOnlyOnceOn', always: 'watch.soundOnlyOn' } as const;
 
         soundOnce.on   = mode === 'once';
         soundOnce.left = false;
-        setAudioOnly(mode !== 'off');
+        setWantsSound(mode !== 'off');
         setNote(t(notes[mode]));
 
         if (mode !== 'once' && !!setting('playback.audioOnly') !== (mode === 'always')) {
@@ -2946,6 +2969,41 @@ function WatchView(props: WatchViewProps): JSX.Element {
 
         return () => document.removeEventListener('visibilitychange', onVisibility);
     }, []);
+
+    // The picture back once: until another video plays, or the app is back on screen after being left.
+    useEffect(() => {
+        if (!pictureFor) {
+            return;
+        }
+
+        if (pictureFor !== video.id) {
+            return setPictureFor('');
+        }
+
+        let left = false;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+
+        const onVisibility = () => {
+            clearTimeout(timer);
+
+            if (document.hidden) {
+                left = true;
+            } else if (left) {
+                // Not at once: the browser first plays on what it paused as the app was left, and so will the sound.
+                timer = setTimeout(() => {
+                    setPictureFor('');
+                    setNote(t('watch.soundOnlyOn'));
+                }, PICTURE_ENDS);
+            }
+        };
+
+        document.addEventListener('visibilitychange', onVisibility);
+
+        return () => {
+            clearTimeout(timer);
+            document.removeEventListener('visibilitychange', onVisibility);
+        };
+    }, [pictureFor, video.id]);
 
     if (!mini) {
         document.title = video.title ? `${video.title} - μTube` : 'μTube';
@@ -3337,7 +3395,7 @@ function SleepNote({ stop, videoId, onBack, onClose }: SleepNoteProps): JSX.Elem
     return (
         <div class="sleep-note" role="status">
             <div>
-                <p>{t('sleep.stopped', { time: fmtTime(stop.at), n: stop.minutes })}</p>
+                <p>{stoppedText(fmtTime(stop.at), stop.minutes)}</p>
                 {stop.id !== videoId && (
                     <p class="muted small" dir="auto">
                         {stop.title}
@@ -3363,8 +3421,11 @@ function SleepNote({ stop, videoId, onBack, onClose }: SleepNoteProps): JSX.Elem
     );
 }
 
-/** How sound only is set: off, always (the account's setting) or once (until the app is left and back). */
-type SoundMode = 'off' | 'always' | 'once';
+/**
+ * How sound only is set: off, always (the account's setting), once (until the app is left and back), or still on but
+ * with the picture for this video.
+ */
+type SoundMode = 'off' | 'always' | 'once' | 'picture';
 
 /** Whether sound only is on, and how to change it. */
 interface SoundButtonProps {
@@ -3375,7 +3436,8 @@ interface SoundButtonProps {
 /**
  * The sound-only button, beside "⋮" (always in sight, on narrow screens too). On a desktop it switches sound only on
  * and off for good. On a phone or tablet, switching it on asks whether for good or once, which lasts until the app is
- * left and back: sound only keeps playing in the background, where a video with a picture is paused.
+ * left and back: sound only keeps playing in the background, where a video with a picture is paused. Switching it off
+ * asks the same if it's on for good: once is for this video, or until the app is left and back.
  *
  * @param {SoundButtonProps} props Whether it's on, and how to change it
  *
@@ -3383,11 +3445,14 @@ interface SoundButtonProps {
  */
 function SoundButton({ on, onSet }: SoundButtonProps): JSX.Element {
     const { open, setOpen, ref } = usePopover();
+
+    // On only once, it's off again soon anyway: nothing to ask.
+    const asks = MOBILE && (!on || !!setting('playback.audioOnly'));
     const press = () => {
-        if (on) {
-            onSet('off');
-        } else if (MOBILE) {
+        if (asks) {
             setOpen(!open);
+        } else if (on) {
+            onSet('off');
         } else {
             onSet('always');
         }
@@ -3402,20 +3467,20 @@ function SoundButton({ on, onSet }: SoundButtonProps): JSX.Element {
             <button
                 class={`pill icon-pill ${on ? 'on' : ''}`}
                 aria-pressed={on}
-                aria-expanded={MOBILE && !on ? open : undefined}
+                aria-expanded={asks ? open : undefined}
                 onClick={press}
                 title={on ? t('watch.soundOnlyTitleOn') : t('watch.soundOnlyTitleOff')}
                 aria-label={t('watch.soundOnly')}
             >
                 <Svg d="headphones" />
             </button>
-            {open && !on && (
+            {open && asks && (
                 <div class="menu" role="menu">
-                    <div class="menu-head">{t('watch.soundOnlyAsk')}</div>
-                    <button role="menuitem" onClick={() => pick('always')}>
+                    <div class="menu-head">{t(on ? 'watch.pictureAsk' : 'watch.soundOnlyAsk')}</div>
+                    <button role="menuitem" onClick={() => pick(on ? 'off' : 'always')}>
                         {t('watch.soundOnlyAlways')}
                     </button>
-                    <button role="menuitem" onClick={() => pick('once')}>
+                    <button role="menuitem" onClick={() => pick(on ? 'picture' : 'once')}>
                         {t('watch.soundOnlyOnce')}
                     </button>
                 </div>

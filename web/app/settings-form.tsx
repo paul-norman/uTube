@@ -85,7 +85,7 @@ const optionLabel = (key: string, o: string): string => {
     }
 
     if (key === 'playback.sleep' && o !== 'off') {
-        return t('option.minutes', { n: o });
+        return Number(o) < 120 ? t('option.minutes', { n: o }) : t('option.hours', { n: Number(o) / 60 });
     }
 
     if (key === 'appearance.language') {

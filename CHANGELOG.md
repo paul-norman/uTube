@@ -3,6 +3,18 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.14.3] - 2026-12-25
+
+### Added
+
+- The sleep timer can be set to 2, 3, 4 or 6 hours too.
+
+### Changed
+
+- On a phone or tablet, switching sound only off asks whether to do so permanently or once, as switching it on does.
+  Once shows the picture for that video, or until the app has been left and is back on screen. Before, one tap switched
+  it off for good, and videos were then paused whenever the app was minimised.
+
 ## [1.14.2] - 2026-12-24
 
 ### Fixed
