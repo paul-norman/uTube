@@ -86,4 +86,12 @@ test('videos to continue are those stopped part way, and finished ones only whil
 
     expect(history.unfinished(user).map((i) => i.id).sort()).toEqual(['partway----', 'watchagain-']);
     expect(history.unfinished(user).find((i) => i.id === 'watchagain-')).toMatchObject({ again: true });
+
+    // Taken out of them: started afresh next time, but still in the History, or finished if it was.
+    history.record(user, 'inhistory--', { position: 300, duration: 600 }, BOTH);
+    ['partway----', 'watchagain-', 'inhistory--'].forEach((id) => history.forgetPosition(user, id));
+    expect(history.unfinished(user)).toEqual([]);
+    expect(history.resumeAt(user, 'inhistory--')).toBeUndefined();
+    expect(history.list(user).items.map((i) => i.id)).toContain('inhistory--');
+    expect(Object.keys(history.watched(user, ['partway----', 'watchagain-'])) ).toEqual(['watchagain-']);
 });

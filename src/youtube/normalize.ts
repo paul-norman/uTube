@@ -176,6 +176,26 @@ export const avatarOf = (thumbs: Node): string | undefined => proxyImage(pickThu
 // ---- nodes ------------------------------------------------------------------------------------
 
 /**
+ * The channel a name links to. Of several who made a video together, the first: their name opens a list of them.
+ *
+ * @param {Node} endpoint The link's youtubei.js endpoint
+ *
+ * @return {string | undefined} The channel's ID
+ */
+function linkedChannel(endpoint: Node): string | undefined {
+    const payload = endpoint?.payload;
+    const id      = payload?.browseId;
+
+    if (typeof id === 'string') {
+        return id.startsWith('UC') ? id : undefined;
+    }
+
+    return payload?.panelLoadingStrategy
+        ? /"browseId":"(UC[\w-]{22})"/.exec(JSON.stringify(payload.panelLoadingStrategy))?.[1]
+        : undefined;
+}
+
+/**
  * A channel reference from a youtubei.js author.
  *
  * @param {Node} a The author
@@ -187,7 +207,7 @@ function channelFromAuthor(a: Node): ChannelRef | undefined {
         return undefined;
     }
 
-    const id   = a.id && a.id !== 'N/A' ? String(a.id) : undefined;
+    const id   = a.id && a.id !== 'N/A' ? String(a.id) : linkedChannel(a.endpoint);
     const name = text(a.name);
 
     if (!id && !name) {
@@ -299,12 +319,15 @@ function fromLockup(n: Node): Item | null {
     }
 
     // In an artist's card (music searches) each song has one row: the artist, the views, and sometimes the date.
-    const last      = partsOf(rows.at(-1));
-    const artistRow = rows.length === 1 && last.length >= 2 && !/\d/.test(last[0]) && /\d/.test(last[1]);
+    // The artist is known by the link to their channel, or else by a name without a digit in it.
+    const last   = partsOf(rows.at(-1));
+    const linked = linkedChannel(rows[0]?.metadata_parts?.[0]?.text?.endpoint);
+    const artistRow =
+        rows.length === 1 && last.length >= 2 && (!!linked || (!/\d/.test(last[0]!) && /\d/.test(last[1]!)));
 
-    // Channel: the avatar's link, and the first row when there is more than one (or the artist).
+    // Channel: the avatar's link or the name's, and the first row when there is more than one (or the artist).
     const avatar      = n.metadata?.image;
-    const channelId   = avatar?.renderer_context?.command_context?.on_tap?.payload?.browseId;
+    const channelId   = avatar?.renderer_context?.command_context?.on_tap?.payload?.browseId ?? linked;
     const channelName = rows.length >= 2 ? partsOf(rows[0])[0] : artistRow ? last[0] : undefined;
     const channel: ChannelRef | undefined =
         channelId || channelName

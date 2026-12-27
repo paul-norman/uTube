@@ -570,7 +570,13 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
             body:    'Progress',
             status:  204,
         },
-        delete: { summary: 'Remove one video from history', tag: 'history', auth: 'user', status: 204 },
+        delete: {
+            summary: 'Remove one video from history, or only where it was left',
+            tag:     'history',
+            auth:    'user',
+            query:   { what: 'all | resume' },
+            status:  204,
+        },
     },
 };
 

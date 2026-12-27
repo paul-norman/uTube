@@ -378,6 +378,23 @@ export class HistoryStore {
     }
 
     /**
+     * Forgets where an account stopped in a video, so that it's no longer among those to continue. It stays in the
+     * History, and watched if it was finished before.
+     *
+     * @param {number} userId  The account's ID
+     * @param {string} videoId The video's ID
+     *
+     * @return {void}
+     */
+    forgetPosition(userId: number, videoId: string): void {
+        this.db.run(
+            'DELETE FROM watch_history WHERE user_id = ? AND video_id = ? AND in_history = 0 AND finished = 0',
+            [userId, videoId],
+        );
+        this.db.run('UPDATE watch_history SET position = NULL WHERE user_id = ? AND video_id = ?', [userId, videoId]);
+    }
+
+    /**
      * Forget what a setting collected: 'history' (the list) or 'resume' (positions), or everything.
      *
      * @param {number}                       userId The account's ID

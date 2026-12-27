@@ -220,7 +220,7 @@ deletes what it kept.
 | GET | `/api/v1/history/:videoId` | `{position?}` where to resume (after 10 s, before the last 30 s) |
 | GET | `/api/v1/history/continue` | `{items}`: up to 12 videos stopped part way through, the last watched first, as in the history. Empty unless `privacy.resume` is on |
 | GET | `/api/v1/history` | newest first; video items add `watchedAt`, `progress` (0–1), `finished: true` once watched to the end, `again: true` when `progress` is from watching it again since, `streamed: true` for live streams and `playlist` (as reported) when last watched in one |
-| DELETE | `/api/v1/history/:videoId` | remove one |
+| DELETE | `/api/v1/history/:videoId?what=all\|resume` | remove one; `resume`: only where it was left, so it's no longer one to continue |
 | DELETE | `/api/v1/history?what=all\|history\|resume` | clear |
 
 ## OpenAPI

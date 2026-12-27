@@ -143,7 +143,8 @@ export function projectItems(items: Item[], s: Settings): Item[] {
                 id:          it.id,
                 name:        it.name,
                 handle:      it.handle,
-                avatar:      s['show.channelAvatars'] ? it.avatar : undefined,
+                // Among channels it's what tells them apart, as a thumbnail does for videos.
+                avatar:      s['show.channelAvatars'] || s['show.thumbnails'] ? it.avatar : undefined,
                 subscribers: s['show.subscriberCount'] ? it.subscribers : undefined,
             });
         } else {

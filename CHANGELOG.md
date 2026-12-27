@@ -3,6 +3,26 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.14.4] - 2026-12-27
+
+### Added
+
+- Previous and next buttons in the player while a playlist or the queue is on, in full screen too: beside play on a
+  computer, and either side of it on a phone (#12).
+- A video can be taken out of Continue watching, with a cross. It starts from the beginning next time, and stays in the
+  History (#13).
+
+### Changed
+
+- Channels in search results show their picture whenever thumbnails are on, not only with channel avatars on.
+
+### Fixed
+
+- Searching for an artist, the channel names under many of the videos led to an empty page, or were missing if they had
+  a digit in them. The name on a video by several channels now leads to the first of them.
+- In a playlist, with playing the next video automatically off, the next track key went to a related video rather than
+  the next in the playlist.
+
 ## [1.14.3] - 2026-12-25
 
 ### Added

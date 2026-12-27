@@ -23,9 +23,10 @@ import {
 
 import { fmtDate, fmtDay, fmtNumber, hasMessage, t } from '../i18n.ts';
 
-import { dayOfList, dayPath }     from '../days.ts';
-import { SubscribeButton }        from '../subscribe.tsx';
-import { dequeue, Detour, queue } from '../queue.ts';
+import { dayOfList, dayPath }        from '../days.ts';
+import { SubscribeButton }           from '../subscribe.tsx';
+import { installSkipButtons, skips } from '../skip-buttons.ts';
+import { dequeue, Detour, queue }    from '../queue.ts';
 
 import {
     changeList,
@@ -81,6 +82,7 @@ import { Svg } from '../layout.tsx';
 
 shaka.polyfill.installAll();
 installStreamFetch();
+installSkipButtons();
 
 /** Jumps the player to a time (seconds) and plays. */
 type Seek = (seconds: number) => void;
@@ -3059,7 +3061,9 @@ function WatchView(props: WatchViewProps): JSX.Element {
     // The next and previous videos, for the keyboard (Shift+N, Shift+P) and the media notification's buttons.
     const nav = {
         next: () => {
-            const n = nextRef.current ?? (relatedNext && { href: watchHref(relatedNext.id) });
+            // Asked for, so whether videos follow on by themselves (playback.next) doesn't matter.
+            const other = playlist.next ? watchHref(playlist.next.id, pl) : relatedNext && watchHref(relatedNext.id);
+            const n     = nextRef.current ?? (other && { href: other });
 
             if (n && n.href !== watchHref(video.id, pl)) {
                 go(n.href);
@@ -3139,6 +3143,22 @@ function WatchView(props: WatchViewProps): JSX.Element {
     useTheatreHeader(inTheatre);
 
     useTrackButtons(nav, !!(next || relatedNext), !!(list && playlist.prev));
+
+    // The player's own buttons: only for a playlist or the queue, not for whatever is related.
+    const navNow = useRef(nav);
+    const ahead  = !!(next?.inList || playlist.next);
+    const behind = !!(list && playlist.prev);
+
+    navNow.current = nav;
+
+    useEffect(() => {
+        skips.value = {
+            next:     ahead ? () => navNow.current.next() : undefined,
+            previous: behind ? () => navNow.current.prev() : undefined,
+        };
+
+        return () => (skips.value = {});
+    }, [ahead, behind]);
 
     // A new video: fresh page state, back to the top.
     useEffect(() => {

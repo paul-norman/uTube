@@ -174,9 +174,19 @@ export function createHistoryRoutes(
     });
 
     api.delete('/history/:videoId', (c) => {
-        const v = requireUser(c);
+        const v    = requireUser(c);
+        const id   = videoId(c);
+        const what = c.req.query('what') ?? 'all';
 
-        history.remove(v.user.id, videoId(c));
+        if (what !== 'all' && what !== 'resume') {
+            throw new StreamError('what must be all or resume', 400);
+        }
+
+        if (what === 'resume') {
+            history.forgetPosition(v.user.id, id);
+        } else {
+            history.remove(v.user.id, id);
+        }
 
         return c.body(null, 204);
     });

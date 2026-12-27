@@ -379,7 +379,7 @@ export function Card({
                 <Thumb it={it} mark={mark} obvious={obvious} />
             </a>
             <div class="card-body">
-                {layout === 'grid' && channel?.avatar && (
+                {layout === 'grid' && channel?.id && channel.avatar && (
                     <a href={`/channel/${channel.id}`} class="card-avatar">
                         <Avatar src={channel.avatar} />
                     </a>
@@ -391,8 +391,9 @@ export function Card({
                         {it.type === 'playlist' && <span class="tag">{t('card.playlist')}</span>}
                         {it.type === 'channel' ? it.name : it.title}
                     </a>
+                    {/* Without an ID there's no page to link to. */}
                     {channel?.name && (
-                        <a href={`/channel/${channel.id}`} class="card-channel">
+                        <a href={channel.id ? `/channel/${channel.id}` : undefined} class="card-channel">
                             {layout === 'row' && <Avatar src={channel.avatar} size={24} />}
                             {channel.name}
                         </a>

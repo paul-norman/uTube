@@ -116,6 +116,42 @@ describe('normalize', () => {
         expect(b.published).toBeUndefined();
     });
 
+    test("an artist's card: the channel is the one the name links to, or the first of several", () => {
+        const id   = 'UCweOkPb1wVVH0Q0Tlj4a5Pw';
+        const list = [id, 'UCaO6TYtlC8U5ttz62hTrZgg'].map((browseId) => ({ browseEndpoint: { browseId } }));
+        const song = (videoId: string, name: string, payload: object) => ({
+            type:         'LockupView',
+            content_id:   videoId,
+            content_type: 'VIDEO',
+            metadata: {
+                title: { text: 'A song' },
+                metadata: {
+                    metadata_rows: [
+                        {
+                            metadata_parts: [
+                                { text: { text: name, endpoint: { payload } } },
+                                { text: { text: '63M' } },
+                            ],
+                        },
+                    ],
+                },
+            },
+        });
+        const both = { panelLoadingStrategy: { inlineContent: { list } } };
+        const out = collectItems([
+            song('SwYN7mTi6HM', '1theK', { browseId: id }),
+            song('qtwBFz6lfrY', 'One and Two', both),
+            {
+                type:     'Video',
+                video_id: 'ebeNeQFUMa0',
+                author:   { id: 'N/A', name: 'One and Two', endpoint: { payload: both } },
+            },
+        ]) as any[];
+
+        expect(out.map((v) => v.channel.id)).toEqual([id, id, id]);
+        expect(out[0]).toMatchObject({ views: '63M', channel: { name: '1theK' } });
+    });
+
     test('only YouTube image hosts are proxied', () => {
         expect(proxyImage('https://i.ytimg.com/vi/x/hq720.jpg?sqp=abc&rs=def')).toBe(
             '/api/v1/img/ytimg/vi/x/hq720.jpg?sqp=abc&rs=def',

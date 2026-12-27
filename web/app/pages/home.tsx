@@ -66,6 +66,15 @@ function ContinueWatching({ items }: { items: Item[] }): JSX.Element | null {
         return null;
     }
 
+    const gone = (id: string) => setRemoved((ids) => new Set([...ids, id]));
+    // Gone at once, and back if that failed.
+    const remove = (id: string) => {
+        gone(id);
+        api(`/history/${id}?what=resume`, { method: 'DELETE' }).catch(() =>
+            setRemoved((ids) => new Set([...ids].filter((x) => x !== id))),
+        );
+    };
+
     return (
         <section class="page continue">
             <div class="page-head">
@@ -82,7 +91,8 @@ function ContinueWatching({ items }: { items: Item[] }): JSX.Element | null {
                         key={it.id}
                         it={it}
                         // Marked as watched or not: either way there's nothing to continue.
-                        onWatched={() => setRemoved((ids) => new Set([...ids, it.id]))}
+                        onWatched={() => gone(it.id)}
+                        remove={() => remove(it.id)}
                     />
                 ))}
             </div>
