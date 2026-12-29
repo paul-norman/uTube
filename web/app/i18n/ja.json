@@ -613,6 +613,7 @@
     "watch.jumpToHighlight":   "ハイライトへ移動（{time}）",
     "watch.likes":             "高評価",
     "watch.linkCopied":        "✓ リンクをコピーしました",
+    "watch.loop":              "この動画をループ再生",
     "watch.miniPlayer":        "ミニプレーヤー",
     "watch.moreActions":       "その他の操作",
     "watch.moreComments":      "コメントをさらに表示",

@@ -613,6 +613,7 @@
     "watch.jumpToHighlight":   "Jump to highlight ({time})",
     "watch.likes":             "Likes",
     "watch.linkCopied":        "✓ Link copied",
+    "watch.loop":              "Loop this video",
     "watch.miniPlayer":        "Small player",
     "watch.moreActions":       "More actions",
     "watch.moreComments":      "More comments",

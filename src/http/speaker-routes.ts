@@ -79,7 +79,7 @@ const MAX_LIST = 3000;
 /**
  * A list of videos to play one after another, from a request's body.
  *
- * @param {unknown} v The value: `{items: [{id, title}], playlist?}`
+ * @param {unknown} v The value: `{items: [{id, title}], playlist?, loop?}`
  *
  * @return {PlayList | undefined}
  *
@@ -90,7 +90,7 @@ function playList(v: unknown): PlayList | undefined {
         return undefined;
     }
 
-    const { items, playlist } = (v ?? {}) as Record<string, unknown>;
+    const { items, playlist, loop } = (v ?? {}) as Record<string, unknown>;
 
     if (!Array.isArray(items) || !items.every((x) => typeof x?.id === 'string' && VIDEO_ID.test(x.id))) {
         throw new AccountError('list.items must be a list of videos');
@@ -99,6 +99,7 @@ function playList(v: unknown): PlayList | undefined {
     return {
         items: items.slice(0, MAX_LIST).map((x) => ({ id: x.id, title: String(x.title ?? '').slice(0, 300) })),
         play:  playlistPlay(playlist),
+        loop:  loop === true || undefined,
     };
 }
 
@@ -176,6 +177,10 @@ export function createSpeakerRoutes(deps: SpeakerRouteDeps): Hono<AppEnv> {
             throw new AccountError('playing must be true or false');
         }
 
+        if (b.loop !== undefined && typeof b.loop !== 'boolean') {
+            throw new AccountError('loop must be true or false');
+        }
+
         const id = c.req.param('id');
 
         if (b.step !== undefined && b.step !== 1 && b.step !== -1) {
@@ -197,6 +202,7 @@ export function createSpeakerRoutes(deps: SpeakerRouteDeps): Hono<AppEnv> {
                 speakers: b.speakers === undefined ? undefined : ids(b.speakers, 'speakers'),
                 volume:   level === undefined ? undefined : { level, speaker: optional('speaker') },
                 list:     playList(b.list),
+                loop:     b.loop,
             }),
         );
     });

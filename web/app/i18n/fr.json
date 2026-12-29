@@ -613,6 +613,7 @@
     "watch.jumpToHighlight":   "Aller au temps fort ({time})",
     "watch.likes":             "J'aime",
     "watch.linkCopied":        "✓ Lien copié",
+    "watch.loop":              "Lire cette vidéo en boucle",
     "watch.miniPlayer":        "Mini-lecteur",
     "watch.moreActions":       "Plus d'actions",
     "watch.moreComments":      "Plus de commentaires",

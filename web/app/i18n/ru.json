@@ -613,6 +613,7 @@
     "watch.jumpToHighlight":   "К главному моменту ({time})",
     "watch.likes":             "Лайки",
     "watch.linkCopied":        "✓ Ссылка скопирована",
+    "watch.loop":              "Повторять это видео",
     "watch.miniPlayer":        "Мини-плеер",
     "watch.moreActions":       "Другие действия",
     "watch.moreComments":      "Ещё комментарии",

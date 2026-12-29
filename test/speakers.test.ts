@@ -1037,6 +1037,31 @@ describe('one video after another on speakers', () => {
         expect(now().videoId).toBe(THREE);
     });
 
+    test('loops a video, whatever follows it, until told not to or another is gone to', async () => {
+        set({ 'playback.next': 'never' });
+
+        const s = await play({ list: { items: [], loop: true } });
+
+        expect(s).toMatchObject({ videoId: ONE, loop: true });
+        await playOut();
+        expect(now()).toMatchObject({ videoId: ONE, loop: true, position: 0 });
+
+        // The queue changes: it still loops, and stops doing so on another video.
+        await sessions.change(user, s.id, { list: { items, loop: true } });
+        await playOut();
+        expect(now()).toMatchObject({ videoId: ONE, loop: true });
+        await sessions.step(user, s.id, 1);
+        expect(now().videoId).toBe(TWO);
+        expect(now().loop).toBeUndefined();
+
+        await sessions.change(user, s.id, { loop: true });
+        await playOut();
+        expect(now()).toMatchObject({ videoId: TWO, loop: true, index: 2 });
+        await sessions.change(user, s.id, { loop: false });
+        await playOut();
+        expect(sessions.forUser(user.id)).toEqual([]);
+    });
+
     test('goes on by itself only if the account wants that', async () => {
         set({ 'playback.next': 'never' });
         await play({ list: { items, play: { id: 'PLbook' } } });
@@ -1292,6 +1317,8 @@ describe('one video after another on speakers', () => {
         expect(await (await ask('PATCH', `/${id}`, { step: 1 })).json()).toMatchObject({ videoId: TWO, index: 2 });
         expect(await (await ask('PATCH', `/${id}`, { step: -1 })).json()).toMatchObject({ videoId: ONE });
         expect((await ask('PATCH', `/${id}`, { step: 5 })).status).toBe(400);
+        expect((await ask('PATCH', `/${id}`, { loop: 1 })).status).toBe(400);
+        expect(await (await ask('PATCH', `/${id}`, { loop: true })).json()).toMatchObject({ loop: true });
         expect((await ask('PATCH', `/${id}`, { list: { items: [{ id: 'x' }] } })).status).toBe(400);
         expect((await ask('PATCH', `/${id}`, { list: null })).status).toBe(400);
     });

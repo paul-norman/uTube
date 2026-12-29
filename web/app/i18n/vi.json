@@ -613,6 +613,7 @@
     "watch.jumpToHighlight":   "Chuyển đến điểm nổi bật ({time})",
     "watch.likes":             "Lượt thích",
     "watch.linkCopied":        "✓ Đã sao chép liên kết",
+    "watch.loop":              "Lặp lại video này",
     "watch.miniPlayer":        "Trình phát thu nhỏ",
     "watch.moreActions":       "Thêm thao tác",
     "watch.moreComments":      "Thêm bình luận",

@@ -3,6 +3,22 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.14.5] - 2026-12-29
+
+### Added
+
+- A loop button under a video plays it over and over, on speakers too, until it's switched off or another video is gone
+  to. In a playlist it's the same as "Repeat: this video".
+
+### Changed
+
+- "Repeat: this video" goes before the queue: a queued video no longer interrupts it, and waits until it's switched off
+  or the next video is asked for.
+
+### Fixed
+
+- "Repeat: this video" works on speakers with playing the next video automatically off, as it does in the player.
+
 ## [1.14.4] - 2026-12-27
 
 ### Added

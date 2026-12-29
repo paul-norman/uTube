@@ -613,6 +613,7 @@
     "watch.jumpToHighlight":   "Zum Höhepunkt springen ({time})",
     "watch.likes":             "Likes",
     "watch.linkCopied":        "✓ Link kopiert",
+    "watch.loop":              "Dieses Video wiederholen",
     "watch.miniPlayer":        "Miniplayer",
     "watch.moreActions":       "Weitere Aktionen",
     "watch.moreComments":      "Weitere Kommentare",

@@ -613,6 +613,7 @@
     "watch.jumpToHighlight":   "الانتقال إلى أبرز لحظة ({time})",
     "watch.likes":             "مرات الإعجاب",
     "watch.linkCopied":        "✓ تم نسخ الرابط",
+    "watch.loop":              "تكرار هذا الفيديو",
     "watch.miniPlayer":        "المشغّل المصغّر",
     "watch.moreActions":       "المزيد من الإجراءات",
     "watch.moreComments":      "المزيد من التعليقات",

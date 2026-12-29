@@ -295,10 +295,22 @@ const skip = (s: SessionView, step: 1 | -1): Promise<void> => run(s.id, () => co
 export const changeList = (s: SessionView, list: SpeakerPlaylist): Promise<void> =>
     run(s.id, () => command(s.id, { list }));
 
+/**
+ * Has a session play its video over and over, or no longer.
+ *
+ * @param {SessionView} s    The session
+ * @param {boolean}     loop Whether it does
+ *
+ * @return {Promise<void>}
+ */
+export const loopOn = (s: SessionView, loop: boolean): Promise<void> => run(s.id, () => command(s.id, { loop }));
+
 /** The videos to play one after another, and the playlist they're from. */
 export interface SpeakerPlaylist {
     items:     PlayList['items'];
     playlist?: PlaylistPlay | undefined;
+    /** The video that's on plays over and over (without a playlist's own "repeat one"). */
+    loop?:     boolean;
 }
 
 /**

@@ -613,6 +613,7 @@
     "watch.jumpToHighlight":   "跳到精華片段（{time}）",
     "watch.likes":             "喜歡",
     "watch.linkCopied":        "✓ 已複製連結",
+    "watch.loop":              "循環播放這部影片",
     "watch.miniPlayer":        "迷你播放器",
     "watch.moreActions":       "更多操作",
     "watch.moreComments":      "更多留言",

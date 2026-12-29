@@ -613,6 +613,7 @@
     "watch.jumpToHighlight":   "Ir al momento destacado ({time})",
     "watch.likes":             "Me gusta",
     "watch.linkCopied":        "✓ Enlace copiado",
+    "watch.loop":              "Repetir este vídeo",
     "watch.miniPlayer":        "Minirreproductor",
     "watch.moreActions":       "Más acciones",
     "watch.moreComments":      "Más comentarios",

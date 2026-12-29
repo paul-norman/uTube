@@ -613,6 +613,7 @@
     "watch.jumpToHighlight":   "하이라이트로 이동({time})",
     "watch.likes":             "좋아요",
     "watch.linkCopied":        "✓ 링크 복사됨",
+    "watch.loop":              "이 동영상 연속 재생",
     "watch.miniPlayer":        "미니 플레이어",
     "watch.moreActions":       "추가 작업",
     "watch.moreComments":      "댓글 더보기",

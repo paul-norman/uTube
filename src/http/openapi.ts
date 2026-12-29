@@ -720,7 +720,11 @@ const SCHEMAS = {
     Import:       S({ data: str }, ['data']),
     PresetChoice: S({ preset: { enum: ['minimal', 'youtube'] }, record: bool }, ['preset']),
     SpeakerList: S(
-        { items: { type: 'array', items: S({ id: str, title: str }, ['id']) }, playlist: { type: 'object' } },
+        {
+            items:    { type: 'array', items: S({ id: str, title: str }, ['id']) },
+            playlist: { type: 'object' },
+            loop:     bool,
+        },
         ['items'],
     ),
     SpeakerPlay: S(
@@ -736,6 +740,7 @@ const SCHEMAS = {
         step:     { type: 'integer', enum: [1, -1] },
         back:     bool,
         list:     ref('SpeakerList'),
+        loop:     bool,
     }),
     SpeakerGroup: S({ name: str, speakers: { type: 'array', items: num } }, ['name', 'speakers']),
     SpeakerUrl:   S({ url: str }, ['url']),

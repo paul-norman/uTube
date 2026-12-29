@@ -31,6 +31,7 @@ Why the chonky cat? Well, it's "mu-Tube" and who doesn't like a chunky kitty?
   title and picture on the lock screen.
 - **Sleep timer:** with `playback.sleep` set, playback stops once nothing has been touched for that long, and the page
   then offers to go back to where something last was.
+- **Loop:** the button under a video plays it over and over, until you switch it off or go to another.
 - **Sonos speakers:** play a video's sound on one speaker or several in time. The server does the playing, so it carries
   on with the phone off, through a whole playlist, and administrators choose who may use which speaker (see
   [Sonos speakers](#sonos-speakers)).

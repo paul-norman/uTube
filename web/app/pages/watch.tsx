@@ -30,6 +30,7 @@ import { dequeue, Detour, queue }    from '../queue.ts';
 
 import {
     changeList,
+    loopOn,
     heardOnSpeakers,
     onSpeakers,
     PlayOnButton,
@@ -2893,14 +2894,31 @@ function WatchView(props: WatchViewProps): JSX.Element {
 
     nextSound.current = wantsSound;
 
-    // At the end: the same video again (repeat one, or a playlist of one on repeat), or on to the next. A playlist
+    // The same video over and over. In a playlist that's its "repeat one"; otherwise it's until another video is on.
+    const [loopFor, setLoopFor] = useState('');
+    const inList                = playingIn.current;
+    const looping               = useRef(false);
+    // What the playlist's repeat goes back to.
+    const repeatBefore          = useRef(pl?.repeat);
+
+    looping.current = inList ? inList.repeat === 'one' : loopFor === video.id;
+
+    if (pl?.repeat !== 'one') {
+        repeatBefore.current = pl?.repeat;
+    }
+
+    // At the end: the same video again (looping, or a playlist of one on repeat), or on to the next. A playlist
     // runs straight on, as on YouTube (the bridge carries the sound across). A related video comes after a countdown,
     // except in the small player, whose corner has no room for it, and on a hidden page: no one sees it, and the
     // browser slows its timer down.
     const ended = () => {
         const n = nextRef.current;
 
-        if ((playingIn.current?.repeat === 'one' && !n?.queued) || n?.id === video.id) {
+        if (looping.current || n?.id === video.id) {
+            if (document.hidden) {
+                logPlay('the same video again');
+            }
+
             replay();
         } else if (n) {
             if (n.inList || mini || document.hidden) {
@@ -2918,9 +2936,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
             return undefined; // the sleep timer is ending it here
         }
 
-        const again = playingIn.current?.repeat === 'one' && !n?.queued;
-
-        return n && (n.inList || mini || document.hidden) && !again && n.id !== video.id ? n.id : undefined;
+        return n && (n.inList || mini || document.hidden) && !looping.current && n.id !== video.id ? n.id : undefined;
     };
     const upcoming = useRef(followsOn);
 
@@ -3096,7 +3112,9 @@ function WatchView(props: WatchViewProps): JSX.Element {
     const forSpeakers = async (): Promise<SpeakerPlaylist | undefined> => {
         const waiting = queue.value.filter((v) => v.id !== video.id);
 
-        if (!pl && !waiting.length) {
+        const loop = !pl && looping.current;
+
+        if (!pl && !waiting.length && !loop) {
             return undefined;
         }
 
@@ -3111,6 +3129,7 @@ function WatchView(props: WatchViewProps): JSX.Element {
             items: [...before.filter(can), video, ...waiting, ...all.slice(at + 1).filter(can)]
                 .map(({ id, title }) => ({ id, title })),
             playlist: pl,
+            loop,
         };
     };
 
@@ -3160,8 +3179,29 @@ function WatchView(props: WatchViewProps): JSX.Element {
         return () => (skips.value = {});
     }, [ahead, behind]);
 
+    const toggleLoop = () => {
+        const on = !looping.current;
+
+        if (pl) {
+            route(watchHref(video.id, { ...pl, repeat: on ? 'one' : repeatBefore.current }), true);
+        } else {
+            setLoopFor(on ? video.id : '');
+
+            if (remote) {
+                void loopOn(remote, on);
+            }
+        }
+
+        // It has ended, and another is about to follow.
+        if (on && upNext) {
+            setUpNext(null);
+            replay();
+        }
+    };
+
     // A new video: fresh page state, back to the top.
     useEffect(() => {
+        setLoopFor('');
         setStarted(false);
         setDescOpen(false);
         setActionsOpen(false);
@@ -3172,6 +3212,13 @@ function WatchView(props: WatchViewProps): JSX.Element {
             window.scrollTo(0, 0);
         }
     }, [video.id]);
+
+    // On speakers, they know whether it loops: the page may have been opened since.
+    useEffect(() => {
+        if (remote && !pl) {
+            setLoopFor(remote.loop ? video.id : '');
+        }
+    }, [video.id, remote?.id, remote?.loop]);
 
     // The picture's shape (width / height): YouTube's, then the video's own once it loads (live streams only have
     // that).
@@ -3321,6 +3368,17 @@ function WatchView(props: WatchViewProps): JSX.Element {
                                 aria-label={t('watch.description')}
                             >
                                 <Svg d="description" />
+                            </button>
+                        )}
+                        {video.playable && !video.live && (
+                            <button
+                                class={`pill icon-pill ${looping.current ? 'on' : ''}`}
+                                aria-pressed={looping.current}
+                                onClick={toggleLoop}
+                                title={t('watch.loop')}
+                                aria-label={t('watch.loop')}
+                            >
+                                <Svg d="repeatOne" />
                             </button>
                         )}
                         {video.playable && (

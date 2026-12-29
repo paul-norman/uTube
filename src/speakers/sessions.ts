@@ -85,6 +85,8 @@ export interface PlayList {
     items: Array<{ id: string; title: string }>;
     /** The playlist they're from, and whether it repeats. */
     play?: PlaylistPlay | undefined;
+    /** The video that's on plays over and over, until another is gone to. */
+    loop?: boolean | undefined;
 }
 
 /** A session as its account sees it. */
@@ -106,6 +108,8 @@ export interface SessionView {
     next?:     string;
     previous:  boolean;
     playlist?: PlaylistPlay;
+    /** It plays over and over (without a playlist's "repeat one"). */
+    loop?:     true;
 }
 
 /** What to play. */
@@ -130,6 +134,8 @@ export interface SessionChange {
     volume?:   { level: number; speaker?: number | undefined } | undefined;
     /** What to go through from here: another order, say. */
     list?:     PlayList | undefined;
+    /** Whether the video plays over and over. */
+    loop?:     boolean | undefined;
 }
 
 /** A session. */
@@ -334,6 +340,10 @@ export class SpeakerSessions {
             if (change.list) {
                 s.list = withVideo(change.list, s.video);
                 s.at   = s.list.items.findIndex((x) => x.id === s.video.videoId);
+            }
+
+            if (change.loop !== undefined) {
+                s.list = { ...s.list, loop: change.loop };
             }
 
             if (playing && (others || change.position !== undefined || s.state === 'paused')) {
@@ -1392,15 +1402,17 @@ export class SpeakerSessions {
      * @return {number | undefined} None when that's the end of it
      */
     private following(s: Session, at: number, step: 1 | -1, itself: boolean): number | undefined {
-        const { items, play } = s.list;
-        const next            = at + step;
+        const { items, play, loop } = s.list;
+
+        const next = at + step;
+
+        // Asked for, so whether videos follow on by themselves doesn't matter.
+        if (itself && (loop || play?.repeat === 'one')) {
+            return at;
+        }
 
         if (itself && !this.deps.listening.goesOn(s.user.id)) {
             return undefined;
-        }
-
-        if (itself && play?.repeat === 'one') {
-            return at;
         }
 
         if (next >= 0 && next < items.length) {
@@ -1465,6 +1477,11 @@ export class SpeakerSessions {
 
                     this.note(s, true);
                     Object.assign(s, { video, at });
+
+                    if (!again) {
+                        s.list = { ...s.list, loop: undefined }; // it was for the one before
+                    }
+
                     delete s.notice;
                     await this.start(s, s.speakers, again ? 0 : (video.resumeAt ?? 0));
                     s.tries = 0;
@@ -1753,8 +1770,9 @@ export class SpeakerSessions {
      * @return {SessionView}
      */
     private view(s: Session): SessionView {
-        const { items, play } = s.list;
-        const next            = this.following(s, s.at, 1, false);
+        const { items, play, loop } = s.list;
+
+        const next = this.following(s, s.at, 1, false);
 
         return {
             id:       s.id,
@@ -1769,6 +1787,7 @@ export class SpeakerSessions {
             ...(next === undefined ? {} : { next: items[next]!.title }),
             previous: this.following(s, s.at, -1, false) !== undefined,
             ...(play ? { playlist: play } : {}),
+            ...(loop ? { loop } : {}),
         };
     }
 }
