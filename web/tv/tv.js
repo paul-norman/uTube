@@ -35,6 +35,9 @@
     /** Remembers that the TV chose to watch as a guest. */
     var GUEST_KEY = 'utube-tv-guest';
 
+    /** How long to wait before each new try for a picture that didn't arrive (ms). */
+    var PICTURE_WAITS = [500, 2000, 6000];
+
     /** The remote's keys: webOS, and the media keys other remotes have. */
     var KEY = {
         left:      37,
@@ -2155,5 +2158,30 @@
         });
     }
 
+    /**
+     * Asks again for a picture that didn't arrive (the connection was cut, say), a few times at most.
+     *
+     * @param {Event} e The image's error event
+     *
+     * @return {void}
+     */
+    function retryPicture(e) {
+        var img   = e.target;
+        var tries = img.pictureTries || 0;
+
+        if (img.tagName !== 'IMG' || tries >= PICTURE_WAITS.length) {
+            return;
+        }
+
+        img.pictureTries = tries + 1;
+        setTimeout(function () {
+            if (document.contains(img)) {
+                img.src = img.src;
+            }
+        }, PICTURE_WAITS[tries] * (1 + Math.random() / 2));
+    }
+
+    // It doesn't bubble, but it can be caught on the way down.
+    document.addEventListener('error', retryPicture, true);
     start();
 })();

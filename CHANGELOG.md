@@ -3,6 +3,20 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.14.6] - 2026-12-30
+
+### Fixed
+
+- Pictures that didn't arrive, such as when the connection to μTube was cut while a page loaded, are asked for again
+  a few times rather than staying missing until the page is reloaded, on the TV page too.
+- A picture YouTube fails to send is asked for once more, and an older copy is shown if there is one. One that can't be
+  saved (a full disk) is still shown.
+
+### Changed
+
+- The log says why pictures couldn't be fetched or saved (not which), and the image proxy answers 502 rather than 404
+  when a picture couldn't be fetched.
+
 ## [1.14.5] - 2026-12-29
 
 ### Added

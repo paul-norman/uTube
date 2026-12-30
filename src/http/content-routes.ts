@@ -253,6 +253,35 @@ function projectComments(items: Comment[], s: Settings): Comment[] {
     }));
 }
 
+/**
+ * Answers with a picture. One YouTube doesn't have is a 404, remembered for a while; one that couldn't be fetched is
+ * a 502, so that the page asks again.
+ *
+ * @param {AppContext}                                                 c     The request
+ * @param {() => Promise<{ bytes: Uint8Array; type: string } | null>} fetch Fetches it
+ *
+ * @return {Promise<Response>}
+ */
+async function picture(
+    c: AppContext,
+    fetch: () => Promise<{ bytes: Uint8Array; type: string } | null>,
+): Promise<Response> {
+    const img = await fetch().catch(() => 'failed' as const);
+
+    if (img === 'failed') {
+        return c.body(null, 502, { 'cache-control': 'no-store' });
+    }
+
+    if (!img) {
+        return c.body(null, 404, { 'cache-control': 'private, max-age=600' });
+    }
+
+    return c.body(img.bytes as Uint8Array<ArrayBuffer>, 200, {
+        'content-type':  img.type,
+        'cache-control': 'private, max-age=86400',
+    });
+}
+
 const VIDEO_ID                   = /^[A-Za-z0-9_-]{11}$/;
 const SEARCH_TYPES: SearchType[] = ['all', 'video', 'channel', 'playlist'];
 const TABS: ChannelTab[]         = ['videos', 'shorts', 'live', 'playlists'];
@@ -523,16 +552,7 @@ export function createContentRoutes(
             return c.body(null, 404);
         }
 
-        const img = await images.dearrow(id, time).catch(() => null);
-
-        if (!img) {
-            return c.body(null, 404);
-        }
-
-        return c.body(img.bytes as Uint8Array<ArrayBuffer>, 200, {
-            'content-type':  img.type,
-            'cache-control': 'private, max-age=86400',
-        });
+        return picture(c, () => images.dearrow(id, time));
     });
 
     api.get('/img/:host{ytimg|yt3}/*', async (c) => {
@@ -541,16 +561,8 @@ export function createContentRoutes(
         const host = c.req.param('host') as ImageHost;
         const url  = new URL(c.req.url);
         const rest = url.pathname.slice(url.pathname.indexOf(`/img/${host}`) + `/img/${host}`.length) + url.search;
-        const img  = await images.get(host, rest).catch(() => null);
 
-        if (!img) {
-            return c.body(null, 404);
-        }
-
-        return c.body(img.bytes as Uint8Array<ArrayBuffer>, 200, {
-            'content-type':  img.type,
-            'cache-control': 'private, max-age=86400',
-        });
+        return picture(c, () => images.get(host, rest));
     });
 
     return api;

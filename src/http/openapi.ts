@@ -420,7 +420,7 @@ const ROUTES: Record<string, Partial<Record<Method, Op>>> = {
     },
     '/img/{host}/{path}': {
         get: {
-            summary: 'Image proxy (ytimg, yt3); every thumbnail and avatar points here',
+            summary: 'Image proxy (ytimg, yt3) for thumbnails and avatars; 404: no such image, 502: not now',
             tag:     'content',
             auth:    'viewer',
         },

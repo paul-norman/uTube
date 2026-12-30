@@ -13,6 +13,7 @@ import { Settings }                                                    from './p
 import { Welcome }                                                     from './pages/welcome.tsx';
 import { WatchHost, WatchRoute }                                       from './pages/watch.tsx';
 import { t }                                                           from './i18n.ts';
+import { installImageRetry }                                           from './image-retry.ts';
 import { ApiError }                                                    from './api.ts';
 import { instance, loadInstance, loadMe, me, meError }                 from './state.ts';
 import { SpeakerBars }                                                 from './speakers.tsx';
@@ -153,6 +154,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
     addEventListener('load', () => void navigator.serviceWorker.register('/sw.js').catch(() => {}));
 }
 
+installImageRetry();
 await load();
 render(
     <LocationProvider>
