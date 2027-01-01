@@ -1,12 +1,13 @@
-import type { JSX, RefObject }                        from 'preact';
-import { useEffect, useRef, useState }                from 'preact/hooks';
-import { useLocation }                                from 'preact-iso';
-import { api, q, type Item, type Page }               from '../api.ts';
-import { fmtNumber, t, type MessageKey }              from '../i18n.ts';
-import { Svg }                                        from '../layout.tsx';
-import { isUser, narrowScreen, setting }              from '../state.ts';
-import { Card, CatMark, ErrorBox, ItemList, Spinner } from '../ui.tsx';
-import { useAsync }                                   from '../util.ts';
+import type { JSX, RefObject }                                   from 'preact';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useLocation }                                           from 'preact-iso';
+import { api, q, type Item, type Page }                          from '../api.ts';
+import { fmtNumber, t, type MessageKey }                         from '../i18n.ts';
+import { Svg }                                                   from '../layout.tsx';
+import { placeAt, type Place }                                   from '../places.ts';
+import { isUser, me, narrowScreen, setting }                     from '../state.ts';
+import { Card, CatMark, ErrorBox, ItemList, Spinner }            from '../ui.tsx';
+import { useAsync }                                              from '../util.ts';
 
 /**
  * Home: the subscription feed when there is one; otherwise just an invitation to search.
@@ -209,12 +210,52 @@ function useMoreAtEnd(ref: RefObject<HTMLDivElement | null>): boolean {
 }
 
 /**
+ * The place in the list at the current address. Going back (or forward) to it shows what was loaded then, scrolled to
+ * where the viewer was.
+ *
+ * @return {Place}
+ */
+function usePlace(): Place {
+    const { url, wasPush } = useLocation();
+    // The address as the browser has it: the router's may be written differently the first time.
+    const here             = () => location.pathname + location.search;
+    const place = useMemo(() => {
+        // How videos play changes nothing in a list, and is often changed while watching.
+        const settings = Object.entries(me.value?.settings.values ?? {}).filter(([k]) => !k.startsWith('playback.'));
+
+        return placeAt(here(), !wasPush, JSON.stringify([me.value?.user?.id, settings]));
+    }, [url]);
+
+    useLayoutEffect(() => {
+        const at = here();
+
+        if (!wasPush) {
+            window.scrollTo(0, place.y);
+        }
+
+        // Leaving the page moves it too, but by then the address is the next one's.
+        const note = () => {
+            if (here() === at) {
+                place.y = window.scrollY;
+            }
+        };
+
+        window.addEventListener('scroll', note, { passive: true });
+
+        return () => window.removeEventListener('scroll', note);
+    }, [place]);
+
+    return place;
+}
+
+/**
  * The search results page, with YouTube's filters.
  *
  * @return {JSX.Element}
  */
 export function Results(): JSX.Element {
     const { query } = useLocation();
+    const place     = usePlace();
     const text      = query.search_query ?? '';
     const type      = query.type ?? 'all';
     const filters: Record<FilterKey, string> = {
@@ -231,10 +272,12 @@ export function Results(): JSX.Element {
         .filter(([, v]) => v)
         .map(([k, v]) => `&${k}=${q(v)}`)
         .join('');
-    const { data, error, loading, reload } = useAsync(
-        () => (text ? api<Page>(`/search?q=${q(text)}&type=${type}${filterQs}`) : Promise.resolve({ items: [] })),
-        [text, type, filterQs],
-    );
+    const { error, reload } = useAsync(async () => {
+        if (!place.pages.length) {
+            place.pages = [text ? await api<Page>(`/search?q=${q(text)}&type=${type}${filterQs}`) : { items: [] }];
+        }
+    }, [place]);
+    const first = place.pages[0];
 
     document.title = text ? `${text} - μTube` : 'μTube';
 
@@ -312,18 +355,19 @@ export function Results(): JSX.Element {
                     )}
                 </div>
             )}
-            {error ? (
-                <ErrorBox error={error} retry={reload} />
-            ) : loading ? (
-                <Spinner />
-            ) : (
+            {first ? (
                 <ItemList
                     key={`${text}|${type}|${filterQs}`}
-                    first={data!}
+                    first={first}
+                    place={place}
                     layout="row"
                     more={(n) => `/search?next=${q(n)}`}
                     empty={t('search.noResults')}
                 />
+            ) : error ? (
+                <ErrorBox error={error} retry={reload} />
+            ) : (
+                <Spinner />
             )}
         </div>
     );

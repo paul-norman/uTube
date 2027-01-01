@@ -68,8 +68,8 @@ function NotFound(): JSX.Element {
  * @return {JSX.Element}
  */
 function App(): JSX.Element {
-    const { path, route } = useLocation();
-    const titledPath      = useRef('');
+    const { path, route, wasPush } = useLocation();
+    const titledPath               = useRef('');
 
     // A new page starts with the plain title, before it renders: pages with a name of their own (a search, a video, a
     // channel...) then set theirs, and the rest no longer keep the last page's.
@@ -83,7 +83,12 @@ function App(): JSX.Element {
             route('/setup', true);
         }
     }, [instance.value, path]);
-    useEffect(() => window.scrollTo(0, 0), [path]);
+    useEffect(() => {
+        // Going back to a search, its page goes to where the viewer was.
+        if (path !== '/results' || wasPush) {
+            window.scrollTo(0, 0);
+        }
+    }, [path]);
 
     // Not an account, and guests aren't allowed: there's only signing in (or setting μTube up).
     if (!me.value && instance.value && meError.value instanceof ApiError && meError.value.status === 401) {

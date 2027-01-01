@@ -8,6 +8,7 @@ import { api, ApiError, type Item, type Page } from './api.ts';
 import { CardMenu }        from './card-menu.tsx';
 import { fmtAgo, t }       from './i18n.ts';
 import { Svg }             from './layout.tsx';
+import type { Place }      from './places.ts';
 import { isUser, setting } from './state.ts';
 import { SubscribeButton } from './subscribe.tsx';
 
@@ -432,6 +433,9 @@ export interface ItemListProps {
     /** The API path for the page after a `next` token; without it there's no "more" button. */
     more?: (next: string) => string;
 
+    /** Where the viewer was in it: starts with the pages loaded then, and notes those loaded from now on. */
+    place?: Place;
+
     /** How to show each item. */
     layout?: 'grid' | 'row' | 'compact';
 
@@ -482,6 +486,7 @@ function remaining(pages: Page[], removed: ReadonlySet<string>): Item[] {
 export function ItemList({
     first,
     more,
+    place,
     layout = 'grid',
     empty = t('common.nothingHere'),
     extra,
@@ -491,7 +496,7 @@ export function ItemList({
     removed,
     onWatched,
 }: ItemListProps): JSX.Element {
-    const [pages, setPages]     = useState<Page[]>([first]);
+    const [pages, setPages]     = useState<Page[]>(place?.pages.length ? place.pages : [first]);
     const [loading, setLoading] = useState(false);
     const [error, setError]     = useState<Error>();
     const items                 = removed ? remaining(pages, removed) : pages.flatMap((p) => p.items);
@@ -506,9 +511,13 @@ export function ItemList({
         setError(undefined);
 
         try {
-            const page = await api<Page>(more(next));
+            const all = [...pages, await api<Page>(more(next))];
 
-            setPages((ps) => [...ps, page]);
+            setPages(all);
+
+            if (place) {
+                place.pages = all;
+            }
         } catch (e) {
             setError(e as Error);
         } finally {

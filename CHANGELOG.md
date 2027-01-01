@@ -3,6 +3,13 @@
 All notable changes to μTube. Versions follow [semantic versioning](https://semver.org/): a change that breaks the API
 (`/api/v1`), the command-line options or existing settings needs a new major version.
 
+## [1.14.7] - 2027-01-01
+
+### Changed
+
+- Going back to a search, from a video or anywhere else, shows it where you left off: the same results, those loaded
+  with "Show more" too, scrolled to the same place.
+
 ## [1.14.6] - 2026-12-30
 
 ### Fixed
